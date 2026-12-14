@@ -1,0 +1,491 @@
+@import "tailwindcss";
+
+:root {
+  --desk-bg: #F6F4EF;
+  --slip-surface: #FFFFFF;
+  --slip-highlight: #FAF8F4;
+  --slip-border: #E6E1D8;
+  --slip-divider: #EFECE6;
+  --ink-primary: #1C1A18;
+  --ink-secondary: #635E57;
+  --accent: #1F4D3A;
+  --accent-soft: #EBF2EE;
+  --accent-ink: #FFFFFF;
+  --veg-mark: #1E7E3E;
+  --nonveg-mark: #8C3B2B;
+  --egg-mark: #9A6700;
+  --font-serif: "Lora", Georgia, "Times New Roman", serif;
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    font-family: var(--font-sans);
+    color: var(--ink-primary);
+    background-color: var(--desk-bg);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    font-size: 15px;
+    font-weight: 400;
+    line-height: 1.45;
+    margin: 0;
+  }
+
+  button, a, input, select {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  select:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+}
+
+.font-serif-brand {
+  font-family: var(--font-serif);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.slip-tap {
+  transition: background-color 120ms ease, border-color 120ms ease, opacity 120ms ease, transform 120ms ease;
+}
+
+.slip-tap:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .slip-tap,
+  .sa-press {
+    transition: none;
+  }
+}
+
+/* Scoped Apple Design Language (DESIGN__1__83fbc614.md) — Superadmin Only */
+.superadmin-theme {
+  font-family: "SF Pro Text", -apple-system, BlinkMacSystemFont, "Plus Jakarta Sans", system-ui, sans-serif;
+  color: #1d1d1f;
+  font-size: 17px;
+  line-height: 1.47;
+  letter-spacing: -0.022em;
+}
+
+.superadmin-theme .sa-display {
+  font-family: "SF Pro Display", -apple-system, BlinkMacSystemFont, "Plus Jakarta Sans", system-ui, sans-serif;
+  text-wrap: balance;
+}
+
+.superadmin-theme .sa-frosted {
+  background-color: rgba(245, 245, 247, 0.84);
+  backdrop-filter: saturate(180%) blur(20px);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+}
+
+.superadmin-theme .sa-photo-shadow {
+  box-shadow: 3px 5px 30px 0 rgba(0, 0, 0, 0.22);
+}
+
+.superadmin-theme .sa-press {
+  transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 150ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 150ms cubic-bezier(0.16, 1, 0.3, 1),
+    color 150ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.superadmin-theme .sa-press:active:not(:disabled) {
+  transform: scale(0.95);
+}
+
+.superadmin-theme button:focus-visible,
+.superadmin-theme a:focus-visible,
+.superadmin-theme input:focus-visible,
+.superadmin-theme select:focus-visible,
+.superadmin-theme textarea:focus-visible {
+  outline: 2px solid #0071e3;
+  outline-offset: 2px;
+}
+
+/* iPhone Clean Customer Slip Theme (scoped strictly when business selects apple theme) */
+.slip-theme-apple {
+  font-family: "SF Pro Text", -apple-system, BlinkMacSystemFont, "Plus Jakarta Sans", system-ui, sans-serif;
+  letter-spacing: -0.015em;
+}
+
+.slip-theme-apple .font-serif-brand {
+  font-family: "SF Pro Display", -apple-system, BlinkMacSystemFont, "Plus Jakarta Sans", system-ui, sans-serif;
+  font-weight: 600;
+  letter-spacing: -0.022em;
+}
+
+.slip-theme-apple .rounded-\[8px\] {
+  border-radius: 18px;
+}
+
+.slip-theme-apple .rounded-t-\[10px\] {
+  border-top-left-radius: 22px;
+  border-top-right-radius: 22px;
+}
+
+.slip-theme-apple .sm\:rounded-\[10px\] {
+  border-radius: 22px;
+}
+
+.slip-theme-apple button.rounded-\[6px\],
+.slip-theme-apple a.rounded-\[6px\] {
+  border-radius: 9999px;
+}
+
+.slip-theme-apple input.rounded-\[6px\],
+.slip-theme-apple pre.rounded-\[6px\],
+.slip-theme-apple div.rounded-\[6px\] {
+  border-radius: 12px;
+}
+
+.slip-theme-apple button[aria-label^="View photo:"].rounded-\[6px\] {
+  border-radius: 12px;
+}
+
+.slip-theme-apple .slip-tap:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+/* 2D Doodle + Chunky 3D Kindergarten Storybook Theme (scoped strictly when business selects doodle theme) */
+.slip-theme-doodle {
+  font-family: "Fredoka", "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  background-color: var(--desk-bg);
+  background-image:
+    radial-gradient(rgba(35, 32, 32, 0.08) 1.5px, transparent 1.5px),
+    radial-gradient(rgba(255, 90, 54, 0.09) 1.5px, transparent 1.5px);
+  background-size: 26px 26px;
+  background-position: 0 0, 13px 13px;
+}
+
+.slip-theme-doodle > div {
+  background-color: transparent;
+}
+
+.slip-theme-doodle .font-serif-brand,
+.slip-theme-doodle h1,
+.slip-theme-doodle h2 {
+  font-family: "Fredoka", "Plus Jakarta Sans", system-ui, sans-serif;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.slip-theme-doodle header > div:first-child {
+  border-bottom: 2.5px solid #232020;
+  box-shadow: 0 4px 0 rgba(35, 32, 32, 0.14);
+}
+
+.slip-theme-doodle .rounded-\[8px\] {
+  border-radius: 20px;
+  border-width: 2px;
+  border-color: #232020;
+  box-shadow: 0 5px 0 #232020;
+}
+
+.slip-theme-doodle button[aria-pressed="true"].rounded-\[8px\] {
+  background-color: #FFF4CC;
+  border-width: 2.5px;
+  border-color: #232020;
+  box-shadow: 0 5px 0 var(--accent);
+}
+
+.slip-theme-doodle button.rounded-\[6px\],
+.slip-theme-doodle a.rounded-\[6px\] {
+  border-radius: 14px;
+  border: 2px solid #232020;
+  box-shadow: 0 3px 0 #232020;
+  font-weight: 600;
+  transition: transform 110ms ease, box-shadow 110ms ease, background-color 120ms ease;
+}
+
+.slip-theme-doodle button.rounded-\[6px\]:active:not(:disabled),
+.slip-theme-doodle a.rounded-\[6px\]:active {
+  transform: translateY(2.5px) !important;
+  box-shadow: 0 0.5px 0 #232020;
+}
+
+.slip-theme-doodle div[role="group"].rounded-\[6px\] {
+  border-radius: 14px;
+  border: 2px solid #232020;
+  background-color: #FFF2C6;
+  padding: 3px;
+}
+
+.slip-theme-doodle div[role="group"] button.rounded-\[5px\] {
+  border-radius: 10px;
+  font-weight: 600;
+}
+
+.slip-theme-doodle input.rounded-\[6px\] {
+  border-radius: 12px;
+  border: 2px solid #232020;
+  box-shadow: inset 0 2px 0 rgba(35, 32, 32, 0.08);
+}
+
+.slip-theme-doodle span.rounded-\[4px\] {
+  border-radius: 7px;
+  border-width: 2px;
+  border-color: #232020;
+}
+
+.slip-theme-doodle .rounded-t-\[10px\] {
+  border-top-left-radius: 26px;
+  border-top-right-radius: 26px;
+  border-width: 2.5px;
+  border-color: #232020;
+  box-shadow: 0 -4px 0 #232020;
+}
+
+.slip-theme-doodle .sm\:rounded-\[10px\] {
+  border-radius: 24px;
+  border-width: 2.5px;
+  border-color: #232020;
+  box-shadow: 0 7px 0 #232020;
+}
+
+.slip-theme-doodle .fixed.bottom-0 > div {
+  border-top: 2.5px solid #232020;
+  background-color: #FFFFFF;
+}
+
+.slip-theme-doodle .divide-y > :not([hidden]) ~ :not([hidden]) {
+  border-top-style: dashed;
+}
+
+/* 4. Midnight Gold — Luxury Fine-Dining Dark Mode */
+.slip-theme-noir {
+  color-scheme: dark;
+  letter-spacing: 0.005em;
+}
+
+.slip-theme-noir .font-serif-brand {
+  font-family: "Playfair Display", Georgia, serif;
+  letter-spacing: 0.015em;
+}
+
+.slip-theme-noir .rounded-\[8px\] {
+  border-radius: 12px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+
+.slip-theme-noir button.rounded-\[6px\],
+.slip-theme-noir a.rounded-\[6px\] {
+  border-radius: 8px;
+}
+
+.slip-theme-noir button[aria-pressed="true"].rounded-\[8px\] {
+  background-color: #211E17;
+  box-shadow: 0 0 0 1px rgba(212, 175, 55, 0.35), 0 8px 24px rgba(0, 0, 0, 0.4);
+}
+
+/* 5. Royal Banquet — Heritage Wedding Double-Gold Frame */
+.slip-theme-royal .font-serif-brand,
+.slip-theme-royal h2 {
+  font-family: "Playfair Display", Georgia, serif;
+}
+
+.slip-theme-royal .rounded-\[8px\] {
+  border-radius: 4px;
+  border-color: #CFAF72;
+  box-shadow: inset 0 0 0 3px var(--slip-surface), inset 0 0 0 4px rgba(207, 175, 114, 0.45);
+}
+
+.slip-theme-royal button.rounded-\[6px\],
+.slip-theme-royal a.rounded-\[6px\] {
+  border-radius: 3px;
+}
+
+.slip-theme-royal button[aria-pressed="true"].rounded-\[8px\] {
+  background-color: #FAF1E2;
+}
+
+/* 6. Kyoto Zen — Flat Japanese Wabi-Sabi Architectural Minimal */
+.slip-theme-zen {
+  letter-spacing: 0.01em;
+}
+
+.slip-theme-zen .font-serif-brand {
+  font-family: "Plus Jakarta Sans", system-ui, sans-serif;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  font-size: 17px;
+}
+
+.slip-theme-zen .rounded-\[8px\],
+.slip-theme-zen button.rounded-\[6px\],
+.slip-theme-zen a.rounded-\[6px\],
+.slip-theme-zen input.rounded-\[6px\],
+.slip-theme-zen .rounded-t-\[10px\],
+.slip-theme-zen .sm\:rounded-\[10px\] {
+  border-radius: 2px;
+}
+
+.slip-theme-zen button[aria-pressed="true"].rounded-\[8px\] {
+  background-color: var(--accent-soft);
+}
+
+/* 7. Thermal Ticket — Vintage Monospace Cafe Order Slip */
+.slip-theme-receipt {
+  font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 14px;
+}
+
+.slip-theme-receipt .font-serif-brand {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.slip-theme-receipt .rounded-\[8px\] {
+  border-radius: 0px;
+  border-style: dashed;
+  border-color: #9E9484;
+}
+
+.slip-theme-receipt button.rounded-\[6px\],
+.slip-theme-receipt a.rounded-\[6px\],
+.slip-theme-receipt input.rounded-\[6px\],
+.slip-theme-receipt .rounded-t-\[10px\],
+.slip-theme-receipt .sm\:rounded-\[10px\] {
+  border-radius: 0px;
+}
+
+.slip-theme-receipt .divide-y > :not([hidden]) ~ :not([hidden]) {
+  border-top-style: dotted;
+}
+
+/* 8. Cloud Bakery — Soft Pastel Boutique Clay */
+.slip-theme-pastel .font-serif-brand {
+  font-family: "Lora", Georgia, serif;
+  font-weight: 600;
+}
+
+.slip-theme-pastel .rounded-\[8px\] {
+  border-radius: 24px;
+  border-color: rgba(201, 76, 124, 0.14);
+  box-shadow: 0 10px 28px -10px rgba(176, 92, 130, 0.18);
+}
+
+.slip-theme-pastel button.rounded-\[6px\],
+.slip-theme-pastel a.rounded-\[6px\] {
+  border-radius: 9999px;
+}
+
+.slip-theme-pastel input.rounded-\[6px\] {
+  border-radius: 14px;
+}
+
+.slip-theme-pastel .rounded-t-\[10px\] {
+  border-top-left-radius: 28px;
+  border-top-right-radius: 28px;
+}
+
+.slip-theme-pastel .sm\:rounded-\[10px\] {
+  border-radius: 28px;
+}
+
+.slip-theme-pastel button[aria-pressed="true"].rounded-\[8px\] {
+  background-color: #FFF5F8;
+}
+
+/* 9. Pop Zine — Neo-Brutalist Street Food Bold */
+.slip-theme-brutal .font-serif-brand {
+  font-family: "Plus Jakarta Sans", system-ui, sans-serif;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: -0.02em;
+}
+
+.slip-theme-brutal .rounded-\[8px\] {
+  border-radius: 0px;
+  border-width: 2px;
+  border-color: #111111;
+  box-shadow: 4px 4px 0 #111111;
+}
+
+.slip-theme-brutal button[aria-pressed="true"].rounded-\[8px\] {
+  background-color: #E9FF70;
+  border-width: 2px;
+  border-color: #111111;
+  box-shadow: 4px 4px 0 #111111;
+}
+
+.slip-theme-brutal button.rounded-\[6px\],
+.slip-theme-brutal a.rounded-\[6px\] {
+  border-radius: 0px;
+  border: 2px solid #111111;
+  box-shadow: 3px 3px 0 #111111;
+  font-weight: 700;
+}
+
+.slip-theme-brutal button.rounded-\[6px\]:active:not(:disabled),
+.slip-theme-brutal a.rounded-\[6px\]:active {
+  transform: translate(2px, 2px) !important;
+  box-shadow: 1px 1px 0 #111111;
+}
+
+.slip-theme-brutal input.rounded-\[6px\],
+.slip-theme-brutal .rounded-t-\[10px\],
+.slip-theme-brutal .sm\:rounded-\[10px\] {
+  border-radius: 0px;
+  border-width: 2px;
+  border-color: #111111;
+}
+
+.slip-theme-brutal header > div:first-child {
+  border-bottom: 2px solid #111111;
+}
+
+.slip-theme-brutal .fixed.bottom-0 > div {
+  border-top: 2px solid #111111;
+}
+
+/* 10. Olive Villa — Warm Mediterranean Farm-to-Table */
+.slip-theme-olive .font-serif-brand {
+  font-family: "Playfair Display", Georgia, serif;
+  font-style: italic;
+  font-weight: 500;
+  font-size: 22px;
+}
+
+.slip-theme-olive .rounded-\[8px\] {
+  border-radius: 16px;
+  border-color: #DFD5C3;
+}
+
+.slip-theme-olive button.rounded-\[6px\],
+.slip-theme-olive a.rounded-\[6px\] {
+  border-radius: 10px;
+}
+
+.slip-theme-olive button[aria-pressed="true"].rounded-\[8px\] {
+  background-color: #FBF3EB;
+}
+
+

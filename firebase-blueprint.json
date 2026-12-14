@@ -1,0 +1,173 @@
+{
+  "entities": {
+    "CatererBusiness": {
+      "title": "CatererBusiness",
+      "description": "Isolated catering business configuration, pricing mode, packages, dishes, add-ons, and gallery photos served on Menuslip.",
+      "type": "object",
+      "properties": {
+        "slug": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 64,
+          "pattern": "^[a-z0-9-]+$",
+          "description": "URL-safe unique identifier for the catering business."
+        },
+        "brandName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Caterer display brand name."
+        },
+        "city": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Primary service city."
+        },
+        "serviceWindowNote": {
+          "type": "string",
+          "maxLength": 160,
+          "description": "Factual service coverage note."
+        },
+        "whatsappNumber": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 20,
+          "description": "Official WhatsApp business number in international digits."
+        },
+        "displayPhone": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 24,
+          "description": "Formatted phone number shown on the catering slip."
+        },
+        "operatingMode": {
+          "type": "string",
+          "enum": ["A", "B", "C"],
+          "description": "Pricing visibility mode: A (Open), B (Hidden), C (Range)."
+        },
+        "rangeVariance": {
+          "type": "number",
+          "description": "Variance percentage for Mode C range rounding (0.01 to 0.25)."
+        },
+        "taxInclusive": {
+          "type": "boolean",
+          "description": "Whether package rates already include GST."
+        },
+        "taxRate": {
+          "type": "number",
+          "description": "Applicable GST decimal rate (0 to 0.30)."
+        },
+        "dishBoundaryMode": {
+          "type": "string",
+          "enum": ["strict", "paid-upgrade"],
+          "description": "Course slot limit enforcement mode."
+        },
+        "disclaimer": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "Honest quote disclaimer shown on receipt and WhatsApp handoff."
+        },
+        "themePreset": {
+          "type": "string",
+          "enum": ["forest", "apple", "doodle", "noir", "royal", "zen", "receipt", "pastel", "brutal", "olive", "terracotta", "slate", "saffron", "obsidian"],
+          "description": "Optional theme preset for this business slip."
+        },
+        "customAccent": {
+          "type": "string",
+          "maxLength": 7,
+          "description": "Optional custom hex brand accent color (#RRGGBB) overriding preset accent."
+        },
+        "isPublished": {
+          "type": "boolean",
+          "description": "Whether the customer slip link is publicly accessible."
+        },
+        "gallery": {
+          "type": "array",
+          "description": "Bounded list (max 12) of curated setup proof photos."
+        },
+        "packages": {
+          "type": "array",
+          "description": "Bounded list (max 8) of package tiers with slabs and slot rules."
+        },
+        "dishes": {
+          "type": "array",
+          "description": "Bounded list (max 150) of dish items across slot categories."
+        },
+        "addOns": {
+          "type": "array",
+          "description": "Bounded list (max 30) of flat, per-guest, unit, and quote add-ons."
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Firebase Auth UID of the superadmin creator."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": [
+        "slug",
+        "brandName",
+        "city",
+        "serviceWindowNote",
+        "whatsappNumber",
+        "displayPhone",
+        "operatingMode",
+        "rangeVariance",
+        "taxInclusive",
+        "taxRate",
+        "dishBoundaryMode",
+        "disclaimer",
+        "isPublished",
+        "gallery",
+        "packages",
+        "dishes",
+        "addOns",
+        "ownerId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Verified superadmin record authorized to manage catering businesses.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "role": {
+          "type": "string",
+          "enum": ["superadmin"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "role", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/caterers/{catererId}": {
+      "schema": { "$ref": "#/entities/CatererBusiness" },
+      "description": "Publicly readable published catering business menus; writable only by verified superadmins."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Restricted superadmin registry."
+    }
+  }
+}

@@ -1,0 +1,150 @@
+import { useState } from 'react';
+import { formatINR, resolveGuestSlab } from '../lib/calculator';
+import type { CatererConfig } from '../types/menuslip';
+
+interface PackageSelectorProps {
+  config: CatererConfig;
+  selectedPackageId: string;
+  guestCount: number;
+  onSelectPackage: (packageId: string) => void;
+}
+
+export function PackageSelector({
+  config,
+  selectedPackageId,
+  guestCount,
+  onSelectPackage,
+}: PackageSelectorProps) {
+  const [showDetails, setShowDetails] = useState(false);
+
+  const activePackage =
+    config.packages.find((p) => p.id === selectedPackageId) ?? config.packages[0];
+
+  const taxNote = config.taxInclusive
+    ? 'GST included'
+    : `GST (${Math.round(config.taxRate * 100)}%)`;
+
+  return (
+    <section aria-labelledby="pkg-heading" className="mx-3.5 mt-5">
+      <div className="mb-2 flex items-center justify-between gap-2 px-0.5">
+        <h2
+          id="pkg-heading"
+          className="text-[13px] font-medium text-[var(--ink-secondary)]"
+        >
+          Package
+        </h2>
+        <button
+          type="button"
+          onClick={() => setShowDetails((prev) => !prev)}
+          aria-expanded={showDetails}
+          className="text-[12px] font-medium text-[var(--accent)] hover:underline cursor-pointer"
+        >
+          {showDetails ? 'Hide details' : 'Details'}
+        </button>
+      </div>
+
+      {/* Airy 2-Column Package Cards */}
+      <div className="grid grid-cols-2 gap-2.5">
+        {config.packages.map((pkg) => {
+          const isSelected = pkg.id === selectedPackageId;
+          const effectiveGuests = Math.max(guestCount, pkg.minGuests);
+          const { rate } = resolveGuestSlab(pkg, effectiveGuests);
+          const lowestSlabRate = pkg.slabs[pkg.slabs.length - 1]?.rate ?? rate;
+          const totalDishes = pkg.slots.reduce((acc, s) => acc + s.limit, 0);
+
+          return (
+            <button
+              key={pkg.id}
+              type="button"
+              onClick={() => onSelectPackage(pkg.id)}
+              aria-pressed={isSelected}
+              className={`slip-tap flex flex-col justify-between rounded-[8px] px-3.5 py-3 text-left cursor-pointer ${
+                isSelected
+                  ? 'border-2 border-[var(--accent)] bg-[var(--slip-surface)]'
+                  : 'border border-[var(--slip-border)] bg-[var(--slip-surface)]'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="truncate text-[15px] font-semibold text-[var(--ink-primary)]">
+                  {pkg.name}
+                </span>
+                <span
+                  aria-hidden="true"
+                  className={`flex h-[16px] w-[16px] shrink-0 items-center justify-center rounded-full border ${
+                    isSelected
+                      ? 'border-[var(--accent)] bg-[var(--slip-surface)]'
+                      : 'border-[var(--ink-secondary)]/35 bg-[var(--slip-surface)]'
+                  }`}
+                >
+                  {isSelected && (
+                    <span className="h-[8px] w-[8px] rounded-full bg-[var(--accent)]" />
+                  )}
+                </span>
+              </div>
+
+              {config.operatingMode === 'A' && (
+                <p className="mt-1.5 text-[15px] font-semibold tabular-nums text-[var(--ink-primary)]">
+                  {formatINR(rate)}
+                  <span className="text-[12px] font-normal text-[var(--ink-secondary)]">
+                    /person
+                  </span>
+                </p>
+              )}
+
+              {config.operatingMode === 'C' && (
+                <p className="mt-1.5 text-[13px] font-medium tabular-nums text-[var(--ink-primary)]">
+                  ~{formatINR(lowestSlabRate)}/person
+                </p>
+              )}
+
+              <p className="mt-1 text-[12px] text-[var(--ink-secondary)] tabular-nums">
+                {totalDishes} dishes
+              </p>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Expandable Details Only When Requested */}
+      {showDetails && (
+        <div className="mt-2.5 space-y-2.5 rounded-[8px] border border-[var(--slip-border)] bg-[var(--slip-surface)] px-4 py-3 text-[13px] leading-[1.5]">
+          {activePackage.inclusions.length > 0 && (
+            <p className="text-[var(--ink-secondary)]">
+              <span className="font-medium text-[var(--ink-primary)]">
+                Included:{' '}
+              </span>
+              {activePackage.inclusions.join(' · ')}
+            </p>
+          )}
+
+          {activePackage.exclusions.length > 0 && (
+            <p className="text-[var(--ink-secondary)]">
+              <span className="font-medium text-[var(--ink-primary)]">
+                Not included:{' '}
+              </span>
+              {activePackage.exclusions.join(' · ')}
+              {!config.taxInclusive ? ` · ${taxNote}` : ''}
+            </p>
+          )}
+
+          {config.operatingMode === 'A' && activePackage.slabs.length > 0 && (
+            <div className="border-t border-[var(--slip-divider)] pt-2.5 space-y-1 text-[12px] tabular-nums text-[var(--ink-secondary)]">
+              {activePackage.slabs.map((slab, idx) => (
+                <div key={idx} className="flex justify-between">
+                  <span>
+                    {slab.max === null
+                      ? `${slab.min}+ guests`
+                      : `${slab.min}–${slab.max} guests`}
+                  </span>
+                  <span className="font-medium text-[var(--ink-primary)]">
+                    {formatINR(slab.rate)}/person
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}

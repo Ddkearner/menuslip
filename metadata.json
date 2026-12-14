@@ -1,0 +1,6 @@
+{
+  "name": "Menuslip",
+  "description": "Structured catering menu selection, rule-based dish picker, and transparent estimate builder with stateless group sharing and WhatsApp handoff.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

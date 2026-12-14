@@ -1,0 +1,358 @@
+import { useMemo, useState } from 'react';
+import { Check, ChevronDown, Search, X } from 'lucide-react';
+import { formatINR } from '../lib/calculator';
+import type {
+  CatererConfig,
+  DietPreference,
+  DishItem,
+  EstimateBreakdown,
+  PackageDefinition,
+} from '../types/menuslip';
+
+interface DishSelectorProps {
+  config: CatererConfig;
+  activePackage: PackageDefinition;
+  contextDiet: DietPreference;
+  selectedDishIds: string[];
+  estimate: EstimateBreakdown;
+  onToggleDish: (dish: DishItem) => void;
+}
+
+function FssaiMark({ diet }: { diet: DishItem['diet'] }) {
+  if (diet === 'veg') {
+    return (
+      <svg
+        width="13"
+        height="13"
+        viewBox="0 0 14 14"
+        aria-label="Veg"
+        className="shrink-0"
+      >
+        <rect
+          x="0.75"
+          y="0.75"
+          width="12.5"
+          height="12.5"
+          rx="1.5"
+          fill="#FFFFFF"
+          stroke="#1E7E3E"
+          strokeWidth="1.2"
+        />
+        <circle cx="7" cy="7" r="3.2" fill="#1E7E3E" />
+      </svg>
+    );
+  }
+
+  if (diet === 'egg') {
+    return (
+      <svg
+        width="13"
+        height="13"
+        viewBox="0 0 14 14"
+        aria-label="Egg"
+        className="shrink-0"
+      >
+        <rect
+          x="0.75"
+          y="0.75"
+          width="12.5"
+          height="12.5"
+          rx="1.5"
+          fill="#FFFFFF"
+          stroke="#9A6700"
+          strokeWidth="1.2"
+        />
+        <circle cx="7" cy="7" r="3.2" fill="#9A6700" />
+      </svg>
+    );
+  }
+
+  return (
+    <svg
+      width="13"
+      height="13"
+      viewBox="0 0 14 14"
+      aria-label="Non-Veg"
+      className="shrink-0"
+    >
+      <rect
+        x="0.75"
+        y="0.75"
+        width="12.5"
+        height="12.5"
+        rx="1.5"
+        fill="#FFFFFF"
+        stroke="#8C3B2B"
+        strokeWidth="1.2"
+      />
+      <polygon points="7,3.3 10.6,10.2 3.4,10.2" fill="#8C3B2B" />
+    </svg>
+  );
+}
+
+export function DishSelector({
+  config,
+  activePackage,
+  contextDiet,
+  selectedDishIds,
+  estimate,
+  onToggleDish,
+}: DishSelectorProps) {
+  const [openSlotId, setOpenSlotId] = useState<string | null>(null);
+  const [showSearch, setShowSearch] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [strictNoticeSlotId, setStrictNoticeSlotId] = useState<string | null>(null);
+
+  const selectedSet = useMemo(() => new Set(selectedDishIds), [selectedDishIds]);
+
+  const slotBreakdownMap = useMemo(
+    () => new Map(estimate.slotBreakdowns.map((s) => [s.categoryId, s])),
+    [estimate.slotBreakdowns]
+  );
+
+  const extraDishIdSet = useMemo(() => {
+    const extras = new Set<string>();
+    if (config.dishBoundaryMode !== 'paid-upgrade') return extras;
+    for (const slot of estimate.slotBreakdowns) {
+      if (slot.selectedDishes.length > slot.limit) {
+        slot.selectedDishes.slice(slot.limit).forEach((d) => extras.add(d.id));
+      }
+    }
+    return extras;
+  }, [config.dishBoundaryMode, estimate.slotBreakdowns]);
+
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+
+  const matchesFilters = (dish: DishItem) => {
+    if (contextDiet === 'veg' && dish.diet !== 'veg') return false;
+    if (contextDiet === 'jain' && (dish.diet !== 'veg' || !dish.jainAvailable)) {
+      return false;
+    }
+    if (normalizedQuery) {
+      return dish.name.toLowerCase().includes(normalizedQuery);
+    }
+    return true;
+  };
+
+  const visibleSlots = activePackage.slots.filter((slot) => {
+    const slotDishes = config.dishes.filter((d) => d.categoryId === slot.categoryId);
+    return slotDishes.some((d) => {
+      if (contextDiet === 'veg') return d.diet === 'veg';
+      if (contextDiet === 'jain') return d.diet === 'veg' && d.jainAvailable;
+      return true;
+    });
+  });
+
+  const handleRowTap = (dish: DishItem, isSelected: boolean, isSlotFull: boolean) => {
+    if (config.dishBoundaryMode === 'strict' && isSlotFull && !isSelected) {
+      setStrictNoticeSlotId(dish.categoryId);
+      window.setTimeout(() => {
+        setStrictNoticeSlotId((prev) => (prev === dish.categoryId ? null : prev));
+      }, 2400);
+      return;
+    }
+    setStrictNoticeSlotId(null);
+    onToggleDish(dish);
+  };
+
+  return (
+    <section aria-labelledby="dish-heading" className="mx-3.5 mt-5">
+      <div className="mb-2 flex items-center justify-between gap-2 px-0.5">
+        <h2
+          id="dish-heading"
+          className="text-[13px] font-medium text-[var(--ink-secondary)]"
+        >
+          Select Menu
+        </h2>
+
+        <button
+          type="button"
+          onClick={() => {
+            setShowSearch((prev) => {
+              if (prev) setSearchQuery('');
+              return !prev;
+            });
+          }}
+          aria-label={showSearch ? 'Close search' : 'Search menu'}
+          className="inline-flex h-[28px] items-center gap-1 text-[12px] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] cursor-pointer"
+        >
+          {showSearch ? (
+            <X className="h-3.5 w-3.5" aria-hidden="true" />
+          ) : (
+            <Search className="h-3.5 w-3.5" aria-hidden="true" />
+          )}
+          <span>{showSearch ? 'Close' : 'Search'}</span>
+        </button>
+      </div>
+
+      {showSearch && (
+        <div className="mb-2.5">
+          <input
+            type="search"
+            autoFocus
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search dish name..."
+            aria-label="Search dish name"
+            className="h-[40px] w-full rounded-[6px] border border-[var(--slip-border)] bg-[var(--slip-surface)] px-3.5 text-[14px] text-[var(--ink-primary)] placeholder:text-[var(--ink-secondary)]/70"
+          />
+        </div>
+      )}
+
+      {/* Calm Unified Accordion Menu */}
+      <div className="overflow-hidden rounded-[8px] border border-[var(--slip-border)] bg-[var(--slip-surface)] divide-y divide-[var(--slip-divider)]">
+        {visibleSlots.map((slot) => {
+          const breakdown = slotBreakdownMap.get(slot.categoryId);
+          const selectedCount = breakdown?.selectedDishes.length ?? 0;
+          const isSlotFull = selectedCount >= slot.limit;
+          const showStrictReminder = strictNoticeSlotId === slot.categoryId;
+
+          const filteredDishes = config.dishes.filter(
+            (d) => d.categoryId === slot.categoryId && matchesFilters(d)
+          );
+
+          if (filteredDishes.length === 0 && normalizedQuery) {
+            return null;
+          }
+
+          const isExpanded = Boolean(normalizedQuery) || openSlotId === slot.categoryId;
+
+          return (
+            <div key={slot.categoryId}>
+              <button
+                type="button"
+                onClick={() =>
+                  setOpenSlotId((prev) =>
+                    prev === slot.categoryId ? null : slot.categoryId
+                  )
+                }
+                aria-expanded={isExpanded}
+                className="flex min-h-[54px] w-full items-center justify-between gap-3 bg-[var(--slip-surface)] px-4 py-3 text-left transition-colors hover:bg-[var(--slip-highlight)] cursor-pointer"
+              >
+                <span className="truncate text-[15px] font-medium text-[var(--ink-primary)]">
+                  {slot.shortLabel || slot.label}
+                </span>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  <span
+                    className={`inline-flex items-center gap-1 text-[13px] font-medium tabular-nums ${
+                      isSlotFull
+                        ? 'text-[var(--accent)]'
+                        : 'text-[var(--ink-secondary)]'
+                    }`}
+                  >
+                    {isSlotFull && (
+                      <Check className="h-3.5 w-3.5 stroke-[2.5]" aria-hidden="true" />
+                    )}
+                    <span>
+                      {selectedCount}/{slot.limit}
+                    </span>
+                  </span>
+                  <ChevronDown
+                    className={`h-4 w-4 text-[var(--ink-secondary)] transition-transform ${
+                      isExpanded ? 'rotate-180' : ''
+                    }`}
+                    aria-hidden="true"
+                  />
+                </div>
+              </button>
+
+              {isExpanded && (
+                <div className="border-t border-[var(--slip-divider)] bg-[var(--slip-highlight)]/35">
+                  <div className="flex items-center justify-between gap-2 px-4 py-2 text-[12px] text-[var(--ink-secondary)]">
+                    <span>Choose {slot.limit}</span>
+                    {config.dishBoundaryMode === 'paid-upgrade' &&
+                      config.operatingMode === 'A' && (
+                        <span className="tabular-nums">
+                          Extra +{formatINR(slot.extraDishRate)}/person
+                        </span>
+                      )}
+                  </div>
+
+                  {showStrictReminder && (
+                    <p className="px-4 pb-2 text-[12px] font-medium text-[var(--accent)]">
+                      Uncheck 1 item to pick another.
+                    </p>
+                  )}
+
+                  <ul className="divide-y divide-[var(--slip-divider)] border-t border-[var(--slip-divider)] bg-[var(--slip-surface)]">
+                    {filteredDishes.map((dish) => {
+                      const isSelected = selectedSet.has(dish.id);
+                      const isExtraSelected =
+                        isSelected && extraDishIdSet.has(dish.id);
+                      const isStrictBlocked =
+                        config.dishBoundaryMode === 'strict' &&
+                        isSlotFull &&
+                        !isSelected;
+
+                      return (
+                        <li key={dish.id}>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleRowTap(dish, isSelected, isSlotFull)
+                            }
+                            aria-pressed={isSelected}
+                            className={`slip-tap flex min-h-[48px] w-full items-center justify-between gap-3 px-4 py-2.5 text-left cursor-pointer ${
+                              isSelected
+                                ? 'bg-[var(--slip-highlight)]'
+                                : isStrictBlocked
+                                  ? 'bg-[var(--slip-surface)] opacity-45'
+                                  : 'bg-[var(--slip-surface)]'
+                            }`}
+                          >
+                            <div className="flex items-center gap-3 min-w-0">
+                              <span
+                                aria-hidden="true"
+                                className={`flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[4px] border ${
+                                  isSelected
+                                    ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-ink)]'
+                                    : 'border-[var(--ink-secondary)]/35 bg-[var(--slip-surface)]'
+                                }`}
+                              >
+                                {isSelected && (
+                                  <Check className="h-3 w-3 stroke-[2.75]" />
+                                )}
+                              </span>
+
+                              <FssaiMark diet={dish.diet} />
+
+                              <span
+                                className={`truncate text-[14px] text-[var(--ink-primary)] ${
+                                  isSelected ? 'font-semibold' : 'font-normal'
+                                }`}
+                              >
+                                {dish.name}
+                              </span>
+                            </div>
+
+                            <div className="shrink-0 text-right tabular-nums">
+                              {isExtraSelected && (
+                                <span className="block text-[12px] font-medium text-[var(--accent)] whitespace-nowrap">
+                                  {config.operatingMode === 'A'
+                                    ? `+${formatINR(slot.extraDishRate)}`
+                                    : 'Extra'}
+                                </span>
+                              )}
+                              {dish.premiumUpgradePerGuest && (
+                                <span className="block text-[12px] text-[var(--ink-secondary)] whitespace-nowrap">
+                                  {config.operatingMode === 'A'
+                                    ? `+${formatINR(dish.premiumUpgradePerGuest)}`
+                                    : 'Premium'}
+                                </span>
+                              )}
+                            </div>
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}

@@ -1,0 +1,147 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 0: Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidSlug(slug) {
+      return slug is string && slug.size() >= 2 && slug.size() <= 64 && slug.matches('^[a-z0-9-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.token.email == 'courso.000.pe@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isBoundedMapList(listVal, maxLen) {
+      return listVal is list &&
+        listVal.size() <= maxLen &&
+        (listVal.size() == 0 || listVal[0] is map);
+    }
+
+    function isValidCaterer(data, catererId) {
+      return data.keys().hasAll([
+          'slug', 'brandName', 'city', 'serviceWindowNote', 'whatsappNumber',
+          'displayPhone', 'operatingMode', 'rangeVariance', 'taxInclusive',
+          'taxRate', 'dishBoundaryMode', 'disclaimer', 'isPublished',
+          'gallery', 'packages', 'dishes', 'addOns',
+          'ownerId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'slug', 'brandName', 'city', 'serviceWindowNote', 'whatsappNumber',
+          'displayPhone', 'operatingMode', 'rangeVariance', 'taxInclusive',
+          'taxRate', 'dishBoundaryMode', 'disclaimer', 'themePreset',
+          'customAccent', 'isPublished', 'gallery', 'packages', 'dishes',
+          'addOns', 'ownerId', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidSlug(data.slug) &&
+        data.slug == catererId &&
+        data.brandName is string && data.brandName.size() >= 1 && data.brandName.size() <= 80 &&
+        data.city is string && data.city.size() >= 1 && data.city.size() <= 80 &&
+        data.serviceWindowNote is string && data.serviceWindowNote.size() <= 160 &&
+        data.whatsappNumber is string && data.whatsappNumber.size() >= 6 && data.whatsappNumber.size() <= 20 &&
+        data.displayPhone is string && data.displayPhone.size() >= 6 && data.displayPhone.size() <= 24 &&
+        data.operatingMode in ['A', 'B', 'C'] &&
+        data.rangeVariance is number && data.rangeVariance >= 0.01 && data.rangeVariance <= 0.25 &&
+        data.taxInclusive is bool &&
+        data.taxRate is number && data.taxRate >= 0 && data.taxRate <= 0.30 &&
+        data.dishBoundaryMode in ['strict', 'paid-upgrade'] &&
+        data.disclaimer is string && data.disclaimer.size() <= 300 &&
+        (!('themePreset' in data) || data.themePreset in ['forest', 'apple', 'doodle', 'noir', 'royal', 'zen', 'receipt', 'pastel', 'brutal', 'olive', 'terracotta', 'slate', 'saffron', 'obsidian']) &&
+        (!('customAccent' in data) || (data.customAccent is string && (data.customAccent == '' || data.customAccent.matches('^#[0-9A-Fa-f]{6}$')))) &&
+        data.isPublished is bool &&
+        isBoundedMapList(data.gallery, 12) &&
+        isBoundedMapList(data.packages, 8) &&
+        isBoundedMapList(data.dishes, 150) &&
+        isBoundedMapList(data.addOns, 30) &&
+        data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAdminDoc(data, adminUid) {
+      return data.keys().hasAll(['uid', 'role', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'role', 'createdAt']) &&
+        data.uid is string && data.uid == adminUid &&
+        data.role == 'superadmin' &&
+        data.createdAt is timestamp;
+    }
+
+    // Caterer business configs:
+    // - Customers can single-get published caterers without sign-in
+    // - Only verified superadmins can list, create, update, or delete
+    match /caterers/{catererId} {
+      allow get: if isValidId(catererId) && (
+        resource == null || existing().isPublished == true || isAdmin()
+      );
+
+      allow list: if isAdmin();
+
+      allow create: if isVerified() &&
+        isValidId(catererId) &&
+        isValidCaterer(incoming(), catererId) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isAdmin();
+
+      allow update: if isVerified() &&
+        isValidId(catererId) &&
+        isValidCaterer(incoming(), catererId) &&
+        incoming().slug == existing().slug &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'brandName', 'city', 'serviceWindowNote', 'whatsappNumber',
+          'displayPhone', 'operatingMode', 'rangeVariance', 'taxInclusive',
+          'taxRate', 'dishBoundaryMode', 'disclaimer', 'themePreset',
+          'customAccent', 'isPublished', 'gallery', 'packages', 'dishes',
+          'addOns', 'updatedAt'
+        ]) &&
+        isAdmin();
+
+      allow delete: if isVerified() && isValidId(catererId) && isAdmin();
+    }
+
+    // Superadmin registry (strictly isolated)
+    match /admins/{adminUid} {
+      allow get: if isVerified() && isValidId(adminUid) && (
+        request.auth.uid == adminUid || isAdmin()
+      );
+      allow list: if isAdmin();
+      allow create: if isVerified() &&
+        isValidId(adminUid) &&
+        isValidAdminDoc(incoming(), adminUid) &&
+        incoming().createdAt == request.time &&
+        isAdmin();
+      allow update: if false;
+      allow delete: if isVerified() && isValidId(adminUid) && isAdmin();
+    }
+  }
+}

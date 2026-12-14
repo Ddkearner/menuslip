@@ -1,0 +1,424 @@
+import { useEffect, useMemo, useState } from 'react';
+import { AddOnSelector } from './AddOnSelector';
+import { DishSelector } from './DishSelector';
+import { PackageSelector } from './PackageSelector';
+import { ReceiptDrawer } from './ReceiptDrawer';
+import { SlipHeaderAndEvent } from './SlipHeaderAndEvent';
+import { StickySlipBar } from './StickySlipBar';
+import { calculateEstimate } from '../lib/calculator';
+import { buildSlipThemeVars, resolveSlipTheme } from '../lib/themes';
+import {
+  buildShareableUrl,
+  clearPersistedSelection,
+  getDefaultSelection,
+  parseInitialStateFromUrl,
+  persistSelectionToLocalStorage,
+} from '../lib/urlState';
+import {
+  buildCatererWhatsAppHref,
+  buildGroupWhatsAppShareHref,
+  buildStructuredSummary,
+} from '../lib/whatsapp';
+import type {
+  CatererBusiness,
+  DishItem,
+  EventContext,
+  SelectionState,
+} from '../types/menuslip';
+
+interface CustomerSlipViewProps {
+  business: CatererBusiness;
+}
+
+export function CustomerSlipView({ business }: CustomerSlipViewProps) {
+  const initialParsed = useMemo(
+    () =>
+      parseInitialStateFromUrl(
+        window.location.search,
+        window.location.hash,
+        business
+      ),
+    [business]
+  );
+
+  const effectiveConfig = useMemo(
+    () => ({
+      ...business,
+      operatingMode: initialParsed.modeOverride ?? business.operatingMode,
+    }),
+    [business, initialParsed.modeOverride]
+  );
+
+  const [selection, setSelection] = useState<SelectionState>(
+    initialParsed.selection
+  );
+  const [receiptOpen, setReceiptOpen] = useState(false);
+  const [copiedState, setCopiedState] = useState<'none' | 'link' | 'text'>('none');
+
+  // Re-initialize cleanly if business slug changes
+  useEffect(() => {
+    const parsed = parseInitialStateFromUrl(
+      window.location.search,
+      window.location.hash,
+      business
+    );
+    setSelection(parsed.selection);
+  }, [business]);
+
+  const resolvedTheme = useMemo(
+    () => resolveSlipTheme(business.themePreset, business.customAccent),
+    [business.themePreset, business.customAccent]
+  );
+
+  const themeVars = useMemo(
+    () => buildSlipThemeVars(business.themePreset, business.customAccent),
+    [business.themePreset, business.customAccent]
+  );
+
+  useEffect(() => {
+    const prevBg = document.documentElement.style.backgroundColor;
+    document.documentElement.style.backgroundColor = resolvedTheme.deskBg;
+    return () => {
+      document.documentElement.style.backgroundColor = prevBg;
+    };
+  }, [resolvedTheme.deskBg]);
+
+  const activePackage = useMemo(
+    () =>
+      effectiveConfig.packages.find((p) => p.id === selection.packageId) ??
+      effectiveConfig.packages[0],
+    [effectiveConfig.packages, selection.packageId]
+  );
+
+  const estimate = useMemo(
+    () => calculateEstimate(effectiveConfig, selection),
+    [effectiveConfig, selection]
+  );
+
+  const shareUrl = useMemo(
+    () => buildShareableUrl(selection, effectiveConfig.operatingMode),
+    [selection, effectiveConfig.operatingMode]
+  );
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setReceiptOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  // WhatsApp in-app WebView resilience: sync state to BOTH URL hash (#s=...) and localStorage
+  useEffect(() => {
+    persistSelectionToLocalStorage(selection);
+    try {
+      const nextUrl = new URL(shareUrl);
+      const target = `${nextUrl.pathname}${nextUrl.search}${nextUrl.hash}`;
+      const current = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+      if (current !== target) {
+        window.history.replaceState(null, '', target);
+      }
+    } catch {
+      // Ignore history errors
+    }
+  }, [selection, shareUrl]);
+
+  const catererSummary = useMemo(
+    () =>
+      buildStructuredSummary(effectiveConfig, selection, estimate, shareUrl, false),
+    [effectiveConfig, selection, estimate, shareUrl]
+  );
+
+  const groupSummary = useMemo(
+    () =>
+      buildStructuredSummary(effectiveConfig, selection, estimate, shareUrl, true),
+    [effectiveConfig, selection, estimate, shareUrl]
+  );
+
+  const catererWhatsAppHref = useMemo(
+    () => buildCatererWhatsAppHref(effectiveConfig.whatsappNumber, catererSummary),
+    [effectiveConfig.whatsappNumber, catererSummary]
+  );
+
+  const groupShareWhatsAppHref = useMemo(
+    () => buildGroupWhatsAppShareHref(groupSummary),
+    [groupSummary]
+  );
+
+  const handleUpdateContext = (patch: Partial<EventContext>) => {
+    setSelection((prev) => {
+      const nextContext = { ...prev.context, ...patch };
+      let nextDishes = prev.selectedDishIds;
+
+      if (patch.diet && patch.diet !== prev.context.diet) {
+        const dishMap = new Map(effectiveConfig.dishes.map((d) => [d.id, d]));
+        nextDishes = prev.selectedDishIds.filter((id) => {
+          const dish = dishMap.get(id);
+          if (!dish) return false;
+          if (patch.diet === 'veg') return dish.diet === 'veg';
+          if (patch.diet === 'jain') return dish.diet === 'veg' && dish.jainAvailable;
+          return true;
+        });
+      }
+
+      return {
+        ...prev,
+        context: nextContext,
+        selectedDishIds: nextDishes,
+      };
+    });
+  };
+
+  const handleSelectPackage = (packageId: string) => {
+    const targetPkg = effectiveConfig.packages.find((p) => p.id === packageId);
+    if (!targetPkg) return;
+
+    setSelection((prev) => {
+      const allowedSlotMap = new Map(targetPkg.slots.map((s) => [s.categoryId, s]));
+      const dishMap = new Map(effectiveConfig.dishes.map((d) => [d.id, d]));
+      const perSlotCounter = new Map<string, number>();
+      const nextDishIds: string[] = [];
+
+      for (const id of prev.selectedDishIds) {
+        const dish = dishMap.get(id);
+        if (!dish) continue;
+        const slot = allowedSlotMap.get(dish.categoryId);
+        if (!slot) continue;
+        const count = perSlotCounter.get(slot.categoryId) ?? 0;
+        if (effectiveConfig.dishBoundaryMode === 'strict' && count >= slot.limit) {
+          continue;
+        }
+        perSlotCounter.set(slot.categoryId, count + 1);
+        nextDishIds.push(id);
+      }
+
+      return {
+        ...prev,
+        packageId,
+        selectedDishIds: nextDishIds,
+      };
+    });
+  };
+
+  const handleToggleDish = (dish: DishItem) => {
+    setSelection((prev) => {
+      const exists = prev.selectedDishIds.includes(dish.id);
+      if (exists) {
+        return {
+          ...prev,
+          selectedDishIds: prev.selectedDishIds.filter((id) => id !== dish.id),
+        };
+      }
+
+      if (effectiveConfig.dishBoundaryMode === 'strict') {
+        const slot = activePackage.slots.find((s) => s.categoryId === dish.categoryId);
+        if (slot) {
+          const dishMap = new Map(effectiveConfig.dishes.map((d) => [d.id, d]));
+          const currentCount = prev.selectedDishIds.filter(
+            (id) => dishMap.get(id)?.categoryId === dish.categoryId
+          ).length;
+          if (currentCount >= slot.limit) {
+            return prev;
+          }
+        }
+      }
+
+      return {
+        ...prev,
+        selectedDishIds: [...prev.selectedDishIds, dish.id],
+      };
+    });
+  };
+
+  const handleToggleAddOn = (id: string) => {
+    setSelection((prev) => {
+      const exists = prev.selectedAddOnIds.includes(id);
+      return {
+        ...prev,
+        selectedAddOnIds: exists
+          ? prev.selectedAddOnIds.filter((item) => item !== id)
+          : [...prev.selectedAddOnIds, id],
+      };
+    });
+  };
+
+  const handleChangeUnitQuantity = (id: string, nextQty: number) => {
+    setSelection((prev) => {
+      const updated = { ...prev.unitAddOnQuantities };
+      if (nextQty <= 0) {
+        delete updated[id];
+      } else {
+        updated[id] = nextQty;
+      }
+      return { ...prev, unitAddOnQuantities: updated };
+    });
+  };
+
+  const handleClearSlip = () => {
+    clearPersistedSelection();
+    const defaults = getDefaultSelection(effectiveConfig);
+    setSelection({
+      ...defaults,
+      selectedDishIds: [],
+      selectedAddOnIds: [],
+      unitAddOnQuantities: {},
+    });
+  };
+
+  const copyToClipboard = async (text: string, kind: 'link' | 'text') => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedState(kind);
+      window.setTimeout(() => setCopiedState('none'), 2200);
+    } catch {
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      document.execCommand('copy');
+      document.body.removeChild(textarea);
+      setCopiedState(kind);
+      window.setTimeout(() => setCopiedState('none'), 2200);
+    }
+  };
+
+  const variantClass =
+    resolvedTheme.styleVariant === 'paper'
+      ? ''
+      : `slip-theme-${resolvedTheme.styleVariant}`;
+
+  return (
+    <div
+      style={themeVars}
+      className={`min-h-screen bg-[var(--desk-bg)] text-[var(--ink-primary)] ${variantClass}`}
+    >
+      {/* Centered Physical Mobile Order Slip (max 480px on desktop) */}
+      <div className="mx-auto min-h-screen w-full max-w-[480px] bg-[var(--desk-bg)] pb-[84px] sm:border-x sm:border-[var(--slip-border)]">
+        {resolvedTheme.styleVariant === 'doodle' && (
+          <div
+            aria-hidden="true"
+            className="flex h-[22px] items-center justify-between overflow-hidden border-b-2 border-[#232020] bg-[#FFD84D] px-4"
+          >
+            <svg width="88" height="14" viewBox="0 0 88 14" fill="none">
+              <path
+                d="M2 9C8 3 14 3 20 9C26 15 32 3 38 9C44 15 50 3 56 9C62 15 68 3 74 9C78 13 82 9 86 6"
+                stroke="#232020"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+              />
+            </svg>
+            <svg width="72" height="14" viewBox="0 0 72 14" fill="none">
+              <circle cx="8" cy="7" r="4" fill="#FF5A36" stroke="#232020" strokeWidth="1.8" />
+              <path
+                d="M28 2L30 5.5L34 6L31 8.5L31.8 12.2L28 10.2L24.2 12.2L25 8.5L22 6L26 5.5L28 2Z"
+                fill="#4CC9F0"
+                stroke="#232020"
+                strokeWidth="1.6"
+                strokeLinejoin="round"
+              />
+              <rect
+                x="46"
+                y="3"
+                width="8"
+                height="8"
+                rx="2.5"
+                transform="rotate(14 50 7)"
+                fill="#7AE582"
+                stroke="#232020"
+                strokeWidth="1.8"
+              />
+              <circle cx="65" cy="7" r="3" fill="#FFFFFF" stroke="#232020" strokeWidth="1.8" />
+            </svg>
+          </div>
+        )}
+
+        {resolvedTheme.styleVariant === 'royal' && (
+          <div
+            aria-hidden="true"
+            className="h-[5px] w-full bg-gradient-to-r from-[#6E1B2A] via-[#D4AF37] to-[#6E1B2A]"
+          />
+        )}
+
+        {resolvedTheme.styleVariant === 'brutal' && (
+          <div
+            aria-hidden="true"
+            className="h-[8px] w-full border-b-2 border-[#111111] bg-[#E9FF70]"
+          />
+        )}
+
+        <SlipHeaderAndEvent
+          config={effectiveConfig}
+          context={selection.context}
+          estimate={estimate}
+          restoredFromShare={initialParsed.restoredFromShare}
+          onUpdateContext={handleUpdateContext}
+        />
+
+        <main>
+          <PackageSelector
+            config={effectiveConfig}
+            selectedPackageId={selection.packageId}
+            guestCount={selection.context.guestCount}
+            onSelectPackage={handleSelectPackage}
+          />
+
+          <DishSelector
+            config={effectiveConfig}
+            activePackage={activePackage}
+            contextDiet={selection.context.diet}
+            selectedDishIds={selection.selectedDishIds}
+            estimate={estimate}
+            onToggleDish={handleToggleDish}
+          />
+
+          <AddOnSelector
+            config={effectiveConfig}
+            selectedAddOnIds={selection.selectedAddOnIds}
+            unitQuantities={selection.unitAddOnQuantities}
+            onToggleAddOn={handleToggleAddOn}
+            onChangeUnitQuantity={handleChangeUnitQuantity}
+          />
+        </main>
+
+        {/* Minimal Slip Footer */}
+        <footer className="mx-3.5 mt-5 px-0.5 pt-2 pb-6 text-[12px] text-[var(--ink-secondary)]">
+          <div className="flex items-center justify-between gap-3">
+            <button
+              type="button"
+              onClick={handleClearSlip}
+              className="text-[var(--ink-secondary)] underline-offset-2 hover:text-[var(--ink-primary)] hover:underline cursor-pointer"
+            >
+              Reset
+            </button>
+            <span>Menuslip</span>
+          </div>
+        </footer>
+      </div>
+
+      <StickySlipBar
+        config={effectiveConfig}
+        activePackage={activePackage}
+        estimate={estimate}
+        onOpenReceipt={() => setReceiptOpen(true)}
+      />
+
+      <ReceiptDrawer
+        open={receiptOpen}
+        config={effectiveConfig}
+        activePackage={activePackage}
+        context={selection.context}
+        estimate={estimate}
+        catererWhatsAppHref={catererWhatsAppHref}
+        groupShareHref={groupShareWhatsAppHref}
+        copiedState={copiedState}
+        onUpdateContext={handleUpdateContext}
+        onCopyShareLink={() => copyToClipboard(shareUrl, 'link')}
+        onClose={() => setReceiptOpen(false)}
+      />
+    </div>
+  );
+}

@@ -1,0 +1,188 @@
+import type {
+  CatererConfig,
+  DietPreference,
+  EstimateBreakdown,
+  SelectionState,
+} from '../types/menuslip';
+import { formatINR } from './calculator';
+
+export function formatDietLabel(diet: DietPreference): string {
+  if (diet === 'veg') return 'Pure Veg';
+  if (diet === 'jain') return 'Jain';
+  return 'All (Veg + Non-Veg)';
+}
+
+export function formatEventDate(isoDate: string): string {
+  if (!isoDate) return 'To be decided';
+  try {
+    const parsed = new Date(`${isoDate}T00:00:00`);
+    if (Number.isNaN(parsed.getTime())) return isoDate;
+    return parsed.toLocaleDateString('en-IN', {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+    });
+  } catch {
+    return isoDate;
+  }
+}
+
+export function buildStructuredSummary(
+  config: CatererConfig,
+  selection: SelectionState,
+  estimate: EstimateBreakdown,
+  shareUrl: string,
+  forGroupShare = false
+): string {
+  const pkg =
+    config.packages.find((p) => p.id === selection.packageId) ?? config.packages[0];
+
+  const lines: string[] = [];
+
+  lines.push(
+    forGroupShare
+      ? `*${config.brandName} — Menu Slip (Group Review)*`
+      : `*${config.brandName} — Catering Menu Slip*`
+  );
+  lines.push('');
+
+  // 1. Event details
+  lines.push('*Event Details*');
+  if (selection.context.eventType) {
+    lines.push(`- Occasion: ${selection.context.eventType}`);
+  }
+  lines.push(`- Date: ${formatEventDate(selection.context.eventDate)}`);
+  lines.push(
+    `- Area: ${selection.context.locality.trim() || 'To be confirmed'}`
+  );
+  lines.push(
+    `- Guests: ${estimate.enteredGuests} pax${
+      estimate.isBelowMinGuests
+        ? ` (Minimum billing: ${estimate.minGuests} pax)`
+        : ''
+    }`
+  );
+  lines.push(`- Diet: ${formatDietLabel(selection.context.diet)}`);
+  lines.push('');
+
+  // 2. Selected Package
+  lines.push(`*Package:* ${pkg.name} (${pkg.serviceDuration} service)`);
+  lines.push('');
+
+  // 3. Category-wise Dish List (Zero dead-end validation: open slots clearly marked)
+  lines.push('*Selected Dishes*');
+  for (const slot of estimate.slotBreakdowns) {
+    const openSlots = Math.max(0, slot.limit - slot.selectedDishes.length);
+    const statusNote =
+      slot.extraCount > 0
+        ? `${slot.selectedDishes.length}/${slot.limit} (+${slot.extraCount} extra)`
+        : openSlots > 0
+        ? `${slot.selectedDishes.length}/${slot.limit} — ${openSlots} open, decide on call`
+        : `${slot.selectedDishes.length}/${slot.limit}`;
+
+    lines.push(`${slot.label} (${statusNote}):`);
+
+    if (slot.selectedDishes.length === 0) {
+      lines.push('  - Open (decide on call)');
+    } else {
+      for (const dish of slot.selectedDishes) {
+        const tags: string[] = [];
+        if (dish.diet === 'non-veg') tags.push('Non-Veg');
+        if (dish.diet === 'egg') tags.push('Egg');
+        if (selection.context.diet === 'jain' && dish.jainAvailable) tags.push('Jain');
+        if (dish.premiumUpgradePerGuest && config.operatingMode === 'A') {
+          tags.push(`+${formatINR(dish.premiumUpgradePerGuest)}/pax`);
+        } else if (dish.premiumUpgradePerGuest) {
+          tags.push('Premium');
+        }
+        const suffix = tags.length > 0 ? ` [${tags.join(', ')}]` : '';
+        lines.push(`  - ${dish.name}${suffix}`);
+      }
+    }
+  }
+
+  // 4. Add-Ons and Unpriced Requests
+  const hasAddOns =
+    estimate.selectedFlatAddOns.length > 0 ||
+    estimate.selectedPerGuestAddOns.length > 0 ||
+    estimate.selectedUnitAddOns.length > 0 ||
+    estimate.quoteRequiredAddOns.length > 0;
+
+  if (hasAddOns) {
+    lines.push('');
+    lines.push('*Setup & Add-Ons*');
+    for (const item of estimate.selectedFlatAddOns) {
+      lines.push(
+        config.operatingMode === 'A' && item.rate
+          ? `- ${item.name} (${formatINR(item.rate)} flat)`
+          : `- ${item.name}`
+      );
+    }
+    for (const item of estimate.selectedPerGuestAddOns) {
+      lines.push(
+        config.operatingMode === 'A' && item.rate
+          ? `- ${item.name} (+${formatINR(item.rate)}/pax)`
+          : `- ${item.name}`
+      );
+    }
+    for (const entry of estimate.selectedUnitAddOns) {
+      lines.push(
+        config.operatingMode === 'A'
+          ? `- ${entry.item.name} x ${entry.quantity} (${formatINR(entry.subtotal)})`
+          : `- ${entry.item.name} x ${entry.quantity}`
+      );
+    }
+    for (const item of estimate.quoteRequiredAddOns) {
+      lines.push(`- ${item.name} — Quote Required`);
+    }
+  }
+
+  // 5. Reference Estimate (Mode A or Mode C only; hidden in Mode B)
+  lines.push('');
+  if (config.operatingMode === 'A') {
+    const unpricedSuffix =
+      estimate.quoteRequiredAddOns.length > 0
+        ? ' + Transport / Custom Add-Ons (confirmed on call)'
+        : '';
+    const taxLabel = config.taxInclusive
+      ? 'Includes GST'
+      : `incl. ${Math.round(config.taxRate * 100)}% GST`;
+    lines.push(
+      `*Approx. Total:* ${formatINR(estimate.exactTotal)} (${taxLabel})${unpricedSuffix}`
+    );
+  } else if (config.operatingMode === 'C') {
+    const unpricedSuffix =
+      estimate.quoteRequiredAddOns.length > 0
+        ? ' + Transport / Custom Add-Ons (confirmed on call)'
+        : '';
+    lines.push(
+      `*Approx. Range:* ${formatINR(estimate.rangeLow)} – ${formatINR(estimate.rangeHigh)}${unpricedSuffix}`
+    );
+  } else {
+    lines.push('*Quote Request:* Please share pricing for this selection.');
+  }
+
+  lines.push(`_${config.disclaimer}_`);
+
+  // 6. Editable slip link
+  lines.push('');
+  lines.push(
+    forGroupShare
+      ? `Open or edit this slip: ${shareUrl}`
+      : `Open / edit slip link: ${shareUrl}`
+  );
+
+  return lines.join('\n');
+}
+
+export function buildCatererWhatsAppHref(
+  whatsappNumber: string,
+  message: string
+): string {
+  const digits = whatsappNumber.replace(/[^\d]/g, '');
+  return `https://wa.me/${digits}?text=${encodeURIComponent(message)}`;
+}
+
+export function buildGroupWhatsAppShareHref(message: string): string {
+  return `https://wa.me/?text=${encodeURIComponent(message)}`;
+}
