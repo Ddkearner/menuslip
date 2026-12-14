@@ -3,29 +3,106 @@ import {
   collection,
   deleteDoc,
   doc,
+  documentId,
   getDoc,
   getDocs,
   limit,
+  orderBy,
   query,
   serverTimestamp,
   setDoc,
+  startAfter,
   updateDoc,
 } from 'firebase/firestore';
 import { DEFAULT_CATERER_CONFIG } from '../data/catererConfig';
-import type { CatererBusiness } from '../types/menuslip';
-import { db, handleFirestoreError, OperationType } from './firebase';
+import type {
+  CatererBusiness,
+  OnboardingRequest,
+  PackageDefinition,
+} from '../types/menuslip';
+import {
+  db,
+  handleFirestoreError,
+  OperationType,
+  SUPERADMIN_EMAIL,
+} from './firebase';
 
-const LOCAL_BUSINESSES_KEY = 'menuslip_businesses_v1';
 export const DEFAULT_BUSINESS_SLUG = 'saffron-and-brass';
+const MAX_FIRESTORE_DOC_BYTES = 920_000;
 
-export function slugifyBrandName(input: string): string {
+export function slugifyBrandName(input: string, maxLen = 60): string {
   const cleaned = input
     .toLowerCase()
     .trim()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
-    .slice(0, 60);
+    .slice(0, maxLen)
+    .replace(/-+$/, '');
   return cleaned.length >= 2 ? cleaned : `caterer-${Date.now().toString(36)}`;
+}
+
+export function buildUniqueSlug(baseInput: string, existingSlugs: Set<string>): string {
+  const base = slugifyBrandName(baseInput, 54);
+  if (!existingSlugs.has(base)) return base;
+  for (let i = 2; i < 100; i += 1) {
+    const candidate = `${base}-${i}`;
+    if (!existingSlugs.has(candidate)) return candidate;
+  }
+  return `${base.slice(0, 50)}-${Date.now().toString(36).slice(-4)}`;
+}
+
+export function isSafeImageSrc(raw: string): boolean {
+  const src = raw.trim();
+  if (!src) return false;
+  if (src.startsWith('/src/assets/') || src.startsWith('/assets/')) return true;
+  if (/^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=\s]+$/i.test(src)) {
+    return src.length <= 220_000;
+  }
+  try {
+    const parsed = new URL(src);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
+
+export function formatFriendlyError(error: unknown, fallback: string): string {
+  const raw = error instanceof Error ? error.message : String(error ?? '');
+  let inner = raw;
+  try {
+    const parsed = JSON.parse(raw) as { error?: string };
+    if (parsed && typeof parsed.error === 'string') {
+      inner = parsed.error;
+    }
+  } catch {
+    // Plain error message
+  }
+
+  const lower = inner.toLowerCase();
+  if (lower.includes('document is too large') || lower.includes('maximum size') || lower.includes('1,048,576')) {
+    return 'This business exceeds the 1 MB cloud limit. Remove a few gallery photos or use smaller images.';
+  }
+  if (lower.includes('quota exceeded')) {
+    return 'Daily database quota reached. Please try again after midnight Pacific or upgrade your Firebase plan.';
+  }
+  if (lower.includes('permission') || lower.includes('insufficient')) {
+    return 'Permission denied. Make sure you are signed in with an authorized admin account.';
+  }
+  if (lower.includes('offline') || lower.includes('network') || lower.includes('failed to fetch')) {
+    return 'Unable to reach the server. Check your internet connection and try again.';
+  }
+  return inner && inner.length <= 180 ? inner : fallback;
+}
+
+export async function checkIsCloudAdmin(user: User | null): Promise<boolean> {
+  if (!user || !user.emailVerified) return false;
+  if (user.email === SUPERADMIN_EMAIL) return true;
+  try {
+    const snap = await getDoc(doc(db, 'admins', user.uid));
+    return snap.exists() && snap.data()?.role === 'superadmin';
+  } catch {
+    return false;
+  }
 }
 
 export function getDefaultBusiness(): CatererBusiness {
@@ -256,28 +333,6 @@ export function createBlankBusinessTemplate(
   };
 }
 
-export function readLocalBusinesses(): CatererBusiness[] {
-  try {
-    const raw = window.localStorage.getItem(LOCAL_BUSINESSES_KEY);
-    if (!raw) return [getDefaultBusiness()];
-    const parsed = JSON.parse(raw) as CatererBusiness[];
-    if (!Array.isArray(parsed) || parsed.length === 0) {
-      return [getDefaultBusiness()];
-    }
-    return parsed;
-  } catch {
-    return [getDefaultBusiness()];
-  }
-}
-
-export function writeLocalBusinesses(list: CatererBusiness[]): void {
-  try {
-    window.localStorage.setItem(LOCAL_BUSINESSES_KEY, JSON.stringify(list));
-  } catch {
-    // Ignore quota errors
-  }
-}
-
 const VALID_THEME_PRESETS = new Set([
   'forest',
   'apple',
@@ -295,12 +350,39 @@ const VALID_THEME_PRESETS = new Set([
   'obsidian',
 ]);
 
+function normalizePackagesForSave(rawPackages: PackageDefinition[]): PackageDefinition[] {
+  const safeList = (rawPackages ?? []).slice(0, 8).map((pkg) => ({
+    ...pkg,
+    name: (pkg.name ?? '').trim().slice(0, 50) || 'Standard',
+    tagline: (pkg.tagline ?? '').trim().slice(0, 140),
+    minGuests: Math.max(1, Math.round(Number(pkg.minGuests) || 25)),
+    serviceDuration: (pkg.serviceDuration ?? '').trim().slice(0, 40) || '3 hrs',
+    slabs:
+      Array.isArray(pkg.slabs) && pkg.slabs.length > 0
+        ? pkg.slabs.map((s) => ({
+            min: Math.max(1, Math.round(Number(s.min) || 1)),
+            max:
+              s.max === null || s.max === undefined
+                ? null
+                : Math.max(1, Math.round(Number(s.max) || 1)),
+            rate: Math.max(0, Math.round(Number(s.rate) || 0)),
+          }))
+        : [{ min: 25, max: null, rate: 650 }],
+    slots: Array.isArray(pkg.slots) ? pkg.slots : [],
+    inclusions: (pkg.inclusions ?? []).map((l) => l.trim()).filter(Boolean),
+    exclusions: (pkg.exclusions ?? []).map((l) => l.trim()).filter(Boolean),
+  }));
+
+  if (safeList.length > 0) return safeList;
+  return createBlankBusinessTemplate('Standard', 'Bengaluru', '+91 98450 00000').packages;
+}
+
 function sanitizeBusinessForFirestore(biz: CatererBusiness) {
   const cleanSlug = slugifyBrandName(biz.slug);
-  const waDigits = biz.whatsappNumber.replace(/[^\d]/g, '').slice(0, 20);
+  const waDigits = (biz.whatsappNumber ?? '').replace(/[^\d]/g, '').slice(0, 20);
   const safeWa = waDigits.length >= 6 ? waDigits : '919845000000';
   const safePhone =
-    biz.displayPhone.trim().length >= 6
+    (biz.displayPhone ?? '').trim().length >= 6
       ? biz.displayPhone.trim().slice(0, 24)
       : `+${safeWa}`;
   const themePreset =
@@ -309,6 +391,26 @@ function sanitizeBusinessForFirestore(biz: CatererBusiness) {
       : ('forest' as const);
   const rawAccent = (biz.customAccent ?? '').trim();
   const customAccent = /^#[0-9A-Fa-f]{6}$/.test(rawAccent) ? rawAccent : '';
+
+  const parsedRange = Number(biz.rangeVariance);
+  const rangeVariance = Number.isFinite(parsedRange)
+    ? Math.min(0.25, Math.max(0.01, parsedRange))
+    : 0.05;
+
+  // Preserve 0% GST explicitly (0 is falsy in JS, so check Number.isFinite)
+  const parsedTax = Number(biz.taxRate);
+  const taxRate = Number.isFinite(parsedTax)
+    ? Math.min(0.3, Math.max(0, parsedTax))
+    : 0.05;
+
+  const safeGallery = (biz.gallery ?? [])
+    .filter((photo) => photo && isSafeImageSrc(photo.src))
+    .slice(0, 12)
+    .map((photo) => ({
+      ...photo,
+      caption: (photo.caption ?? '').trim().slice(0, 140),
+      guestsContext: (photo.guestsContext ?? '').trim().slice(0, 80),
+    }));
 
   return {
     slug: cleanSlug,
@@ -321,9 +423,9 @@ function sanitizeBusinessForFirestore(biz: CatererBusiness) {
       biz.operatingMode === 'B' || biz.operatingMode === 'C'
         ? biz.operatingMode
         : ('A' as const),
-    rangeVariance: Math.min(0.25, Math.max(0.01, Number(biz.rangeVariance) || 0.05)),
+    rangeVariance,
     taxInclusive: Boolean(biz.taxInclusive),
-    taxRate: Math.min(0.3, Math.max(0, Number(biz.taxRate) || 0.05)),
+    taxRate,
     dishBoundaryMode:
       biz.dishBoundaryMode === 'strict'
         ? ('strict' as const)
@@ -332,11 +434,19 @@ function sanitizeBusinessForFirestore(biz: CatererBusiness) {
     themePreset,
     customAccent,
     isPublished: Boolean(biz.isPublished),
-    gallery: (biz.gallery ?? []).slice(0, 12),
-    packages: (biz.packages ?? []).slice(0, 8),
+    gallery: safeGallery,
+    packages: normalizePackagesForSave(biz.packages),
     dishes: (biz.dishes ?? []).slice(0, 150),
     addOns: (biz.addOns ?? []).slice(0, 30),
   };
+}
+
+export function estimateBusinessByteSize(biz: CatererBusiness): number {
+  try {
+    return new TextEncoder().encode(JSON.stringify(biz)).length;
+  } catch {
+    return JSON.stringify(biz).length;
+  }
 }
 
 export async function fetchCustomerBusiness(
@@ -348,7 +458,6 @@ export async function fetchCustomerBusiness(
 
   const targetSlug = slugifyBrandName(requestedSlug);
 
-  // 1. Check Firestore for live published business
   try {
     const snap = await getDoc(doc(db, 'caterers', targetSlug));
     if (snap.exists()) {
@@ -358,53 +467,52 @@ export async function fetchCustomerBusiness(
         notFound: false,
       };
     }
-  } catch (err) {
-    // If offline or permission denied on unpublished doc, fall back to local cache gracefully
-    console.warn('Customer Firestore lookup fallback:', err);
-  }
-
-  // 2. Check local browser store (for local previews before cloud publish)
-  const localList = readLocalBusinesses();
-  const localMatch = localList.find((b) => b.slug === targetSlug);
-  if (localMatch) {
-    return { business: localMatch, notFound: false };
-  }
-
-  // 3. Explicit lookup for default seed slug only when directly requested by URL
-  if (targetSlug === DEFAULT_BUSINESS_SLUG) {
-    return { business: getDefaultBusiness(), notFound: false };
+  } catch {
+    // Missing or unpublished documents return PERMISSION_DENIED identically
   }
 
   return { business: getDefaultBusiness(), notFound: true };
 }
 
-export async function listAllBusinessesForAdmin(
-  user: User | null
-): Promise<CatererBusiness[]> {
-  const localList = readLocalBusinesses();
-  if (!user || !user.emailVerified) {
-    return localList;
+export interface PaginatedBusinessList {
+  businesses: CatererBusiness[];
+  lastDocId: string | null;
+  hasMore: boolean;
+}
+
+export async function listBusinessesPageForAdmin(
+  user: User,
+  afterDocId?: string | null,
+  pageSize = 50
+): Promise<PaginatedBusinessList> {
+  if (!user.emailVerified) {
+    throw new Error('Verified admin sign-in required.');
   }
 
   const path = 'caterers';
   try {
-    const snap = await getDocs(query(collection(db, path), limit(50)));
-    const cloudMap = new Map<string, CatererBusiness>();
-    snap.docs.forEach((d) => {
+    const q = afterDocId
+      ? query(
+          collection(db, path),
+          orderBy(documentId()),
+          startAfter(afterDocId),
+          limit(pageSize + 1)
+        )
+      : query(collection(db, path), orderBy(documentId()), limit(pageSize + 1));
+
+    const snap = await getDocs(q);
+    const hasMore = snap.docs.length > pageSize;
+    const docs = hasMore ? snap.docs.slice(0, pageSize) : snap.docs;
+    const businesses: CatererBusiness[] = docs.map((d) => {
       const data = d.data() as CatererBusiness;
-      cloudMap.set(d.id, { ...data, slug: d.id, syncedToCloud: true });
+      return { ...data, slug: d.id, syncedToCloud: true };
     });
 
-    // Merge local drafts that haven't been synced yet
-    for (const localBiz of localList) {
-      if (!cloudMap.has(localBiz.slug)) {
-        cloudMap.set(localBiz.slug, { ...localBiz, syncedToCloud: false });
-      }
-    }
-
-    const merged = Array.from(cloudMap.values());
-    writeLocalBusinesses(merged);
-    return merged;
+    return {
+      businesses,
+      lastDocId: docs.length > 0 ? docs[docs.length - 1].id : null,
+      hasMore,
+    };
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, path);
   }
@@ -412,28 +520,18 @@ export async function listAllBusinessesForAdmin(
 
 export async function saveBusinessForAdmin(
   biz: CatererBusiness,
-  user: User | null
+  user: User
 ): Promise<CatererBusiness> {
-  const sanitized = sanitizeBusinessForFirestore(biz);
-
-  // Update local cache immediately
-  const localList = readLocalBusinesses();
-  const existingIdx = localList.findIndex((b) => b.slug === sanitized.slug);
-  const localRecord: CatererBusiness = {
-    ...sanitized,
-    ownerId: user?.uid ?? biz.ownerId,
-    syncedToCloud: Boolean(user && user.emailVerified),
-  };
-
-  if (existingIdx >= 0) {
-    localList[existingIdx] = localRecord;
-  } else {
-    localList.push(localRecord);
+  if (!user.emailVerified) {
+    throw new Error('Verified admin sign-in required.');
   }
-  writeLocalBusinesses(localList);
 
-  if (!user || !user.emailVerified) {
-    return localRecord;
+  const sanitized = sanitizeBusinessForFirestore(biz);
+  const payloadBytes = new TextEncoder().encode(JSON.stringify(sanitized)).length;
+  if (payloadBytes > MAX_FIRESTORE_DOC_BYTES) {
+    throw new Error(
+      'Document is too large (exceeds 920 KB). Remove a few gallery photos or use smaller images.'
+    );
   }
 
   const docPath = `caterers/${sanitized.slug}`;
@@ -471,7 +569,13 @@ export async function saveBusinessForAdmin(
         updatedAt: serverTimestamp(),
       });
     }
-    return { ...localRecord, syncedToCloud: true };
+    return {
+      ...sanitized,
+      ownerId: existingSnap.exists()
+        ? (existingSnap.data()?.ownerId as string | undefined) ?? user.uid
+        : user.uid,
+      syncedToCloud: true,
+    };
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, docPath);
   }
@@ -479,12 +583,11 @@ export async function saveBusinessForAdmin(
 
 export async function deleteBusinessForAdmin(
   slug: string,
-  user: User | null
+  user: User
 ): Promise<void> {
-  const remaining = readLocalBusinesses().filter((b) => b.slug !== slug);
-  writeLocalBusinesses(remaining.length > 0 ? remaining : [getDefaultBusiness()]);
-
-  if (!user || !user.emailVerified) return;
+  if (!user.emailVerified) {
+    throw new Error('Verified admin sign-in required.');
+  }
 
   const docPath = `caterers/${slug}`;
   try {
@@ -494,4 +597,76 @@ export async function deleteBusinessForAdmin(
   }
 }
 
-export { limit };
+export async function submitOnboardingRequest(input: {
+  brandName: string;
+  city: string;
+  desiredSlug: string;
+  whatsappNumber: string;
+}): Promise<string> {
+  const id = `req-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+  const docPath = `onboardingRequests/${id}`;
+  const cleanSlug = slugifyBrandName(input.desiredSlug);
+
+  try {
+    await setDoc(doc(db, 'onboardingRequests', id), {
+      brandName: input.brandName.trim().slice(0, 80),
+      city: input.city.trim().slice(0, 80),
+      desiredSlug: cleanSlug,
+      whatsappNumber: input.whatsappNumber.trim().slice(0, 24),
+      status: 'new',
+      createdAt: serverTimestamp(),
+    });
+    return id;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, docPath);
+  }
+}
+
+export async function listOnboardingRequestsForAdmin(
+  user: User
+): Promise<OnboardingRequest[]> {
+  if (!user.emailVerified) return [];
+  const path = 'onboardingRequests';
+  try {
+    const q = query(
+      collection(db, path),
+      orderBy('createdAt', 'desc'),
+      limit(50)
+    );
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => {
+      const data = d.data() as Omit<OnboardingRequest, 'id'>;
+      return { id: d.id, ...data };
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function markOnboardingRequestReviewed(
+  requestId: string,
+  user: User
+): Promise<void> {
+  if (!user.emailVerified) return;
+  const docPath = `onboardingRequests/${requestId}`;
+  try {
+    await updateDoc(doc(db, 'onboardingRequests', requestId), {
+      status: 'reviewed',
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, docPath);
+  }
+}
+
+export async function deleteOnboardingRequestForAdmin(
+  requestId: string,
+  user: User
+): Promise<void> {
+  if (!user.emailVerified) return;
+  const docPath = `onboardingRequests/${requestId}`;
+  try {
+    await deleteDoc(doc(db, 'onboardingRequests', requestId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, docPath);
+  }
+}

@@ -11,7 +11,10 @@ import {
   Upload,
 } from 'lucide-react';
 import { DEFAULT_CATERER_CONFIG } from '../../data/catererConfig';
-import { compressGalleryImages } from '../../lib/imageUpload';
+import {
+  compressGalleryImages,
+  MAX_TOTAL_GALLERY_CHARS,
+} from '../../lib/imageUpload';
 import { resolveSlipTheme, SLIP_THEMES } from '../../lib/themes';
 import type {
   AddOnItem,
@@ -25,12 +28,16 @@ import type {
   PackageDefinition,
 } from '../../types/menuslip';
 
+const MAX_PACKAGES = 8;
+const MAX_DISHES = 150;
+const MAX_ADDONS = 30;
+const MAX_GALLERY = 12;
+
 interface BusinessEditorProps {
   business: CatererBusiness;
   saving: boolean;
   saveFeedback: string | null;
-  onChange: (next: CatererBusiness) => void;
-  onSave: (biz: CatererBusiness) => void;
+  onSave: (biz: CatererBusiness) => Promise<boolean>;
   onDelete: (slug: string) => void;
   onBack: () => void;
   onOpenCustomerPreview: (slug: string) => void;
@@ -55,15 +62,17 @@ const GALLERY_CATEGORIES: GalleryCategory[] = [
 ];
 
 export function BusinessEditor({
-  business,
+  business: initialBusiness,
   saving,
   saveFeedback,
-  onChange,
   onSave,
   onDelete,
   onBack,
   onOpenCustomerPreview,
 }: BusinessEditorProps) {
+  const [business, setBusiness] = useState<CatererBusiness>(initialBusiness);
+  const [isDirty, setIsDirty] = useState(false);
+  const [failedPhotoIds, setFailedPhotoIds] = useState<Record<string, boolean>>({});
   const [step, setStep] = useState<EditorStep>(1);
   const [activePkgIndex, setActivePkgIndex] = useState(0);
   const [dishSearch, setDishSearch] = useState('');
@@ -71,9 +80,21 @@ export function BusinessEditor({
   const [copiedUrl, setCopiedUrl] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
+  const onChange = (next: CatererBusiness) => {
+    setBusiness(next);
+    setIsDirty(true);
+  };
+
+  const handleSave = async () => {
+    const ok = await onSave(business);
+    if (ok) {
+      setIsDirty(false);
+    }
+  };
+
   const [newDishName, setNewDishName] = useState('');
   const [newDishCategory, setNewDishCategory] = useState(
-    business.packages[0]?.slots[0]?.categoryId ?? 'starters-1'
+    initialBusiness.packages[0]?.slots[0]?.categoryId ?? 'starters-1'
   );
   const [newDishDiet, setNewDishDiet] = useState<DishDiet>('veg');
   const [newDishJain, setNewDishJain] = useState(true);
@@ -96,6 +117,14 @@ export function BusinessEditor({
   const [uploadNotice, setUploadNotice] = useState<string | null>(null);
   const [dragActive, setDragActive] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const approxDocKb = useMemo(() => {
+    try {
+      return Math.round(new Blob([JSON.stringify(business)]).size / 1024);
+    } catch {
+      return Math.round(JSON.stringify(business).length / 1024);
+    }
+  }, [business]);
 
   const resolvedTheme = useMemo(
     () => resolveSlipTheme(business.themePreset, business.customAccent),
@@ -145,6 +174,7 @@ export function BusinessEditor({
   };
 
   const handleAddPackage = () => {
+    if (business.packages.length >= MAX_PACKAGES) return;
     const count = business.packages.length + 1;
     const newPkg: PackageDefinition = {
       id: `pkg-${Date.now().toString(36)}`,
@@ -219,6 +249,7 @@ export function BusinessEditor({
 
   const handleAddDish = (e: React.FormEvent) => {
     e.preventDefault();
+    if (business.dishes.length >= MAX_DISHES) return;
     const trimmed = newDishName.trim();
     if (!trimmed) return;
     const premiumNum = Number.parseInt(newDishPremium, 10);
@@ -241,6 +272,7 @@ export function BusinessEditor({
 
   const handleAddAddOn = (e: React.FormEvent) => {
     e.preventDefault();
+    if (business.addOns.length >= MAX_ADDONS) return;
     const trimmed = newAddOnName.trim();
     if (!trimmed) return;
     const rateNum = Number.parseInt(newAddOnRate, 10);
@@ -264,21 +296,40 @@ export function BusinessEditor({
 
   const handleUploadFiles = async (files: FileList | File[] | null) => {
     if (!files || files.length === 0) return;
-    const remaining = Math.max(0, 12 - business.gallery.length);
+    const remaining = Math.max(0, MAX_GALLERY - business.gallery.length);
     if (remaining === 0) {
-      setUploadNotice('Max 12 photos reached');
-      window.setTimeout(() => setUploadNotice(null), 2200);
+      setUploadNotice(`Max ${MAX_GALLERY} photos reached`);
+      window.setTimeout(() => setUploadNotice(null), 2400);
+      return;
+    }
+
+    const existingGalleryChars = business.gallery.reduce(
+      (sum, g) => sum + (g.src.startsWith('data:') ? g.src.length : 0),
+      0
+    );
+
+    if (existingGalleryChars >= MAX_TOTAL_GALLERY_CHARS) {
+      setUploadNotice('Photo storage budget reached. Remove a photo to add more.');
+      window.setTimeout(() => setUploadNotice(null), 3200);
       return;
     }
 
     setUploadingPhotos(true);
     setUploadNotice(null);
     try {
-      const compressed = await compressGalleryImages(files, remaining);
-      if (compressed.length === 0) {
-        setUploadNotice('No valid images selected');
+      const { images, skippedForBudget } = await compressGalleryImages(
+        files,
+        remaining,
+        existingGalleryChars
+      );
+      if (images.length === 0) {
+        setUploadNotice(
+          skippedForBudget > 0
+            ? 'Skipped — gallery storage limit reached. Remove a photo first.'
+            : 'No valid images selected'
+        );
       } else {
-        const added: GalleryPhoto[] = compressed.map((img, i) => ({
+        const added: GalleryPhoto[] = images.map((img, i) => ({
           id: `gal-${Date.now().toString(36)}-${i}`,
           category: newPhotoCategory,
           src: img.src,
@@ -287,10 +338,12 @@ export function BusinessEditor({
         }));
         onChange({ ...business, gallery: [...business.gallery, ...added] });
         setUploadNotice(
-          `Added ${added.length} ${added.length === 1 ? 'photo' : 'photos'}`
+          skippedForBudget > 0
+            ? `Added ${added.length} photo${added.length === 1 ? '' : 's'} (${skippedForBudget} skipped for 1 MB cloud limit)`
+            : `Added ${added.length} ${added.length === 1 ? 'photo' : 'photos'}`
         );
       }
-      window.setTimeout(() => setUploadNotice(null), 2200);
+      window.setTimeout(() => setUploadNotice(null), 3200);
     } finally {
       setUploadingPhotos(false);
       if (fileInputRef.current) {
@@ -300,7 +353,7 @@ export function BusinessEditor({
   };
 
   const handleAddSamplePhoto = () => {
-    if (!newPhotoSrc.trim() || business.gallery.length >= 12) return;
+    if (!newPhotoSrc.trim() || business.gallery.length >= MAX_GALLERY) return;
     const preset = DEFAULT_CATERER_CONFIG.gallery.find(
       (g) => g.src === newPhotoSrc
     );
@@ -360,10 +413,16 @@ export function BusinessEditor({
             <button
               type="button"
               disabled={saving}
-              onClick={() => onSave(business)}
+              onClick={() => void handleSave()}
               className="sa-press inline-flex h-[34px] items-center justify-center rounded-full bg-[#0066cc] px-4 text-[13px] text-white whitespace-nowrap cursor-pointer disabled:opacity-60"
             >
-              {saving ? 'Saving...' : saveFeedback ? 'Saved' : 'Save'}
+              {saving
+                ? 'Saving...'
+                : !isDirty && saveFeedback
+                  ? 'Saved'
+                  : isDirty
+                    ? 'Save*'
+                    : 'Save'}
             </button>
           </div>
         </div>
@@ -669,18 +728,44 @@ export function BusinessEditor({
 
                   {/* Compact Live Slip Swatch Preview */}
                   <div
-                    className="flex items-center gap-2.5 border px-3 py-1.5"
+                    className="flex items-center gap-2.5 px-3 py-1.5"
                     style={{
                       backgroundColor: resolvedTheme.deskBg,
-                      borderColor: resolvedTheme.slipBorder,
-                      borderRadius: resolvedTheme.styleVariant === 'apple' ? 14 : 8,
+                      border:
+                        resolvedTheme.styleVariant === 'doodle'
+                          ? '2px solid #232020'
+                          : resolvedTheme.styleVariant === 'brutal'
+                            ? '2px solid #111111'
+                            : resolvedTheme.styleVariant === 'receipt'
+                              ? `1px dashed ${resolvedTheme.slipBorder}`
+                              : `1px solid ${resolvedTheme.slipBorder}`,
+                      borderRadius:
+                        resolvedTheme.styleVariant === 'apple' ||
+                        resolvedTheme.styleVariant === 'pastel'
+                          ? 14
+                          : resolvedTheme.styleVariant === 'doodle'
+                            ? 12
+                            : resolvedTheme.styleVariant === 'brutal' ||
+                                resolvedTheme.styleVariant === 'receipt'
+                              ? 0
+                              : resolvedTheme.styleVariant === 'zen'
+                                ? 2
+                                : 8,
+                      boxShadow:
+                        resolvedTheme.styleVariant === 'doodle'
+                          ? '0 2px 0 #232020'
+                          : resolvedTheme.styleVariant === 'brutal'
+                            ? '2px 2px 0 #111111'
+                            : undefined,
                     }}
                   >
                     <span
                       className={`text-[13px] font-medium ${
                         resolvedTheme.styleVariant === 'apple'
                           ? 'sa-display font-semibold'
-                          : 'font-serif-brand'
+                          : resolvedTheme.styleVariant === 'receipt'
+                            ? 'font-mono'
+                            : 'font-serif-brand'
                       }`}
                       style={{ color: resolvedTheme.inkPrimary }}
                     >
@@ -691,7 +776,14 @@ export function BusinessEditor({
                       style={{
                         backgroundColor: resolvedTheme.accent,
                         color: resolvedTheme.accentInk,
-                        borderRadius: resolvedTheme.styleVariant === 'apple' ? 9999 : 4,
+                        borderRadius:
+                          resolvedTheme.styleVariant === 'apple' ||
+                          resolvedTheme.styleVariant === 'pastel'
+                            ? 9999
+                            : resolvedTheme.styleVariant === 'brutal' ||
+                                resolvedTheme.styleVariant === 'receipt'
+                              ? 0
+                              : 4,
                       }}
                     >
                       Slip
@@ -887,11 +979,16 @@ export function BusinessEditor({
               ))}
               <button
                 type="button"
+                disabled={business.packages.length >= MAX_PACKAGES}
                 onClick={handleAddPackage}
-                className="sa-press inline-flex h-[36px] shrink-0 items-center gap-1 rounded-full bg-[#0066cc] px-3.5 text-[13px] text-white whitespace-nowrap cursor-pointer"
+                className="sa-press inline-flex h-[36px] shrink-0 items-center gap-1 rounded-full bg-[#0066cc] px-3.5 text-[13px] text-white whitespace-nowrap cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
               >
                 <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Tier</span>
+                <span>
+                  {business.packages.length >= MAX_PACKAGES
+                    ? `Max (${MAX_PACKAGES})`
+                    : `Tier (${business.packages.length}/${MAX_PACKAGES})`}
+                </span>
               </button>
             </div>
 
@@ -1114,8 +1211,13 @@ export function BusinessEditor({
                       onChange={(e) =>
                         updatePackage(activePkgIndex, (p) => ({
                           ...p,
-                          inclusions: e.target.value
-                            .split('\n')
+                          inclusions: e.target.value.split('\n'),
+                        }))
+                      }
+                      onBlur={() =>
+                        updatePackage(activePkgIndex, (p) => ({
+                          ...p,
+                          inclusions: p.inclusions
                             .map((l) => l.trim())
                             .filter(Boolean),
                         }))
@@ -1133,8 +1235,13 @@ export function BusinessEditor({
                       onChange={(e) =>
                         updatePackage(activePkgIndex, (p) => ({
                           ...p,
-                          exclusions: e.target.value
-                            .split('\n')
+                          exclusions: e.target.value.split('\n'),
+                        }))
+                      }
+                      onBlur={() =>
+                        updatePackage(activePkgIndex, (p) => ({
+                          ...p,
+                          exclusions: p.exclusions
                             .map((l) => l.trim())
                             .filter(Boolean),
                         }))
@@ -1375,10 +1482,15 @@ export function BusinessEditor({
                 </div>
                 <button
                   type="submit"
-                  className="sa-press inline-flex h-[38px] items-center gap-1 rounded-full bg-[#0066cc] px-4 text-[13px] text-white whitespace-nowrap cursor-pointer"
+                  disabled={business.dishes.length >= MAX_DISHES}
+                  className="sa-press inline-flex h-[38px] items-center gap-1 rounded-full bg-[#0066cc] px-4 text-[13px] text-white whitespace-nowrap cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                 >
                   <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Add Dish</span>
+                  <span>
+                    {business.dishes.length >= MAX_DISHES
+                      ? `Limit (${MAX_DISHES})`
+                      : 'Add Dish'}
+                  </span>
                 </button>
               </div>
             </form>
@@ -1409,7 +1521,7 @@ export function BusinessEditor({
                       : 'border border-[#e0e0e0] bg-white text-[#333333]'
                   }`}
                 >
-                  All ({business.dishes.length})
+                  All ({business.dishes.length}/{MAX_DISHES})
                 </button>
                 {allCategoryOptions.map((cat) => (
                   <button
@@ -1532,10 +1644,15 @@ export function BusinessEditor({
                 />
                 <button
                   type="submit"
-                  className="sa-press inline-flex h-[38px] items-center gap-1 rounded-full bg-[#0066cc] px-4 text-[13px] text-white whitespace-nowrap cursor-pointer"
+                  disabled={business.addOns.length >= MAX_ADDONS}
+                  className="sa-press inline-flex h-[38px] items-center gap-1 rounded-full bg-[#0066cc] px-4 text-[13px] text-white whitespace-nowrap cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                 >
                   <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Add</span>
+                  <span>
+                    {business.addOns.length >= MAX_ADDONS
+                      ? `Limit (${MAX_ADDONS})`
+                      : `Add (${business.addOns.length}/${MAX_ADDONS})`}
+                  </span>
                 </button>
               </div>
             </form>
@@ -1661,12 +1778,19 @@ export function BusinessEditor({
                   </label>
                   <p className="mt-2 text-[12px] text-[#cccccc] tabular-nums">
                     {uploadNotice ??
-                      `${business.gallery.length} / 12 photos · Select or drop multiple images`}
+                      `${business.gallery.length} / ${MAX_GALLERY} photos · Select or drop multiple images`}
+                  </p>
+                  <p
+                    className={`mt-1 text-[11px] tabular-nums ${
+                      approxDocKb > 850 ? 'text-[#ff7b72] font-medium' : 'text-[#9e9ea4]'
+                    }`}
+                  >
+                    Slip data size: ~{approxDocKb} KB / 900 KB
                   </p>
                 </div>
 
                 {/* Secondary Sample Picker */}
-                {business.gallery.length < 12 && (
+                {business.gallery.length < MAX_GALLERY && (
                   <div className="flex items-center gap-2 border-t border-white/10 pt-3">
                     <select
                       aria-label="Sample setup photo"
@@ -1698,12 +1822,24 @@ export function BusinessEditor({
                   {business.gallery.map((photo) => (
                     <div key={photo.id} className="space-y-2">
                       <div className="relative aspect-[4/3] overflow-hidden rounded-[8px] bg-[#252527] sa-photo-shadow">
-                        <img
-                          src={photo.src}
-                          alt={photo.caption}
-                          referrerPolicy="no-referrer"
-                          className="h-full w-full object-cover"
-                        />
+                        {failedPhotoIds[photo.id] ? (
+                          <div className="flex h-full w-full items-center justify-center text-[12px] text-[#9e9ea4]">
+                            Photo unavailable
+                          </div>
+                        ) : (
+                          <img
+                            src={photo.src}
+                            alt={photo.caption}
+                            referrerPolicy="no-referrer"
+                            onError={() =>
+                              setFailedPhotoIds((prev) => ({
+                                ...prev,
+                                [photo.id]: true,
+                              }))
+                            }
+                            className="h-full w-full object-cover"
+                          />
+                        )}
                         <button
                           type="button"
                           onClick={() =>
@@ -1793,7 +1929,7 @@ export function BusinessEditor({
                 <button
                   type="button"
                   disabled={saving}
-                  onClick={() => onSave(business)}
+                  onClick={() => void handleSave()}
                   className="sa-press inline-flex h-[40px] items-center justify-center rounded-full bg-[#0066cc] px-6 text-[14px] text-white cursor-pointer disabled:opacity-60"
                 >
                   {saving ? 'Saving...' : 'Save & Publish'}
@@ -1874,7 +2010,7 @@ export function BusinessEditor({
             <button
               type="button"
               disabled={saving}
-              onClick={() => onSave(business)}
+              onClick={() => void handleSave()}
               className="sa-press inline-flex h-[36px] items-center rounded-full bg-[#0066cc] px-5 text-[13px] text-white cursor-pointer"
             >
               {saving ? 'Saving...' : 'Save'}

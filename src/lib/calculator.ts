@@ -9,7 +9,7 @@ import type {
 } from '../types/menuslip';
 
 export function formatINR(amount: number): string {
-  const rounded = Math.round(amount);
+  const rounded = Math.round(Number.isFinite(amount) ? amount : 0);
   return `₹${rounded.toLocaleString('en-IN')}`;
 }
 
@@ -21,34 +21,81 @@ export function resolveGuestSlab(
   pkg: PackageDefinition,
   effectiveGuests: number
 ): { rate: number; label: string } {
-  for (const slab of pkg.slabs) {
+  if (!pkg.slabs || pkg.slabs.length === 0) {
+    return { rate: 0, label: 'Custom quote' };
+  }
+
+  const sorted = [...pkg.slabs].sort((a, b) => a.min - b.min);
+  const formatLabel = (slab: { min: number; max: number | null }) =>
+    slab.max === null ? `${slab.min}+ guests` : `${slab.min}–${slab.max} guests`;
+
+  for (const slab of sorted) {
     const meetsMin = effectiveGuests >= slab.min;
     const meetsMax = slab.max === null || effectiveGuests <= slab.max;
     if (meetsMin && meetsMax) {
-      const label =
-        slab.max === null ? `${slab.min}+ guests` : `${slab.min}–${slab.max} guests`;
-      return { rate: slab.rate, label };
+      return { rate: slab.rate, label: formatLabel(slab) };
     }
   }
-  const fallback = pkg.slabs[0];
-  return {
-    rate: fallback.rate,
-    label:
-      fallback.max === null
-        ? `${fallback.min}+ guests`
-        : `${fallback.min}–${fallback.max} guests`,
-  };
+
+  // Gap fallback: below smallest slab -> smallest slab; otherwise nearest lower slab
+  if (effectiveGuests < sorted[0].min) {
+    return { rate: sorted[0].rate, label: formatLabel(sorted[0]) };
+  }
+
+  let nearest = sorted[sorted.length - 1];
+  for (const slab of sorted) {
+    if (slab.min <= effectiveGuests) {
+      nearest = slab;
+    } else {
+      break;
+    }
+  }
+  return { rate: nearest.rate, label: formatLabel(nearest) };
 }
 
 export function calculateEstimate(
   config: CatererConfig,
   selection: SelectionState
 ): EstimateBreakdown {
+  const enteredGuests = Math.max(1, Math.floor(selection.context.guestCount || 1));
   const pkg =
     config.packages.find((p) => p.id === selection.packageId) ?? config.packages[0];
 
-  const enteredGuests = Math.max(1, Math.floor(selection.context.guestCount || 1));
-  const minGuests = pkg.minGuests;
+  if (!pkg) {
+    return {
+      enteredGuests,
+      minGuests: 1,
+      effectiveGuests: enteredGuests,
+      isBelowMinGuests: false,
+      baseRatePerGuest: 0,
+      activeSlabLabel: 'Custom quote',
+      extraDishPerGuest: 0,
+      premiumDishPerGuest: 0,
+      totalDishSurchargePerGuest: 0,
+      foodSubtotal: 0,
+      perGuestAddOnRate: 0,
+      perGuestAddOnSubtotal: 0,
+      unitAddOnSubtotal: 0,
+      fixedFeeSubtotal: 0,
+      preTaxSubtotal: 0,
+      taxRate: config.taxRate,
+      taxInclusive: config.taxInclusive,
+      taxAmount: 0,
+      exactTotal: 0,
+      rangeLow: 0,
+      rangeHigh: 0,
+      quoteRequiredAddOns: [],
+      selectedFlatAddOns: [],
+      selectedPerGuestAddOns: [],
+      selectedUnitAddOns: [],
+      slotBreakdowns: [],
+      totalSelectedDishes: 0,
+      totalAllowedDishes: 0,
+      extraDishesCount: 0,
+    };
+  }
+
+  const minGuests = Math.max(1, pkg.minGuests || 1);
   const effectiveGuests = Math.max(enteredGuests, minGuests);
   const isBelowMinGuests = enteredGuests < minGuests;
 
@@ -59,8 +106,6 @@ export function calculateEstimate(
 
   const dishMap = new Map<string, DishItem>(config.dishes.map((d) => [d.id, d]));
 
-  // Preserve selection order per slot so extra dishes beyond the limit are deterministic
-  const selectedIdsSet = new Set(selection.selectedDishIds);
   const slotBreakdowns: SlotBreakdown[] = [];
   let extraDishPerGuest = 0;
   let premiumDishPerGuest = 0;
@@ -112,12 +157,7 @@ export function calculateEstimate(
     });
   }
 
-  // Silence unused check if needed
-  void selectedIdsSet;
-
   const totalDishSurchargePerGuest = extraDishPerGuest + premiumDishPerGuest;
-
-  // Section 5.4: C_food = G_eff * (R_base(G) + E_dish)
   const foodSubtotal =
     effectiveGuests * (baseRatePerGuest + totalDishSurchargePerGuest);
 
@@ -155,18 +195,13 @@ export function calculateEstimate(
     }
   }
 
-  // Section 5.4: C_var = G_eff * V_addon
   const perGuestAddOnSubtotal = effectiveGuests * perGuestAddOnRate;
-
-  // Section 5.4: S_sub = C_food + C_var + C_unit + F_fixed
   const preTaxSubtotal =
     foodSubtotal + perGuestAddOnSubtotal + unitAddOnSubtotal + fixedFeeSubtotal;
 
-  // Section 5.5: Tax (GST) rule
   const taxAmount = config.taxInclusive ? 0 : preTaxSubtotal * config.taxRate;
   const exactTotal = preTaxSubtotal + taxAmount;
 
-  // Section 5.6: Mode C Range Rounding Rule (nearest ₹500)
   const variance = Math.max(0.01, Math.min(0.25, config.rangeVariance));
   const rangeLow = roundToNearest500(exactTotal * (1 - variance));
   const rangeHigh = Math.max(

@@ -1,11 +1,28 @@
 import type {
   CatererConfig,
   DietPreference,
-  OperatingMode,
   SelectionState,
 } from '../types/menuslip';
 
-const LOCAL_STORAGE_KEY = 'menuslip_draft_v1';
+const LOCAL_STORAGE_PREFIX = 'menuslip_draft_v2:';
+
+const SAMPLE_DEFAULT_DISH_IDS = [
+  'st1-paneer-tikka',
+  'st1-dahi-kebab',
+  'st2-murgh-malai',
+  'pm-paneer-lababdar',
+  'nv-butter-chicken',
+  'dr-dal-makhani',
+  'dr-subz-biryani',
+  'br-butter-naan',
+  'br-tandoori-roti',
+  'sr-boondi-raita',
+  'ds-gulab-jamun',
+];
+
+function getStorageKey(slug: string): string {
+  return `${LOCAL_STORAGE_PREFIX}${slug || 'default'}`;
+}
 
 interface EncodedCompactState {
   p: string; // packageId
@@ -41,29 +58,25 @@ function fromBase64Url(token: string): string {
 
 export function getDefaultSelection(config: CatererConfig): SelectionState {
   const defaultPkg = config.packages.find((p) => p.id === 'gold') ?? config.packages[0];
+  const validDishSet = new Set(config.dishes.map((d) => d.id));
+  const validAddOnSet = new Set(config.addOns.map((a) => a.id));
+
+  const defaultDishIds = SAMPLE_DEFAULT_DISH_IDS.filter((id) => validDishSet.has(id));
+  const defaultAddOnIds = validAddOnSet.has('ao-buffet-linen')
+    ? ['ao-buffet-linen']
+    : [];
+
   return {
     context: {
       eventType: '',
       eventDate: '',
       locality: '',
-      guestCount: 50,
+      guestCount: Math.max(50, defaultPkg?.minGuests ?? 50),
       diet: 'veg-nonveg',
     },
-    packageId: defaultPkg.id,
-    selectedDishIds: [
-      'st1-paneer-tikka',
-      'st1-dahi-kebab',
-      'st2-murgh-malai',
-      'pm-paneer-lababdar',
-      'nv-butter-chicken',
-      'dr-dal-makhani',
-      'dr-subz-biryani',
-      'br-butter-naan',
-      'br-tandoori-roti',
-      'sr-boondi-raita',
-      'ds-gulab-jamun',
-    ],
-    selectedAddOnIds: ['ao-buffet-linen'],
+    packageId: defaultPkg?.id ?? '',
+    selectedDishIds: defaultDishIds,
+    selectedAddOnIds: defaultAddOnIds,
     unitAddOnQuantities: {},
   };
 }
@@ -88,9 +101,9 @@ function decodeTokenToSelection(
 
     return {
       context: {
-        eventType: typeof parsed.e === 'string' ? parsed.e : '',
-        eventDate: typeof parsed.dt === 'string' ? parsed.dt : '',
-        locality: typeof parsed.l === 'string' ? parsed.l : '',
+        eventType: typeof parsed.e === 'string' ? parsed.e.slice(0, 80) : '',
+        eventDate: typeof parsed.dt === 'string' ? parsed.dt.slice(0, 20) : '',
+        locality: typeof parsed.l === 'string' ? parsed.l.slice(0, 100) : '',
         guestCount:
           typeof parsed.g === 'number' && Number.isFinite(parsed.g) && parsed.g >= 1
             ? Math.min(2000, Math.round(parsed.g))
@@ -137,18 +150,21 @@ export function encodeSelectionToken(selection: SelectionState): string {
   return toBase64Url(JSON.stringify(payload));
 }
 
-export function persistSelectionToLocalStorage(selection: SelectionState): void {
+export function persistSelectionToLocalStorage(
+  selection: SelectionState,
+  slug: string
+): void {
   try {
     const token = encodeSelectionToken(selection);
-    window.localStorage.setItem(LOCAL_STORAGE_KEY, token);
+    window.localStorage.setItem(getStorageKey(slug), token);
   } catch {
     // Ignore storage quota / private mode failures
   }
 }
 
-export function clearPersistedSelection(): void {
+export function clearPersistedSelection(slug: string): void {
   try {
-    window.localStorage.removeItem(LOCAL_STORAGE_KEY);
+    window.localStorage.removeItem(getStorageKey(slug));
   } catch {
     // Ignore
   }
@@ -157,17 +173,12 @@ export function clearPersistedSelection(): void {
 export function parseInitialStateFromUrl(
   search: string,
   hash: string,
-  config: CatererConfig
-): { selection: SelectionState; modeOverride?: OperatingMode; restoredFromShare: boolean } {
+  config: CatererConfig,
+  slug: string
+): { selection: SelectionState; restoredFromShare: boolean } {
   const params = new URLSearchParams(search);
   const hashParams = new URLSearchParams(hash.startsWith('#') ? hash.slice(1) : hash);
   const fallback = getDefaultSelection(config);
-
-  let modeOverride: OperatingMode | undefined;
-  const modeParam = (params.get('mode') ?? hashParams.get('mode'))?.toUpperCase();
-  if (modeParam === 'A' || modeParam === 'B' || modeParam === 'C') {
-    modeOverride = modeParam;
-  }
 
   // 1. Explicit shared token in URL hash (#s=...) or query (?s=...)
   const encodedToken = hashParams.get('s') ?? params.get('s');
@@ -176,7 +187,6 @@ export function parseInitialStateFromUrl(
     if (decoded) {
       return {
         selection: decoded,
-        modeOverride,
         restoredFromShare: true,
       };
     }
@@ -192,15 +202,14 @@ export function parseInitialStateFromUrl(
     params.has('pkg');
 
   if (!hasStaffPrefill) {
-    // 3. WhatsApp in-app browser WebView resilience: restore from localStorage if tab reloaded
+    // 3. WhatsApp in-app browser WebView resilience: restore per-business draft
     try {
-      const savedToken = window.localStorage.getItem(LOCAL_STORAGE_KEY);
+      const savedToken = window.localStorage.getItem(getStorageKey(slug));
       if (savedToken) {
         const restored = decodeTokenToSelection(savedToken, config, fallback);
         if (restored) {
           return {
             selection: restored,
-            modeOverride,
             restoredFromShare: false,
           };
         }
@@ -254,30 +263,30 @@ export function parseInitialStateFromUrl(
       packageId,
       selectedDishIds: filteredDishes,
       context: {
-        eventType: eventParam ?? '',
-        eventDate: dateParam ?? '',
-        locality: areaParam ?? '',
+        eventType: eventParam ? eventParam.slice(0, 80) : '',
+        eventDate: dateParam ? dateParam.slice(0, 20) : '',
+        locality: areaParam ? areaParam.slice(0, 100) : '',
         guestCount,
         diet,
       },
     },
-    modeOverride,
     restoredFromShare: false,
   };
 }
 
 export function buildShareableUrl(
   selection: SelectionState,
-  mode?: OperatingMode
+  businessSlug?: string
 ): string {
   const token = encodeSelectionToken(selection);
   const url = new URL(window.location.href);
+  const existingQuerySlug = url.searchParams.get('c');
   url.search = '';
+  if (url.pathname === '/' && (existingQuerySlug || businessSlug)) {
+    url.searchParams.set('c', existingQuerySlug || businessSlug || '');
+  }
   const hashParams = new URLSearchParams();
   hashParams.set('s', token);
-  if (mode) {
-    hashParams.set('mode', mode);
-  }
   url.hash = hashParams.toString();
   return url.toString();
 }

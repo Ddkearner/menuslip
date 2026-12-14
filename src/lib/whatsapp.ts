@@ -6,6 +6,8 @@ import type {
 } from '../types/menuslip';
 import { formatINR } from './calculator';
 
+const MAX_WHATSAPP_ENCODED_LEN = 1850;
+
 export function formatDietLabel(diet: DietPreference): string {
   if (diet === 'veg') return 'Pure Veg';
   if (diet === 'jain') return 'Jain';
@@ -66,10 +68,12 @@ export function buildStructuredSummary(
   lines.push('');
 
   // 2. Selected Package
-  lines.push(`*Package:* ${pkg.name} (${pkg.serviceDuration} service)`);
-  lines.push('');
+  if (pkg) {
+    lines.push(`*Package:* ${pkg.name} (${pkg.serviceDuration} service)`);
+    lines.push('');
+  }
 
-  // 3. Category-wise Dish List (Zero dead-end validation: open slots clearly marked)
+  // 3. Category-wise Dish List
   lines.push('*Selected Dishes*');
   for (const slot of estimate.slotBreakdowns) {
     const openSlots = Math.max(0, slot.limit - slot.selectedDishes.length);
@@ -162,7 +166,9 @@ export function buildStructuredSummary(
     lines.push('*Quote Request:* Please share pricing for this selection.');
   }
 
-  lines.push(`_${config.disclaimer}_`);
+  if (config.disclaimer) {
+    lines.push(`_${config.disclaimer}_`);
+  }
 
   // 6. Editable slip link
   lines.push('');
@@ -175,14 +181,52 @@ export function buildStructuredSummary(
   return lines.join('\n');
 }
 
+function fitMessageToWhatsAppLimit(message: string): string {
+  if (encodeURIComponent(message).length <= MAX_WHATSAPP_ENCODED_LEN) {
+    return message;
+  }
+
+  const lines = message.split('\n');
+  const linkLine = lines[lines.length - 1] ?? '';
+  const tailNote = '\n… (open link below for full selection)\n\n' + linkLine;
+  const tailEncodedLen = encodeURIComponent(tailNote).length;
+  const budget = Math.max(200, MAX_WHATSAPP_ENCODED_LEN - tailEncodedLen);
+
+  const kept: string[] = [];
+  for (let i = 0; i < lines.length - 1; i++) {
+    const candidate = [...kept, lines[i]].join('\n');
+    if (encodeURIComponent(candidate).length > budget) {
+      break;
+    }
+    kept.push(lines[i]);
+  }
+
+  const combined = `${kept.join('\n')}${tailNote}`;
+  if (encodeURIComponent(combined).length <= MAX_WHATSAPP_ENCODED_LEN) {
+    return combined;
+  }
+
+  // Extreme fallback if share URL itself is huge
+  let trimmed = message;
+  while (
+    trimmed.length > 100 &&
+    encodeURIComponent(trimmed).length > MAX_WHATSAPP_ENCODED_LEN
+  ) {
+    trimmed = trimmed.slice(0, Math.floor(trimmed.length * 0.85));
+  }
+  return trimmed;
+}
+
 export function buildCatererWhatsAppHref(
   whatsappNumber: string,
   message: string
 ): string {
   const digits = whatsappNumber.replace(/[^\d]/g, '');
-  return `https://wa.me/${digits}?text=${encodeURIComponent(message)}`;
+  const safeMessage = fitMessageToWhatsAppLimit(message);
+  return `https://wa.me/${digits}?text=${encodeURIComponent(safeMessage)}`;
 }
 
 export function buildGroupWhatsAppShareHref(message: string): string {
-  return `https://wa.me/?text=${encodeURIComponent(message)}`;
+  const safeMessage = fitMessageToWhatsAppLimit(message);
+  return `https://wa.me/?text=${encodeURIComponent(safeMessage)}`;
 }

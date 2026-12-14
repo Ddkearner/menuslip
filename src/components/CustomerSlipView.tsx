@@ -36,18 +36,14 @@ export function CustomerSlipView({ business }: CustomerSlipViewProps) {
       parseInitialStateFromUrl(
         window.location.search,
         window.location.hash,
-        business
+        business,
+        business.slug
       ),
     [business]
   );
 
-  const effectiveConfig = useMemo(
-    () => ({
-      ...business,
-      operatingMode: initialParsed.modeOverride ?? business.operatingMode,
-    }),
-    [business, initialParsed.modeOverride]
-  );
+  // Always enforce the business's configured operatingMode (never overridable via URL)
+  const effectiveConfig = business;
 
   const [selection, setSelection] = useState<SelectionState>(
     initialParsed.selection
@@ -60,7 +56,8 @@ export function CustomerSlipView({ business }: CustomerSlipViewProps) {
     const parsed = parseInitialStateFromUrl(
       window.location.search,
       window.location.hash,
-      business
+      business,
+      business.slug
     );
     setSelection(parsed.selection);
   }, [business]);
@@ -96,8 +93,8 @@ export function CustomerSlipView({ business }: CustomerSlipViewProps) {
   );
 
   const shareUrl = useMemo(
-    () => buildShareableUrl(selection, effectiveConfig.operatingMode),
-    [selection, effectiveConfig.operatingMode]
+    () => buildShareableUrl(selection, business.slug),
+    [selection, business.slug]
   );
 
   useEffect(() => {
@@ -110,9 +107,9 @@ export function CustomerSlipView({ business }: CustomerSlipViewProps) {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
-  // WhatsApp in-app WebView resilience: sync state to BOTH URL hash (#s=...) and localStorage
+  // WhatsApp in-app WebView resilience: sync state to BOTH URL hash (#s=...) and per-business localStorage
   useEffect(() => {
-    persistSelectionToLocalStorage(selection);
+    persistSelectionToLocalStorage(selection, business.slug);
     try {
       const nextUrl = new URL(shareUrl);
       const target = `${nextUrl.pathname}${nextUrl.search}${nextUrl.hash}`;
@@ -123,7 +120,7 @@ export function CustomerSlipView({ business }: CustomerSlipViewProps) {
     } catch {
       // Ignore history errors
     }
-  }, [selection, shareUrl]);
+  }, [selection, shareUrl, business.slug]);
 
   const catererSummary = useMemo(
     () =>
@@ -203,6 +200,7 @@ export function CustomerSlipView({ business }: CustomerSlipViewProps) {
   };
 
   const handleToggleDish = (dish: DishItem) => {
+    if (!activePackage) return;
     setSelection((prev) => {
       const exists = prev.selectedDishIds.includes(dish.id);
       if (exists) {
@@ -257,7 +255,7 @@ export function CustomerSlipView({ business }: CustomerSlipViewProps) {
   };
 
   const handleClearSlip = () => {
-    clearPersistedSelection();
+    clearPersistedSelection(business.slug);
     const defaults = getDefaultSelection(effectiveConfig);
     setSelection({
       ...defaults,
@@ -290,6 +288,32 @@ export function CustomerSlipView({ business }: CustomerSlipViewProps) {
     resolvedTheme.styleVariant === 'paper'
       ? ''
       : `slip-theme-${resolvedTheme.styleVariant}`;
+
+  if (!activePackage) {
+    return (
+      <div
+        style={themeVars}
+        className={`flex min-h-screen items-center justify-center bg-[var(--desk-bg)] px-5 text-[var(--ink-primary)] ${variantClass}`}
+      >
+        <div className="w-full max-w-[380px] rounded-[12px] border border-[var(--slip-border)] bg-[var(--slip-surface)] p-6 text-center">
+          <h1 className="font-serif-brand text-[20px] font-medium text-[var(--ink-primary)]">
+            {effectiveConfig.brandName}
+          </h1>
+          <p className="mt-2 text-[14px] text-[var(--ink-secondary)]">
+            Our catering menu is being updated right now. Please contact us directly for availability.
+          </p>
+          {effectiveConfig.displayPhone && (
+            <a
+              href={`tel:${effectiveConfig.displayPhone.replace(/\s+/g, '')}`}
+              className="mt-4 inline-flex h-[40px] items-center justify-center rounded-[8px] bg-[var(--accent)] px-5 text-[14px] font-medium text-[var(--accent-ink)]"
+            >
+              Call {effectiveConfig.displayPhone}
+            </a>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div

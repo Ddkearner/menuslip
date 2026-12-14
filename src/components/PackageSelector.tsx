@@ -20,6 +20,10 @@ export function PackageSelector({
   const activePackage =
     config.packages.find((p) => p.id === selectedPackageId) ?? config.packages[0];
 
+  if (!activePackage) {
+    return null;
+  }
+
   const taxNote = config.taxInclusive
     ? 'GST included'
     : `GST (${Math.round(config.taxRate * 100)}%)`;
@@ -49,7 +53,10 @@ export function PackageSelector({
           const isSelected = pkg.id === selectedPackageId;
           const effectiveGuests = Math.max(guestCount, pkg.minGuests);
           const { rate } = resolveGuestSlab(pkg, effectiveGuests);
-          const lowestSlabRate = pkg.slabs[pkg.slabs.length - 1]?.rate ?? rate;
+          const lowestSlabRate =
+            pkg.slabs.length > 0
+              ? Math.min(...pkg.slabs.map((s) => s.rate))
+              : rate;
           const totalDishes = pkg.slots.reduce((acc, s) => acc + s.limit, 0);
 
           return (

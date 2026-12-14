@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ChevronLeft, ChevronRight, Image, Minus, Plus, X } from 'lucide-react';
 import type {
   CatererConfig,
@@ -21,6 +21,9 @@ const DIET_OPTIONS: Array<{ value: DietPreference; label: string }> = [
   { value: 'jain', label: 'Jain' },
 ];
 
+const MIN_GUESTS = 1;
+const MAX_GUESTS = 2000;
+
 export function SlipHeaderAndEvent({
   config,
   context,
@@ -29,9 +32,44 @@ export function SlipHeaderAndEvent({
   onUpdateContext,
 }: SlipHeaderAndEventProps) {
   const [viewerIndex, setViewerIndex] = useState<number | null>(null);
+  const [imgFailed, setImgFailed] = useState(false);
+  const [guestInput, setGuestInput] = useState(String(context.guestCount));
+
+  useEffect(() => {
+    setGuestInput(String(context.guestCount));
+  }, [context.guestCount]);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [viewerIndex]);
+
+  useEffect(() => {
+    if (viewerIndex === null) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setViewerIndex(null);
+      } else if (e.key === 'ArrowLeft' && config.gallery.length > 1) {
+        setViewerIndex(
+          (prev) =>
+            prev === null
+              ? null
+              : (prev - 1 + config.gallery.length) % config.gallery.length
+        );
+      } else if (e.key === 'ArrowRight' && config.gallery.length > 1) {
+        setViewerIndex(
+          (prev) => (prev === null ? null : (prev + 1) % config.gallery.length)
+        );
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [viewerIndex, config.gallery.length]);
 
   const adjustGuests = (delta: number) => {
-    const next = Math.max(10, Math.min(1000, context.guestCount + delta));
+    const next = Math.max(
+      MIN_GUESTS,
+      Math.min(MAX_GUESTS, context.guestCount + delta)
+    );
     onUpdateContext({ guestCount: next });
   };
 
@@ -112,20 +150,29 @@ export function SlipHeaderAndEvent({
             </button>
             <input
               id="slip-guest-input"
-              type="number"
-              min={1}
-              max={1000}
+              type="text"
               inputMode="numeric"
-              value={context.guestCount || ''}
+              pattern="[0-9]*"
+              aria-label="Number of guests"
+              value={guestInput}
               onChange={(e) => {
-                const raw = e.target.value;
-                if (raw === '') {
-                  onUpdateContext({ guestCount: 1 });
-                  return;
+                const digitsOnly = e.target.value.replace(/[^\d]/g, '').slice(0, 4);
+                setGuestInput(digitsOnly);
+                if (digitsOnly === '') return;
+                const parsed = Number.parseInt(digitsOnly, 10);
+                if (Number.isFinite(parsed) && parsed >= MIN_GUESTS) {
+                  const clamped = Math.min(MAX_GUESTS, parsed);
+                  onUpdateContext({ guestCount: clamped });
                 }
-                const parsed = Number.parseInt(raw, 10);
-                if (Number.isFinite(parsed) && parsed >= 1 && parsed <= 2000) {
-                  onUpdateContext({ guestCount: parsed });
+              }}
+              onBlur={() => {
+                const parsed = Number.parseInt(guestInput, 10);
+                if (!Number.isFinite(parsed) || parsed < MIN_GUESTS) {
+                  setGuestInput(String(context.guestCount));
+                } else {
+                  const clamped = Math.min(MAX_GUESTS, parsed);
+                  onUpdateContext({ guestCount: clamped });
+                  setGuestInput(String(clamped));
                 }
               }}
               className="h-[36px] w-[64px] rounded-[6px] border border-[var(--slip-border)] bg-[var(--slip-surface)] text-center text-[15px] font-semibold tabular-nums text-[var(--ink-primary)]"
@@ -177,7 +224,7 @@ export function SlipHeaderAndEvent({
         <div
           role="dialog"
           aria-modal="true"
-          aria-label={activePhoto.caption}
+          aria-label={activePhoto.caption || 'Event photo'}
           className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#1C1A18]/95 p-4"
           onClick={() => setViewerIndex(null)}
         >
@@ -201,12 +248,19 @@ export function SlipHeaderAndEvent({
             </div>
 
             <div className="relative overflow-hidden rounded-[8px] bg-[#1C1A18]">
-              <img
-                src={activePhoto.src}
-                alt={activePhoto.caption}
-                referrerPolicy="no-referrer"
-                className="max-h-[68vh] w-full object-contain"
-              />
+              {imgFailed ? (
+                <div className="flex h-[240px] w-full items-center justify-center rounded-[8px] border border-white/10 text-[13px] text-[#E6E1D8]">
+                  Photo unavailable
+                </div>
+              ) : (
+                <img
+                  src={activePhoto.src}
+                  alt={activePhoto.caption || 'Event photo'}
+                  referrerPolicy="no-referrer"
+                  onError={() => setImgFailed(true)}
+                  className="max-h-[68vh] w-full object-contain"
+                />
+              )}
               {config.gallery.length > 1 && (
                 <>
                   <button

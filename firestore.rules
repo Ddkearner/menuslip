@@ -92,12 +92,28 @@ service cloud.firestore {
         data.createdAt is timestamp;
     }
 
+    function isValidOnboardingRequest(data) {
+      return data.keys().hasAll([
+          'brandName', 'city', 'desiredSlug', 'whatsappNumber', 'status', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'brandName', 'city', 'desiredSlug', 'whatsappNumber', 'status', 'createdAt'
+        ]) &&
+        data.brandName is string && data.brandName.size() >= 2 && data.brandName.size() <= 80 &&
+        data.city is string && data.city.size() >= 2 && data.city.size() <= 80 &&
+        isValidSlug(data.desiredSlug) &&
+        data.whatsappNumber is string && data.whatsappNumber.size() >= 6 && data.whatsappNumber.size() <= 24 &&
+        data.status in ['new', 'reviewed'] &&
+        data.createdAt is timestamp;
+    }
+
     // Caterer business configs:
     // - Customers can single-get published caterers without sign-in
+    // - Non-existent slugs and unpublished drafts both return PERMISSION_DENIED (no existence oracle)
     // - Only verified superadmins can list, create, update, or delete
     match /caterers/{catererId} {
       allow get: if isValidId(catererId) && (
-        resource == null || existing().isPublished == true || isAdmin()
+        (resource != null && existing().isPublished == true) || isAdmin()
       );
 
       allow list: if isAdmin();
@@ -142,6 +158,27 @@ service cloud.firestore {
         isAdmin();
       allow update: if false;
       allow delete: if isVerified() && isValidId(adminUid) && isAdmin();
+    }
+
+    // Landing page onboarding requests (PII strictly admin-readable only)
+    match /onboardingRequests/{requestId} {
+      allow get: if isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(requestId) &&
+        isValidOnboardingRequest(incoming()) &&
+        incoming().status == 'new' &&
+        incoming().createdAt == request.time;
+      allow update: if isVerified() &&
+        isValidId(requestId) &&
+        isValidOnboardingRequest(incoming()) &&
+        incoming().brandName == existing().brandName &&
+        incoming().city == existing().city &&
+        incoming().desiredSlug == existing().desiredSlug &&
+        incoming().whatsappNumber == existing().whatsappNumber &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status']) &&
+        isAdmin();
+      allow delete: if isVerified() && isValidId(requestId) && isAdmin();
     }
   }
 }

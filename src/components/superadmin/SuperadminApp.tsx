@@ -12,20 +12,27 @@ import {
   Download,
   ExternalLink,
   FileJson,
-  Lock,
+  Inbox,
+  LogOut,
   Palette,
   Plus,
   Search,
+  Trash2,
   X,
 } from 'lucide-react';
 import {
+  buildUniqueSlug,
+  checkIsCloudAdmin,
   createBlankBusinessTemplate,
   deleteBusinessForAdmin,
-  listAllBusinessesForAdmin,
+  deleteOnboardingRequestForAdmin,
+  formatFriendlyError,
+  listBusinessesPageForAdmin,
+  listOnboardingRequestsForAdmin,
+  markOnboardingRequestReviewed,
   saveBusinessForAdmin,
-  slugifyBrandName,
 } from '../../lib/catererStore';
-import { auth, googleProvider, SUPERADMIN_EMAIL } from '../../lib/firebase';
+import { auth, googleProvider } from '../../lib/firebase';
 import {
   downloadSampleBusinessJson,
   parseBusinessJson,
@@ -35,29 +42,37 @@ import {
   resolveSlipTheme,
   SLIP_THEMES,
 } from '../../lib/themes';
-import type { CatererBusiness, ThemePresetId } from '../../types/menuslip';
+import type {
+  CatererBusiness,
+  OnboardingRequest,
+  ThemePresetId,
+} from '../../types/menuslip';
 import { BusinessEditor } from './BusinessEditor';
 import { PasscodeGate } from './PasscodeGate';
-
-const SESSION_UNLOCK_KEY = 'menuslip_sa_unlocked_v1';
 
 interface SuperadminAppProps {
   onNavigateToCustomerSlip: (slug: string) => void;
 }
 
-export function SuperadminApp({ onNavigateToCustomerSlip }: SuperadminAppProps) {
-  const [unlocked, setUnlocked] = useState<boolean>(() => {
-    try {
-      return window.sessionStorage.getItem(SESSION_UNLOCK_KEY) === 'true';
-    } catch {
-      return false;
-    }
-  });
-
+export function SuperadminApp({
+  onNavigateToCustomerSlip,
+}: SuperadminAppProps) {
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
+  const [isCloudAdmin, setIsCloudAdmin] = useState(false);
+  const [checkingAdmin, setCheckingAdmin] = useState(true);
+  const [signingIn, setSigningIn] = useState(false);
+
+  const [activeTab, setActiveTab] = useState<'businesses' | 'requests'>(
+    'businesses'
+  );
   const [businesses, setBusinesses] = useState<CatererBusiness[]>([]);
+  const [lastDocId, setLastDocId] = useState<string | null>(null);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [requests, setRequests] = useState<OnboardingRequest[]>([]);
   const [loading, setLoading] = useState(true);
+
   const [editingSlug, setEditingSlug] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [createModalOpen, setCreateModalOpen] = useState(false);
@@ -65,7 +80,8 @@ export function SuperadminApp({ onNavigateToCustomerSlip }: SuperadminAppProps) 
   const [importJsonText, setImportJsonText] = useState('');
   const [importError, setImportError] = useState<string | null>(null);
   const [themeModalSlug, setThemeModalSlug] = useState<string | null>(null);
-  const [draftThemePreset, setDraftThemePreset] = useState<ThemePresetId>('forest');
+  const [draftThemePreset, setDraftThemePreset] =
+    useState<ThemePresetId>('forest');
   const [draftCustomAccent, setDraftCustomAccent] = useState<string>('');
   const [saving, setSaving] = useState(false);
   const [saveFeedback, setSaveFeedback] = useState<string | null>(null);
@@ -78,6 +94,7 @@ export function SuperadminApp({ onNavigateToCustomerSlip }: SuperadminAppProps) 
   const [newSlug, setNewSlug] = useState('');
   const [newTheme, setNewTheme] = useState<ThemePresetId>('forest');
   const [slugTouched, setSlugTouched] = useState(false);
+  const [pendingRequestId, setPendingRequestId] = useState<string | null>(null);
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (nextUser) => {
@@ -88,20 +105,64 @@ export function SuperadminApp({ onNavigateToCustomerSlip }: SuperadminAppProps) 
   }, []);
 
   useEffect(() => {
-    if (!unlocked || !authReady) return;
+    if (!authReady) return;
+    let active = true;
+
+    if (!user) {
+      setIsCloudAdmin(false);
+      setCheckingAdmin(false);
+      setBusinesses([]);
+      setRequests([]);
+      return;
+    }
+
+    setCheckingAdmin(true);
+    checkIsCloudAdmin(user)
+      .then((allowed) => {
+        if (!active) return;
+        setIsCloudAdmin(allowed);
+        if (!allowed) {
+          setAuthError('This Google account does not have admin access.');
+        } else {
+          setAuthError(null);
+        }
+      })
+      .catch(() => {
+        if (!active) return;
+        setIsCloudAdmin(false);
+        setAuthError('Could not verify admin permissions.');
+      })
+      .finally(() => {
+        if (active) setCheckingAdmin(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [authReady, user]);
+
+  useEffect(() => {
+    if (!authReady || checkingAdmin || !isCloudAdmin || !user) return;
     let active = true;
     setLoading(true);
+    setAuthError(null);
 
-    const isVerifiedSuperadmin = Boolean(
-      user && user.emailVerified && user.email === SUPERADMIN_EMAIL
-    );
-
-    listAllBusinessesForAdmin(isVerifiedSuperadmin ? user : null)
-      .then((list) => {
-        if (active) setBusinesses(list);
+    Promise.all([
+      listBusinessesPageForAdmin(user, null, 50),
+      listOnboardingRequestsForAdmin(user).catch(() => [] as OnboardingRequest[]),
+    ])
+      .then(([page, reqList]) => {
+        if (!active) return;
+        setBusinesses(page.businesses);
+        setLastDocId(page.lastDocId);
+        setHasMore(page.hasMore);
+        setRequests(reqList);
       })
       .catch((err) => {
-        console.error('Failed to load catering businesses:', err);
+        if (!active) return;
+        setAuthError(
+          formatFriendlyError(err, 'Failed to load catering businesses.')
+        );
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -110,109 +171,159 @@ export function SuperadminApp({ onNavigateToCustomerSlip }: SuperadminAppProps) 
     return () => {
       active = false;
     };
-  }, [unlocked, authReady, user]);
+  }, [authReady, checkingAdmin, isCloudAdmin, user]);
 
-  const handleUnlock = () => {
-    try {
-      window.sessionStorage.setItem(SESSION_UNLOCK_KEY, 'true');
-    } catch {
-      // Ignore
-    }
-    setUnlocked(true);
-  };
-
-  const handleLock = () => {
-    try {
-      window.sessionStorage.removeItem(SESSION_UNLOCK_KEY);
-    } catch {
-      // Ignore
-    }
-    setUnlocked(false);
-    setEditingSlug(null);
-  };
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setCreateModalOpen(false);
+        setThemeModalSlug(null);
+        setImportModalOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   const handleGoogleSignIn = async () => {
     setAuthError(null);
+    setSigningIn(true);
     try {
       const result = await signInWithPopup(auth, googleProvider);
-      if (result.user.email !== SUPERADMIN_EMAIL) {
-        setAuthError(
-          `Signed in as ${result.user.email}. Sync requires ${SUPERADMIN_EMAIL}.`
-        );
+      const allowed = await checkIsCloudAdmin(result.user);
+      if (!allowed) {
+        setAuthError('This Google account does not have admin access.');
       }
     } catch (err) {
-      setAuthError(
-        err instanceof Error ? err.message : 'Google sign-in failed.'
-      );
+      setAuthError(formatFriendlyError(err, 'Google sign-in failed.'));
+    } finally {
+      setSigningIn(false);
     }
   };
 
   const handleSignOut = async () => {
+    setEditingSlug(null);
+    setAuthError(null);
     await signOut(auth);
   };
 
-  const isCloudAdmin = Boolean(
-    user && user.emailVerified && user.email === SUPERADMIN_EMAIL
-  );
+  const handleLoadMore = async () => {
+    if (!user || !hasMore || !lastDocId || loadingMore) return;
+    setLoadingMore(true);
+    try {
+      const page = await listBusinessesPageForAdmin(user, lastDocId, 50);
+      setBusinesses((prev) => {
+        const seen = new Set(prev.map((b) => b.slug));
+        const next = page.businesses.filter((b) => !seen.has(b.slug));
+        return [...prev, ...next];
+      });
+      setLastDocId(page.lastDocId);
+      setHasMore(page.hasMore);
+    } catch (err) {
+      setAuthError(formatFriendlyError(err, 'Could not load more businesses.'));
+    } finally {
+      setLoadingMore(false);
+    }
+  };
 
   const handleCreateBusiness = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newName.trim()) return;
-    const candidateSlug = slugifyBrandName(newSlug || newName);
-    const uniqueSlug = businesses.some((b) => b.slug === candidateSlug)
-      ? `${candidateSlug}-${Date.now().toString(36).slice(-3)}`
-      : candidateSlug;
+    if (!user || !isCloudAdmin || !newName.trim()) return;
+
+    const existingSlugs = new Set(businesses.map((b) => b.slug));
+    const uniqueSlug = buildUniqueSlug(newSlug || newName, existingSlugs);
 
     const fresh: CatererBusiness = {
       ...createBlankBusinessTemplate(newName, newCity, newPhone, uniqueSlug),
       themePreset: newTheme,
     };
     setSaving(true);
+    setAuthError(null);
     try {
-      const saved = await saveBusinessForAdmin(fresh, isCloudAdmin ? user : null);
-      setBusinesses((prev) => [saved, ...prev.filter((b) => b.slug !== saved.slug)]);
+      const saved = await saveBusinessForAdmin(fresh, user);
+      setBusinesses((prev) => [
+        saved,
+        ...prev.filter((b) => b.slug !== saved.slug),
+      ]);
+      if (pendingRequestId) {
+        const reqId = pendingRequestId;
+        setPendingRequestId(null);
+        await markOnboardingRequestReviewed(reqId, user).catch(() => {});
+        setRequests((prev) =>
+          prev.map((r) => (r.id === reqId ? { ...r, status: 'reviewed' } : r))
+        );
+      }
       setCreateModalOpen(false);
       setNewName('');
+      setNewCity('Bengaluru');
+      setNewPhone('+91 ');
       setNewSlug('');
       setNewTheme('forest');
       setSlugTouched(false);
+      setActiveTab('businesses');
       setEditingSlug(saved.slug);
       setSaveFeedback('Saved');
       window.setTimeout(() => setSaveFeedback(null), 2000);
     } catch (err) {
-      setAuthError(err instanceof Error ? err.message : 'Save failed.');
+      setAuthError(formatFriendlyError(err, 'Save failed.'));
     } finally {
       setSaving(false);
     }
   };
 
-  const handleSaveBusiness = async (updated: CatererBusiness) => {
+  const handleSaveBusiness = async (updated: CatererBusiness): Promise<boolean> => {
+    if (!user || !isCloudAdmin) return false;
     setSaving(true);
     setAuthError(null);
     try {
-      const saved = await saveBusinessForAdmin(updated, isCloudAdmin ? user : null);
+      const saved = await saveBusinessForAdmin(updated, user);
       setBusinesses((prev) =>
         prev.map((b) => (b.slug === saved.slug ? saved : b))
       );
       setSaveFeedback('Saved');
       window.setTimeout(() => setSaveFeedback(null), 2000);
+      return true;
     } catch (err) {
-      setAuthError(err instanceof Error ? err.message : 'Save failed.');
+      setAuthError(formatFriendlyError(err, 'Save failed.'));
+      return false;
     } finally {
       setSaving(false);
     }
   };
 
   const handleDeleteBusiness = async (slug: string) => {
+    if (!user || !isCloudAdmin) return;
     setSaving(true);
+    setAuthError(null);
     try {
-      await deleteBusinessForAdmin(slug, isCloudAdmin ? user : null);
+      await deleteBusinessForAdmin(slug, user);
       setBusinesses((prev) => prev.filter((b) => b.slug !== slug));
       setEditingSlug(null);
     } catch (err) {
-      setAuthError(err instanceof Error ? err.message : 'Delete failed.');
+      setAuthError(formatFriendlyError(err, 'Delete failed.'));
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleConvertRequest = (req: OnboardingRequest) => {
+    setPendingRequestId(req.id);
+    setNewName(req.brandName);
+    setNewCity(req.city);
+    setNewPhone(req.whatsappNumber);
+    setNewSlug(req.desiredSlug);
+    setSlugTouched(true);
+    setNewTheme('forest');
+    setCreateModalOpen(true);
+  };
+
+  const handleDeleteRequest = async (reqId: string) => {
+    if (!user || !isCloudAdmin) return;
+    try {
+      await deleteOnboardingRequestForAdmin(reqId, user);
+      setRequests((prev) => prev.filter((r) => r.id !== reqId));
+    } catch (err) {
+      setAuthError(formatFriendlyError(err, 'Could not delete request.'));
     }
   };
 
@@ -242,12 +353,15 @@ export function SuperadminApp({ onNavigateToCustomerSlip }: SuperadminAppProps) 
       themePreset: draftThemePreset,
       customAccent: draftCustomAccent,
     };
-    await handleSaveBusiness(updated);
-    setThemeModalSlug(null);
+    const ok = await handleSaveBusiness(updated);
+    if (ok) {
+      setThemeModalSlug(null);
+    }
   };
 
   const handleImportJson = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!user || !isCloudAdmin) return;
     setImportError(null);
     const result = parseBusinessJson(importJsonText, businesses);
     if (!result.ok) {
@@ -257,10 +371,7 @@ export function SuperadminApp({ onNavigateToCustomerSlip }: SuperadminAppProps) 
 
     setSaving(true);
     try {
-      const saved = await saveBusinessForAdmin(
-        result.business,
-        isCloudAdmin ? user : null
-      );
+      const saved = await saveBusinessForAdmin(result.business, user);
       setBusinesses((prev) => [
         saved,
         ...prev.filter((b) => b.slug !== saved.slug),
@@ -271,14 +382,23 @@ export function SuperadminApp({ onNavigateToCustomerSlip }: SuperadminAppProps) 
       setSaveFeedback('Imported');
       window.setTimeout(() => setSaveFeedback(null), 2200);
     } catch (err) {
-      setImportError(err instanceof Error ? err.message : 'Import failed.');
+      setImportError(formatFriendlyError(err, 'Import failed.'));
     } finally {
       setSaving(false);
     }
   };
 
-  if (!unlocked) {
-    return <PasscodeGate onUnlock={handleUnlock} />;
+  if (!authReady || checkingAdmin || !isCloudAdmin) {
+    return (
+      <PasscodeGate
+        loading={!authReady || checkingAdmin}
+        signingIn={signingIn}
+        signedInEmail={user?.email ?? null}
+        error={authError}
+        onGoogleSignIn={() => void handleGoogleSignIn()}
+        onSignOut={() => void handleSignOut()}
+      />
+    );
   }
 
   const editingBusiness = editingSlug
@@ -288,6 +408,8 @@ export function SuperadminApp({ onNavigateToCustomerSlip }: SuperadminAppProps) 
   const themeModalBusiness = themeModalSlug
     ? businesses.find((b) => b.slug === themeModalSlug) ?? null
     : null;
+
+  const newRequestCount = requests.filter((r) => r.status === 'new').length;
 
   const filteredBusinesses = businesses.filter((b) => {
     if (!searchQuery.trim()) return true;
@@ -301,7 +423,7 @@ export function SuperadminApp({ onNavigateToCustomerSlip }: SuperadminAppProps) 
 
   return (
     <div className="superadmin-theme min-h-screen bg-[#f5f5f7] text-[#1d1d1f]">
-      {/* Compact Apple Global Nav (44px) — never overflows on 320px+ */}
+      {/* Compact Apple Global Nav (44px) */}
       <header className="h-[44px] bg-black text-white">
         <div className="mx-auto flex h-full max-w-[1160px] items-center justify-between gap-3 px-4 text-[13px]">
           <button
@@ -313,55 +435,47 @@ export function SuperadminApp({ onNavigateToCustomerSlip }: SuperadminAppProps) 
           </button>
 
           <div className="flex items-center gap-3 shrink-0">
-            {isCloudAdmin ? (
-              <button
-                type="button"
-                onClick={handleSignOut}
-                className="inline-flex items-center gap-1.5 text-[12px] text-[#2997ff] hover:underline whitespace-nowrap cursor-pointer"
-              >
-                <Cloud className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Synced</span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={handleGoogleSignIn}
-                className="inline-flex items-center gap-1.5 text-[12px] text-[#2997ff] hover:underline whitespace-nowrap cursor-pointer"
-              >
-                <Cloud className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Sync</span>
-              </button>
-            )}
+            <span className="inline-flex items-center gap-1.5 text-[12px] text-[#2997ff] whitespace-nowrap">
+              <Cloud className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Synced</span>
+            </span>
 
             <button
               type="button"
-              onClick={handleLock}
-              aria-label="Lock console"
+              onClick={() => void handleSignOut()}
+              aria-label="Sign out and lock console"
               className="sa-press inline-flex h-[28px] items-center gap-1 rounded-[8px] bg-[#1d1d1f] px-2.5 text-[12px] text-white whitespace-nowrap cursor-pointer"
             >
-              <Lock className="h-3 w-3" aria-hidden="true" />
-              <span className="hidden sm:inline">Lock</span>
+              <LogOut className="h-3 w-3" aria-hidden="true" />
+              <span className="hidden sm:inline">Sign out</span>
             </button>
           </div>
         </div>
       </header>
 
       {authError && (
-        <div className="border-b border-[#e0e0e0] bg-white px-4 py-2.5 text-center text-[13px] text-[#1d1d1f]">
-          {authError}
+        <div
+          role="alert"
+          className="flex items-center justify-center gap-3 border-b border-[#ffd2d2] bg-[#fff5f5] px-4 py-2.5 text-center text-[13px] text-[#b42318]"
+        >
+          <span>{authError}</span>
+          <button
+            type="button"
+            onClick={() => setAuthError(null)}
+            aria-label="Dismiss error"
+            className="text-[#b42318]/70 hover:text-[#b42318] cursor-pointer"
+          >
+            <X className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
         </div>
       )}
 
       {editingBusiness ? (
         <BusinessEditor
+          key={editingBusiness.slug}
           business={editingBusiness}
           saving={saving}
           saveFeedback={saveFeedback}
-          onChange={(next) =>
-            setBusinesses((prev) =>
-              prev.map((b) => (b.slug === next.slug ? next : b))
-            )
-          }
           onSave={handleSaveBusiness}
           onDelete={handleDeleteBusiness}
           onBack={() => setEditingSlug(null)}
@@ -372,9 +486,34 @@ export function SuperadminApp({ onNavigateToCustomerSlip }: SuperadminAppProps) 
           {/* Compact Sub-Nav (48px sticky) */}
           <div className="sticky top-0 z-30 h-[48px] sa-frosted border-b border-black/[0.08]">
             <div className="mx-auto flex h-full max-w-[1160px] items-center justify-between gap-3 px-4">
-              <span className="sa-display text-[17px] font-semibold tracking-[-0.015em] text-[#1d1d1f] whitespace-nowrap">
-                Businesses ({businesses.length})
-              </span>
+              <div className="flex items-center gap-4 min-w-0">
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('businesses')}
+                  className={`sa-display text-[15px] sm:text-[17px] tracking-[-0.015em] whitespace-nowrap cursor-pointer ${
+                    activeTab === 'businesses'
+                      ? 'font-semibold text-[#1d1d1f]'
+                      : 'font-normal text-[#7a7a7a] hover:text-[#1d1d1f]'
+                  }`}
+                >
+                  Businesses ({businesses.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('requests')}
+                  className={`inline-flex items-center gap-1.5 text-[14px] sm:text-[15px] whitespace-nowrap cursor-pointer ${
+                    activeTab === 'requests'
+                      ? 'font-semibold text-[#0066cc]'
+                      : 'text-[#7a7a7a] hover:text-[#1d1d1f]'
+                  }`}
+                >
+                  <Inbox className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>
+                    Requests{newRequestCount > 0 ? ` (${newRequestCount})` : ''}
+                  </span>
+                </button>
+              </div>
+
               <div className="flex items-center gap-2 shrink-0">
                 <button
                   type="button"
@@ -384,12 +523,25 @@ export function SuperadminApp({ onNavigateToCustomerSlip }: SuperadminAppProps) 
                   }}
                   className="sa-press inline-flex h-[34px] items-center gap-1.5 rounded-full border border-[#d2d2d7] bg-white px-3.5 text-[13px] font-medium text-[#1d1d1f] hover:bg-[#f0f0f3] whitespace-nowrap shrink-0 cursor-pointer"
                 >
-                  <FileJson className="h-3.5 w-3.5 text-[#0066cc]" aria-hidden="true" />
-                  <span>Import JSON</span>
+                  <FileJson
+                    className="h-3.5 w-3.5 text-[#0066cc]"
+                    aria-hidden="true"
+                  />
+                  <span className="hidden sm:inline">Import JSON</span>
+                  <span className="sm:hidden">JSON</span>
                 </button>
                 <button
                   type="button"
-                  onClick={() => setCreateModalOpen(true)}
+                  onClick={() => {
+                    setPendingRequestId(null);
+                    setNewName('');
+                    setNewCity('Bengaluru');
+                    setNewPhone('+91 ');
+                    setNewSlug('');
+                    setSlugTouched(false);
+                    setNewTheme('forest');
+                    setCreateModalOpen(true);
+                  }}
                   className="sa-press inline-flex h-[34px] items-center gap-1 rounded-full bg-[#0066cc] px-4 text-[13px] text-white whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <Plus className="h-3.5 w-3.5" aria-hidden="true" />
@@ -400,113 +552,217 @@ export function SuperadminApp({ onNavigateToCustomerSlip }: SuperadminAppProps) 
           </div>
 
           <main className="mx-auto max-w-[1160px] px-4 py-5 sm:py-7">
-            {/* Search row only when helpful */}
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="relative w-full sm:max-w-[300px]">
-                <Search
-                  className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#7a7a7a]"
-                  aria-hidden="true"
-                />
-                <input
-                  type="search"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search..."
-                  aria-label="Search businesses"
-                  className="h-[40px] w-full rounded-full border border-black/[0.08] bg-white pl-9 pr-4 text-[14px] text-[#1d1d1f] placeholder:text-[#7a7a7a]"
-                />
+            {activeTab === 'requests' ? (
+              <div>
+                {loading ? (
+                  <p className="mt-6 text-[14px] text-[#7a7a7a]">Loading...</p>
+                ) : requests.length === 0 ? (
+                  <div className="rounded-[18px] border border-[#e0e0e0] bg-white p-8 text-center">
+                    <p className="text-[15px] font-medium text-[#1d1d1f]">
+                      No link requests yet
+                    </p>
+                    <p className="mt-1 text-[13px] text-[#7a7a7a]">
+                      Inquiries submitted from the Menuslip landing page will appear here.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                    {requests.map((req) => (
+                      <article
+                        key={req.id}
+                        className="flex flex-col justify-between rounded-[18px] border border-[#e0e0e0] bg-white p-5"
+                      >
+                        <div>
+                          <div className="flex items-baseline justify-between gap-2">
+                            <h2 className="sa-display truncate text-[18px] font-semibold text-[#1d1d1f]">
+                              {req.brandName}
+                            </h2>
+                            <span
+                              className={`shrink-0 text-[12px] font-medium ${
+                                req.status === 'new'
+                                  ? 'text-[#0066cc]'
+                                  : 'text-[#7a7a7a]'
+                              }`}
+                            >
+                              {req.status === 'new' ? 'New' : 'Reviewed'}
+                            </span>
+                          </div>
+                          <p className="mt-1 text-[13px] text-[#7a7a7a]">
+                            {req.city} · {req.whatsappNumber}
+                          </p>
+                          <p className="mt-1.5 truncate text-[12px] text-[#333333]">
+                            /{req.desiredSlug}
+                          </p>
+                        </div>
+
+                        <div className="mt-4 flex items-center justify-between gap-2 border-t border-[#f0f0f0] pt-3.5">
+                          <button
+                            type="button"
+                            onClick={() => handleConvertRequest(req)}
+                            className="sa-press inline-flex h-[34px] items-center justify-center rounded-full bg-[#0066cc] px-4 text-[13px] text-white cursor-pointer"
+                          >
+                            Create Slip
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void handleDeleteRequest(req.id)}
+                            aria-label={`Delete request from ${req.brandName}`}
+                            className="inline-flex h-[34px] w-[34px] items-center justify-center rounded-full text-[#7a7a7a] hover:bg-[#f5f5f7] hover:text-[#1d1d1f] cursor-pointer"
+                          >
+                            <Trash2 className="h-4 w-4" aria-hidden="true" />
+                          </button>
+                        </div>
+                      </article>
+                    ))}
+                  </div>
+                )}
               </div>
-
-              {!isCloudAdmin && (
-                <button
-                  type="button"
-                  onClick={handleGoogleSignIn}
-                  className="text-[13px] text-[#0066cc] hover:underline whitespace-nowrap cursor-pointer"
-                >
-                  Sign in to sync across devices
-                </button>
-              )}
-            </div>
-
-            {loading ? (
-              <p className="mt-8 text-[14px] text-[#7a7a7a]">Loading...</p>
             ) : (
-              <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {filteredBusinesses.map((biz) => (
-                  <article
-                    key={biz.slug}
-                    className="flex flex-col justify-between rounded-[18px] border border-[#e0e0e0] bg-white p-5"
-                  >
-                    <div>
-                      <div className="flex items-baseline justify-between gap-2">
-                        <h2 className="sa-display truncate text-[19px] font-semibold tracking-[-0.01em] text-[#1d1d1f]">
-                          {biz.brandName}
-                        </h2>
-                        <span className="shrink-0 text-[12px] text-[#7a7a7a]">
-                          {biz.isPublished ? 'Live' : 'Draft'}
-                        </span>
-                      </div>
+              <>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="relative w-full sm:max-w-[300px]">
+                    <Search
+                      className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#7a7a7a]"
+                      aria-hidden="true"
+                    />
+                    <input
+                      type="search"
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      placeholder="Search..."
+                      aria-label="Search businesses"
+                      className="h-[40px] w-full rounded-full border border-black/[0.08] bg-white pl-9 pr-4 text-[14px] text-[#1d1d1f] placeholder:text-[#7a7a7a]"
+                    />
+                  </div>
+                </div>
 
-                      <p className="mt-1 text-[13px] text-[#7a7a7a] tabular-nums">
-                        {biz.city} · Mode {biz.operatingMode} · {resolveSlipTheme(biz.themePreset, biz.customAccent).name} · {biz.packages.length} tiers · {biz.dishes.length} dishes
-                      </p>
+                {loading ? (
+                  <p className="mt-8 text-[14px] text-[#7a7a7a]">Loading...</p>
+                ) : filteredBusinesses.length === 0 ? (
+                  <div className="mt-6 rounded-[18px] border border-[#e0e0e0] bg-white p-8 text-center">
+                    <p className="text-[15px] font-medium text-[#1d1d1f]">
+                      No catering businesses found
+                    </p>
+                    <p className="mt-1 text-[13px] text-[#7a7a7a]">
+                      Click Add or Import JSON to create your first catering slip.
+                    </p>
+                  </div>
+                ) : (
+                  <>
+                    <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                      {filteredBusinesses.map((biz) => (
+                        <article
+                          key={biz.slug}
+                          className="flex flex-col justify-between rounded-[18px] border border-[#e0e0e0] bg-white p-5"
+                        >
+                          <div>
+                            <div className="flex items-baseline justify-between gap-2">
+                              <h2 className="sa-display truncate text-[19px] font-semibold tracking-[-0.01em] text-[#1d1d1f]">
+                                {biz.brandName}
+                              </h2>
+                              <span className="shrink-0 text-[12px] text-[#7a7a7a]">
+                                {biz.isPublished ? 'Live' : 'Draft'}
+                              </span>
+                            </div>
 
-                      <p className="mt-1.5 truncate text-[12px] text-[#333333]">
-                        /{biz.slug}
-                      </p>
+                            <p className="mt-1 text-[13px] text-[#7a7a7a] tabular-nums">
+                              {biz.city} · Mode {biz.operatingMode} ·{' '}
+                              {
+                                resolveSlipTheme(
+                                  biz.themePreset,
+                                  biz.customAccent
+                                ).name
+                              }{' '}
+                              · {biz.packages.length} tiers ·{' '}
+                              {biz.dishes.length} dishes
+                            </p>
+
+                            <p className="mt-1.5 truncate text-[12px] text-[#333333]">
+                              /{biz.slug}
+                            </p>
+                          </div>
+
+                          <div className="mt-4 flex items-center justify-between gap-2 border-t border-[#f0f0f0] pt-3.5">
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => setEditingSlug(biz.slug)}
+                                className="sa-press inline-flex h-[36px] items-center justify-center rounded-full bg-[#0066cc] px-4 text-[13px] text-white whitespace-nowrap cursor-pointer"
+                              >
+                                Edit
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => openThemeModal(biz)}
+                                className="sa-press inline-flex h-[36px] items-center gap-1.5 rounded-full border border-[#e0e0e0] bg-[#fafafc] px-3.5 text-[13px] text-[#1d1d1f] whitespace-nowrap cursor-pointer hover:bg-[#f0f0f3]"
+                              >
+                                <Palette
+                                  className="h-3.5 w-3.5 text-[#0066cc]"
+                                  aria-hidden="true"
+                                />
+                                <span>Theme</span>
+                              </button>
+                            </div>
+
+                            <div className="flex items-center gap-3 text-[13px]">
+                              <button
+                                type="button"
+                                onClick={() => void copySlipLink(biz.slug)}
+                                className="inline-flex items-center gap-1 text-[#0066cc] hover:underline whitespace-nowrap cursor-pointer"
+                              >
+                                {copiedSlug === biz.slug ? (
+                                  <>
+                                    <Check
+                                      className="h-3.5 w-3.5"
+                                      aria-hidden="true"
+                                    />
+                                    <span>Copied</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <Copy
+                                      className="h-3.5 w-3.5"
+                                      aria-hidden="true"
+                                    />
+                                    <span>Copy</span>
+                                  </>
+                                )}
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  onNavigateToCustomerSlip(biz.slug)
+                                }
+                                className="inline-flex items-center gap-1 text-[#333333] hover:text-[#0066cc] whitespace-nowrap cursor-pointer"
+                              >
+                                <span>Open</span>
+                                <ExternalLink
+                                  className="h-3.5 w-3.5"
+                                  aria-hidden="true"
+                                />
+                              </button>
+                            </div>
+                          </div>
+                        </article>
+                      ))}
                     </div>
 
-                    <div className="mt-4 flex items-center justify-between gap-2 border-t border-[#f0f0f0] pt-3.5">
-                      <div className="flex items-center gap-2">
+                    {hasMore && (
+                      <div className="mt-6 flex justify-center">
                         <button
                           type="button"
-                          onClick={() => setEditingSlug(biz.slug)}
-                          className="sa-press inline-flex h-[36px] items-center justify-center rounded-full bg-[#0066cc] px-4 text-[13px] text-white whitespace-nowrap cursor-pointer"
+                          disabled={loadingMore}
+                          onClick={() => void handleLoadMore()}
+                          className="sa-press inline-flex h-[38px] items-center justify-center rounded-full border border-[#d2d2d7] bg-white px-5 text-[13px] font-medium text-[#1d1d1f] hover:bg-[#f0f0f3] cursor-pointer disabled:opacity-60"
                         >
-                          Edit
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => openThemeModal(biz)}
-                          className="sa-press inline-flex h-[36px] items-center gap-1.5 rounded-full border border-[#e0e0e0] bg-[#fafafc] px-3.5 text-[13px] text-[#1d1d1f] whitespace-nowrap cursor-pointer hover:bg-[#f0f0f3]"
-                        >
-                          <Palette className="h-3.5 w-3.5 text-[#0066cc]" aria-hidden="true" />
-                          <span>Theme</span>
+                          {loadingMore ? 'Loading...' : 'Load more businesses'}
                         </button>
                       </div>
-
-                      <div className="flex items-center gap-3 text-[13px]">
-                        <button
-                          type="button"
-                          onClick={() => copySlipLink(biz.slug)}
-                          className="inline-flex items-center gap-1 text-[#0066cc] hover:underline whitespace-nowrap cursor-pointer"
-                        >
-                          {copiedSlug === biz.slug ? (
-                            <>
-                              <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                              <span>Copied</span>
-                            </>
-                          ) : (
-                            <>
-                              <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-                              <span>Copy</span>
-                            </>
-                          )}
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => onNavigateToCustomerSlip(biz.slug)}
-                          className="inline-flex items-center gap-1 text-[#333333] hover:text-[#0066cc] whitespace-nowrap cursor-pointer"
-                        >
-                          <span>Open</span>
-                          <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-                        </button>
-                      </div>
-                    </div>
-                  </article>
-                ))}
-              </div>
+                    )}
+                  </>
+                )}
+              </>
             )}
           </main>
         </>
@@ -551,7 +807,13 @@ export function SuperadminApp({ onNavigateToCustomerSlip }: SuperadminAppProps) 
                   onChange={(e) => {
                     setNewName(e.target.value);
                     if (!slugTouched) {
-                      setNewSlug(slugifyBrandName(e.target.value));
+                      setNewSlug(
+                        e.target.value
+                          .toLowerCase()
+                          .replace(/[^a-z0-9]+/g, '-')
+                          .replace(/^-+|-+$/g, '')
+                          .slice(0, 54)
+                      );
                     }
                   }}
                   className="mt-1 h-[40px] w-full rounded-[10px] border border-[#e0e0e0] px-3 text-[15px]"
@@ -559,18 +821,22 @@ export function SuperadminApp({ onNavigateToCustomerSlip }: SuperadminAppProps) 
               </div>
 
               <div>
-                <label className="block text-[13px] font-semibold">Link Slug</label>
+                <label className="block text-[13px] font-semibold">
+                  Link Slug
+                </label>
                 <div className="mt-1 flex items-center rounded-[10px] border border-[#e0e0e0] px-3">
                   <span className="text-[13px] text-[#7a7a7a]">/</span>
                   <input
                     type="text"
                     required
-                    maxLength={64}
+                    maxLength={54}
                     placeholder="royal-spice"
                     value={newSlug}
                     onChange={(e) => {
                       setSlugTouched(true);
-                      setNewSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''));
+                      setNewSlug(
+                        e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '')
+                      );
                     }}
                     className="h-[40px] w-full bg-transparent pl-1 text-[15px] outline-none"
                   />
@@ -590,7 +856,9 @@ export function SuperadminApp({ onNavigateToCustomerSlip }: SuperadminAppProps) 
                   />
                 </div>
                 <div>
-                  <label className="block text-[13px] font-semibold">Phone</label>
+                  <label className="block text-[13px] font-semibold">
+                    Phone
+                  </label>
                   <input
                     type="text"
                     required
@@ -646,7 +914,7 @@ export function SuperadminApp({ onNavigateToCustomerSlip }: SuperadminAppProps) 
                 <button
                   type="submit"
                   disabled={saving}
-                  className="sa-press inline-flex h-[38px] items-center justify-center rounded-full bg-[#0066cc] px-5 text-[14px] text-white cursor-pointer"
+                  className="sa-press inline-flex h-[38px] items-center justify-center rounded-full bg-[#0066cc] px-5 text-[14px] text-white cursor-pointer disabled:opacity-60"
                 >
                   {saving ? 'Creating...' : 'Create'}
                 </button>
@@ -802,7 +1070,6 @@ export function SuperadminApp({ onNavigateToCustomerSlip }: SuperadminAppProps) 
                         : 'border border-[#e0e0e0] bg-[#fafafc]'
                     }`}
                   >
-                    {/* Mini Live Visual Preview */}
                     <div
                       className="w-full overflow-hidden p-2"
                       style={{
@@ -925,7 +1192,8 @@ export function SuperadminApp({ onNavigateToCustomerSlip }: SuperadminAppProps) 
                     type="color"
                     aria-label="Custom accent color"
                     value={
-                      resolveSlipTheme(draftThemePreset, draftCustomAccent).accent
+                      resolveSlipTheme(draftThemePreset, draftCustomAccent)
+                        .accent
                     }
                     onChange={(e) => setDraftCustomAccent(e.target.value)}
                     className="h-[28px] w-[32px] cursor-pointer rounded-[6px] border border-[#e0e0e0] bg-white p-0.5"
@@ -944,7 +1212,7 @@ export function SuperadminApp({ onNavigateToCustomerSlip }: SuperadminAppProps) 
               </div>
             </div>
 
-            <div className="mt-5 flex items-center justify-end gap-2">
+            <div className="mt-5 flex shrink-0 items-center justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setThemeModalSlug(null)}
@@ -992,38 +1260,41 @@ export function SuperadminApp({ onNavigateToCustomerSlip }: SuperadminAppProps) 
               </button>
             </div>
 
-            <div className="mt-3.5">
+            <div className="mt-3.5 flex items-center justify-between gap-3 rounded-[12px] border border-[#e5e5ea] bg-[#f5f5f7] px-3.5 py-2.5">
+              <span className="text-[13px] text-[#333333]">
+                Need the format?
+              </span>
               <button
                 type="button"
                 onClick={downloadSampleBusinessJson}
-                className="sa-press inline-flex h-[36px] items-center gap-1.5 rounded-full border border-[#d2d2d7] bg-[#f5f5f7] px-4 text-[13px] font-medium text-[#0066cc] hover:bg-[#ebebf0] cursor-pointer"
+                className="sa-press inline-flex h-[32px] items-center gap-1.5 rounded-full bg-white border border-[#d2d2d7] px-3 text-[12px] font-medium text-[#0066cc] hover:bg-[#fafafc] whitespace-nowrap cursor-pointer"
               >
                 <Download className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Download Sample JSON</span>
               </button>
             </div>
 
-            <form onSubmit={handleImportJson} className="mt-3.5">
+            <form onSubmit={handleImportJson} className="mt-3.5 space-y-3">
               <textarea
+                rows={10}
                 value={importJsonText}
                 onChange={(e) => {
                   setImportJsonText(e.target.value);
                   if (importError) setImportError(null);
                 }}
-                rows={10}
+                placeholder="Paste business JSON here..."
+                aria-label="Business JSON code"
                 spellCheck={false}
-                aria-label="Paste JSON code"
-                placeholder='Paste JSON code here...'
-                className="w-full rounded-[12px] border border-[#d2d2d7] bg-[#fafafc] p-3 font-mono text-[12px] leading-[1.5] text-[#1d1d1f] placeholder:text-[#86868b]"
+                className="w-full rounded-[12px] border border-[#d2d2d7] bg-[#fafafc] p-3 font-mono text-[12px] leading-[1.45] text-[#1d1d1f] placeholder:text-[#86868b]"
               />
 
               {importError && (
-                <p role="alert" className="mt-2 text-[13px] text-[#d70015]">
+                <p role="alert" className="text-[13px] text-[#d70015]">
                   {importError}
                 </p>
               )}
 
-              <div className="mt-4 flex items-center justify-end gap-2">
+              <div className="flex items-center justify-end gap-2 pt-1">
                 <button
                   type="button"
                   onClick={() => setImportModalOpen(false)}
@@ -1034,9 +1305,9 @@ export function SuperadminApp({ onNavigateToCustomerSlip }: SuperadminAppProps) 
                 <button
                   type="submit"
                   disabled={saving}
-                  className="sa-press inline-flex h-[38px] items-center justify-center rounded-full bg-[#0066cc] px-5 text-[14px] font-medium text-white cursor-pointer disabled:opacity-60"
+                  className="sa-press inline-flex h-[38px] items-center justify-center rounded-full bg-[#0066cc] px-5 text-[14px] text-white cursor-pointer disabled:opacity-60"
                 >
-                  {saving ? 'Importing...' : 'Import'}
+                  {saving ? 'Importing...' : 'Import & Open'}
                 </button>
               </div>
             </form>

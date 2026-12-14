@@ -12,7 +12,11 @@ import type {
   SlotRule,
   ThemePresetId,
 } from '../types/menuslip';
-import { createBlankBusinessTemplate, slugifyBrandName } from './catererStore';
+import {
+  createBlankBusinessTemplate,
+  isSafeImageSrc,
+  slugifyBrandName,
+} from './catererStore';
 
 const VALID_THEMES = new Set<ThemePresetId>([
   'forest',
@@ -393,13 +397,21 @@ function normalizeSlabs(raw: unknown): GuestSlab[] {
 function normalizeSlots(raw: unknown): SlotRule[] {
   if (!Array.isArray(raw) || raw.length === 0) return [];
   const slots: SlotRule[] = [];
+  const seenCategoryIds = new Set<string>();
   raw.forEach((entry, idx) => {
     const obj = asRecord(entry);
     if (!obj) return;
     const label = asString(obj.label || obj.name, `Course ${idx + 1}`);
-    const categoryId = slugifyBrandName(
+    const baseCategoryId = slugifyBrandName(
       asString(obj.categoryId || obj.id || label)
     );
+    let categoryId = baseCategoryId;
+    let suffix = 2;
+    while (seenCategoryIds.has(categoryId)) {
+      categoryId = `${baseCategoryId}-${suffix}`;
+      suffix += 1;
+    }
+    seenCategoryIds.add(categoryId);
     const shortLabel = asString(obj.shortLabel, label);
     const limit = Math.max(1, Math.round(asNumber(obj.limit, 2)));
     const extraDishRate = Math.max(0, Math.round(asNumber(obj.extraDishRate, 80)));
@@ -518,11 +530,19 @@ export function parseBusinessJson(
   let packages: PackageDefinition[] = base.packages;
   if (Array.isArray(rawPackages) && rawPackages.length > 0) {
     const parsedPackages: PackageDefinition[] = [];
+    const seenPkgIds = new Set<string>();
     rawPackages.slice(0, 8).forEach((entry, idx) => {
       const obj = asRecord(entry);
       if (!obj) return;
       const name = asString(obj.name, `Tier ${idx + 1}`).slice(0, 40);
-      const id = slugifyBrandName(asString(obj.id, name));
+      const baseId = slugifyBrandName(asString(obj.id, name));
+      let id = baseId;
+      let suffix = 2;
+      while (seenPkgIds.has(id)) {
+        id = `${baseId}-${suffix}`;
+        suffix += 1;
+      }
+      seenPkgIds.add(id);
       const slots = normalizeSlots(obj.slots);
       parsedPackages.push({
         id,
@@ -548,6 +568,7 @@ export function parseBusinessJson(
   let dishes: DishItem[] = base.dishes;
   if (Array.isArray(rawDishes) && rawDishes.length > 0) {
     const parsedDishes: DishItem[] = [];
+    const seenDishIds = new Set<string>();
     rawDishes.slice(0, 150).forEach((entry, idx) => {
       const obj = asRecord(entry);
       if (!obj) return;
@@ -556,8 +577,15 @@ export function parseBusinessJson(
       const categoryId = slugifyBrandName(
         asString(obj.categoryId ?? obj.category, defaultCategoryId)
       );
-      const id =
+      const baseId =
         asString(obj.id) || `dish-${idx + 1}-${slugifyBrandName(name).slice(0, 24)}`;
+      let id = baseId;
+      let suffix = 2;
+      while (seenDishIds.has(id)) {
+        id = `${baseId}-${suffix}`;
+        suffix += 1;
+      }
+      seenDishIds.add(id);
       const premiumRaw = obj.premiumUpgradePerGuest ?? obj.extraRate;
       const premiumNum =
         premiumRaw !== undefined && premiumRaw !== null && premiumRaw !== ''
@@ -587,6 +615,7 @@ export function parseBusinessJson(
   let addOns: AddOnItem[] = base.addOns;
   if (Array.isArray(rawAddOns)) {
     const parsedAddOns: AddOnItem[] = [];
+    const seenAddOnIds = new Set<string>();
     rawAddOns.slice(0, 30).forEach((entry, idx) => {
       const obj = asRecord(entry);
       if (!obj) return;
@@ -594,8 +623,15 @@ export function parseBusinessJson(
       if (!name) return;
       const rawType = asString(obj.type, 'flat').toLowerCase() as AddOnType;
       const type: AddOnType = VALID_ADDON_TYPES.has(rawType) ? rawType : 'flat';
-      const id =
+      const baseId =
         asString(obj.id) || `ao-${idx + 1}-${slugifyBrandName(name).slice(0, 20)}`;
+      let id = baseId;
+      let suffix = 2;
+      while (seenAddOnIds.has(id)) {
+        id = `${baseId}-${suffix}`;
+        suffix += 1;
+      }
+      seenAddOnIds.add(id);
       const rateNum = asNumber(obj.rate, 0);
       parsedAddOns.push({
         id,
@@ -614,22 +650,31 @@ export function parseBusinessJson(
     addOns = parsedAddOns;
   }
 
-  // Gallery
+  // Gallery (strict URL protocol allowlist)
   const rawGallery = root.gallery;
   let gallery: GalleryPhoto[] = base.gallery;
   if (Array.isArray(rawGallery)) {
     const parsedGallery: GalleryPhoto[] = [];
+    const seenGalleryIds = new Set<string>();
     rawGallery.slice(0, 12).forEach((entry, idx) => {
       const obj = asRecord(entry);
       if (!obj) return;
       const src = asString(obj.src ?? obj.url, '');
-      if (!src) return;
+      if (!src || !isSafeImageSrc(src)) return;
       const rawCat = asString(obj.category, 'Buffet Setup') as GalleryCategory;
       const category: GalleryCategory = VALID_GALLERY_CATEGORIES.has(rawCat)
         ? rawCat
         : 'Buffet Setup';
+      const baseId = asString(obj.id, `gal-${idx + 1}`);
+      let id = baseId;
+      let suffix = 2;
+      while (seenGalleryIds.has(id)) {
+        id = `${baseId}-${suffix}`;
+        suffix += 1;
+      }
+      seenGalleryIds.add(id);
       parsedGallery.push({
-        id: asString(obj.id, `gal-${idx + 1}`),
+        id,
         category,
         src,
         caption: asString(obj.caption, 'Event setup photo').slice(0, 140),

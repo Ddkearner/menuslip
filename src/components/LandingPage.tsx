@@ -1,6 +1,10 @@
 import { useMemo, useState } from 'react';
 import { Check, Copy } from 'lucide-react';
-import { slugifyBrandName } from '../lib/catererStore';
+import {
+  formatFriendlyError,
+  slugifyBrandName,
+  submitOnboardingRequest,
+} from '../lib/catererStore';
 
 const BRAND_DOMAIN = 'menuslip.com';
 
@@ -10,6 +14,7 @@ export function LandingPage() {
   const [desiredSlug, setDesiredSlug] = useState('');
   const [slugTouched, setSlugTouched] = useState(false);
   const [phone, setPhone] = useState('');
+  const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState<{
     bizName: string;
@@ -27,8 +32,9 @@ export function LandingPage() {
     return raw;
   }, [bizName, desiredSlug, slugTouched]);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
     const cleanName = bizName.trim();
     const cleanCity = bizCity.trim();
     const cleanPhone = phone.trim();
@@ -55,12 +61,27 @@ export function LandingPage() {
     }
 
     setFormError(null);
-    setSubmitted({
-      bizName: cleanName,
-      city: cleanCity,
-      slug: cleanSlug,
-      phone: cleanPhone,
-    });
+    setSubmitting(true);
+    try {
+      await submitOnboardingRequest({
+        brandName: cleanName,
+        city: cleanCity,
+        desiredSlug: cleanSlug,
+        whatsappNumber: cleanPhone,
+      });
+      setSubmitted({
+        bizName: cleanName,
+        city: cleanCity,
+        slug: cleanSlug,
+        phone: cleanPhone,
+      });
+    } catch (err) {
+      setFormError(
+        formatFriendlyError(err, 'Could not submit your request. Please try again.')
+      );
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const copyBrief = async () => {
@@ -289,9 +310,10 @@ export function LandingPage() {
                 <div className="pt-1">
                   <button
                     type="submit"
-                    className="sa-press inline-flex h-[44px] items-center justify-center rounded-full bg-[#0071E3] px-6 text-[15px] font-medium text-white hover:bg-[#0077ED] transition-colors whitespace-nowrap cursor-pointer"
+                    disabled={submitting}
+                    className="sa-press inline-flex h-[44px] items-center justify-center rounded-full bg-[#0071E3] px-6 text-[15px] font-medium text-white hover:bg-[#0077ED] transition-colors whitespace-nowrap cursor-pointer disabled:opacity-60"
                   >
-                    Request Link
+                    {submitting ? 'Sending...' : 'Request Link'}
                   </button>
                 </div>
               </form>

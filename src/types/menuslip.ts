@@ -113,6 +113,16 @@ export interface CatererBusiness extends CatererConfig {
   syncedToCloud?: boolean;
 }
 
+export interface OnboardingRequest {
+  id: string;
+  brandName: string;
+  city: string;
+  desiredSlug: string;
+  whatsappNumber: string;
+  status: 'new' | 'reviewed';
+  createdAt?: unknown;
+}
+
 export interface EventContext {
   eventType: string;
   eventDate: string;
