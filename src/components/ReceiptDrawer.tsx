@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { Check, Copy, Share2, X } from 'lucide-react';
 import { formatINR } from '../lib/calculator';
 import type {
@@ -21,6 +22,14 @@ interface ReceiptDrawerProps {
   onClose: () => void;
 }
 
+function getTodayIsoLocal(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
 export function ReceiptDrawer({
   open,
   config,
@@ -34,7 +43,23 @@ export function ReceiptDrawer({
   onCopyShareLink,
   onClose,
 }: ReceiptDrawerProps) {
+  useEffect(() => {
+    if (!open) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [open]);
+
   if (!open) return null;
+
+  const isMobileUa =
+    typeof navigator !== 'undefined' &&
+    /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+  const waTarget = isMobileUa ? undefined : '_blank';
+  const waRel = isMobileUa ? undefined : 'noopener noreferrer';
+  const todayIso = getTodayIsoLocal();
 
   const foodTotal =
     estimate.effectiveGuests *
@@ -99,6 +124,7 @@ export function ReceiptDrawer({
               <input
                 id="review-date"
                 type="date"
+                min={todayIso}
                 value={context.eventDate}
                 onChange={(e) => onUpdateContext({ eventDate: e.target.value })}
                 className="mt-1 h-[38px] w-full rounded-[6px] border border-[var(--slip-border)] bg-[var(--slip-surface)] px-2.5 text-[13px] tabular-nums text-[var(--ink-primary)]"
@@ -121,6 +147,12 @@ export function ReceiptDrawer({
               />
             </div>
           </div>
+
+          {estimate.totalSelectedDishes === 0 && (
+            <div className="rounded-[6px] border border-[var(--accent)]/25 bg-[var(--accent-soft)] px-3 py-2.5 text-[12.5px] leading-[1.4] text-[var(--accent)]">
+              No dishes selected yet — you can still send an inquiry or go back to pick dishes.
+            </div>
+          )}
 
           {/* Clean Dish Summary */}
           <div className="divide-y divide-[var(--slip-divider)] border-y border-[var(--slip-divider)] text-[13px]">
@@ -209,11 +241,11 @@ export function ReceiptDrawer({
         </div>
 
         {/* One-Tap Footer Actions */}
-        <div className="border-t border-[var(--slip-border)] bg-[var(--slip-highlight)] px-4 py-3.5 space-y-2">
+        <div className="border-t border-[var(--slip-border)] bg-[var(--slip-highlight)] px-4 pt-3.5 pb-[calc(0.875rem+env(safe-area-inset-bottom))] space-y-2">
           <a
             href={catererWhatsAppHref}
-            target="_blank"
-            rel="noopener noreferrer"
+            target={waTarget}
+            rel={waRel}
             className="slip-tap flex h-[46px] w-full items-center justify-center rounded-[6px] bg-[var(--accent)] px-4 text-[15px] font-medium text-[var(--accent-ink)]"
           >
             Send on WhatsApp
@@ -222,8 +254,8 @@ export function ReceiptDrawer({
           <div className="grid grid-cols-2 gap-2">
             <a
               href={groupShareHref}
-              target="_blank"
-              rel="noopener noreferrer"
+              target={waTarget}
+              rel={waRel}
               className="slip-tap flex h-[40px] items-center justify-center gap-1.5 rounded-[6px] border border-[var(--slip-border)] bg-[var(--slip-surface)] px-3 text-[13px] font-medium text-[var(--ink-primary)]"
             >
               <Share2 className="h-3.5 w-3.5" aria-hidden="true" />

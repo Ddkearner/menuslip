@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   Check,
   ChevronDown,
   Copy,
@@ -151,9 +152,30 @@ export function StaffPrefillBuilder({ business }: StaffPrefillBuilderProps) {
     setSelectedDishIds([]);
   };
 
+  const todayIso = useMemo(() => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  }, []);
+
+  const isMobileUa =
+    typeof navigator !== 'undefined' &&
+    /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+
   return (
     <section className="py-6 sm:py-8">
       <div className="mx-auto max-w-[820px] px-4 space-y-5">
+        {!business.isPublished && (
+          <div
+            role="alert"
+            className="flex items-start gap-2.5 rounded-[14px] border border-[#f5d0a9] bg-[#fff8eb] px-4 py-3 text-[13px] leading-[1.45] text-[#7c4a03]"
+          >
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>
+              This catering slip is currently set to <strong>Draft</strong>. Customers opening this link will see &ldquo;Not found&rdquo; until you switch it to <strong>Live</strong> in Menu &amp; Photos.
+            </span>
+          </div>
+        )}
+
         <div className="rounded-[18px] border border-[#e0e0e0] bg-white p-5 sm:p-6 space-y-5">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
@@ -258,6 +280,7 @@ export function StaffPrefillBuilder({ business }: StaffPrefillBuilderProps) {
               </label>
               <input
                 type="date"
+                min={todayIso}
                 value={eventDate}
                 onChange={(e) => setEventDate(e.target.value)}
                 className="mt-1.5 h-[42px] w-full rounded-[10px] border border-[#e0e0e0] bg-white px-3.5 text-[14px]"
@@ -343,9 +366,9 @@ export function StaffPrefillBuilder({ business }: StaffPrefillBuilderProps) {
                                 type="checkbox"
                                 checked={checked}
                                 onChange={() => handleToggleDish(dish.id)}
-                                className="h-4 w-4 accent-[#0071e3]"
+                                className="mt-0.5 h-4 w-4 shrink-0 accent-[#0071e3]"
                               />
-                              <span className="truncate">{dish.name}</span>
+                              <span className="break-words leading-[1.35]">{dish.name}</span>
                             </label>
                           );
                         })}
@@ -389,8 +412,8 @@ export function StaffPrefillBuilder({ business }: StaffPrefillBuilderProps) {
 
             <a
               href={whatsappShareHref}
-              target="_blank"
-              rel="noopener noreferrer"
+              target={isMobileUa ? undefined : '_blank'}
+              rel={isMobileUa ? undefined : 'noopener noreferrer'}
               className="sa-press inline-flex h-[40px] items-center gap-1.5 rounded-full border border-[#0071e3] bg-white px-4 text-[13px] font-medium text-[#0071e3] hover:bg-[#0071e3]/[0.04] whitespace-nowrap"
             >
               <MessageCircle className="h-4 w-4" aria-hidden="true" />

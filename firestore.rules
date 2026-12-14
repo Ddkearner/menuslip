@@ -69,7 +69,7 @@ service cloud.firestore {
           'slug', 'brandName', 'city', 'serviceWindowNote', 'whatsappNumber',
           'displayPhone', 'operatingMode', 'rangeVariance', 'taxInclusive',
           'taxRate', 'dishBoundaryMode', 'disclaimer', 'themePreset',
-          'customAccent', 'isPublished', 'gallery', 'packages', 'dishes',
+          'customAccent', 'isPublished', 'gallery', 'galleryCount', 'packages', 'dishes',
           'addOns', 'ownerId', 'createdAt', 'updatedAt'
         ]) &&
         isValidSlug(data.slug) &&
@@ -89,11 +89,19 @@ service cloud.firestore {
         (!('customAccent' in data) || (data.customAccent is string && (data.customAccent == '' || data.customAccent.matches('^#[0-9A-Fa-f]{6}$')))) &&
         data.isPublished is bool &&
         isBoundedMapList(data.gallery, 12) &&
+        (!('galleryCount' in data) || (data.galleryCount is int && data.galleryCount >= 0 && data.galleryCount <= 12)) &&
         isBoundedMapList(data.packages, 8) &&
         isBoundedMapList(data.dishes, 150) &&
         isBoundedMapList(data.addOns, 30) &&
         data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
         data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidGalleryDoc(data) {
+      return data.keys().hasAll(['photos', 'updatedAt']) &&
+        data.keys().hasOnly(['photos', 'updatedAt']) &&
+        isBoundedMapList(data.photos, 12) &&
         data.updatedAt is timestamp;
     }
 
@@ -163,12 +171,49 @@ service cloud.firestore {
           'brandName', 'city', 'serviceWindowNote', 'whatsappNumber',
           'displayPhone', 'operatingMode', 'rangeVariance', 'taxInclusive',
           'taxRate', 'dishBoundaryMode', 'disclaimer', 'themePreset',
-          'customAccent', 'isPublished', 'gallery', 'packages', 'dishes',
+          'customAccent', 'isPublished', 'gallery', 'galleryCount', 'packages', 'dishes',
           'addOns', 'updatedAt'
         ]) &&
         (isAdmin() || isBusinessManager(catererId));
 
       allow delete: if isVerified() && isValidId(catererId) && isAdmin();
+
+      // Lazy-loaded setup photo gallery (kept off main menu document for fast opens on mobile data)
+      match /media/{mediaId} {
+        allow get: if isValidId(catererId) &&
+          mediaId == 'gallery' && (
+            isAdmin() ||
+            isBusinessManager(catererId) ||
+            (
+              exists(/databases/$(database)/documents/caterers/$(catererId)) &&
+              get(/databases/$(database)/documents/caterers/$(catererId)).data.isPublished == true
+            )
+          );
+
+        allow list: if false;
+
+        allow create: if isVerified() &&
+          isValidId(catererId) &&
+          mediaId == 'gallery' &&
+          isValidGalleryDoc(incoming()) &&
+          incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/caterers/$(catererId)) &&
+          (isAdmin() || isBusinessManager(catererId));
+
+        allow update: if isVerified() &&
+          isValidId(catererId) &&
+          mediaId == 'gallery' &&
+          isValidGalleryDoc(incoming()) &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['photos', 'updatedAt']) &&
+          exists(/databases/$(database)/documents/caterers/$(catererId)) &&
+          (isAdmin() || isBusinessManager(catererId));
+
+        allow delete: if isVerified() &&
+          isValidId(catererId) &&
+          mediaId == 'gallery' &&
+          isAdmin();
+      }
 
       // Per-business owner/staff manager allowlist (PII isolated from public caterer doc)
       match /managers/{managerEmail} {

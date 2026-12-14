@@ -1,13 +1,10 @@
 import { initializeApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider } from 'firebase/auth';
 import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 
-const app = initializeApp(firebaseConfig);
+export const app = initializeApp(firebaseConfig);
 
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
-export const auth = getAuth(app);
-export const googleProvider = new GoogleAuthProvider();
 
 export const SUPERADMIN_EMAIL = 'courso.000.pe@gmail.com';
 
@@ -37,21 +34,40 @@ export interface FirestoreErrorInfo {
   };
 }
 
+type AuthUserSnapshot = {
+  uid?: string | null;
+  email?: string | null;
+  emailVerified?: boolean | null;
+  isAnonymous?: boolean | null;
+  tenantId?: string | null;
+  providerData?: Array<{
+    providerId?: string | null;
+    email?: string | null;
+  }>;
+} | null;
+
+let getCurrentAuthUser: () => AuthUserSnapshot = () => null;
+
+export function registerAuthUserGetter(getter: () => AuthUserSnapshot): void {
+  getCurrentAuthUser = getter;
+}
+
 export function handleFirestoreError(
   error: unknown,
   operationType: OperationType,
   path: string | null
 ): never {
+  const currentUser = getCurrentAuthUser();
   const errInfo: FirestoreErrorInfo = {
     error: error instanceof Error ? error.message : String(error),
     authInfo: {
-      userId: auth.currentUser?.uid,
-      email: auth.currentUser?.email,
-      emailVerified: auth.currentUser?.emailVerified,
-      isAnonymous: auth.currentUser?.isAnonymous,
-      tenantId: auth.currentUser?.tenantId,
+      userId: currentUser?.uid,
+      email: currentUser?.email,
+      emailVerified: currentUser?.emailVerified,
+      isAnonymous: currentUser?.isAnonymous,
+      tenantId: currentUser?.tenantId,
       providerInfo:
-        auth.currentUser?.providerData?.map((provider) => ({
+        currentUser?.providerData?.map((provider) => ({
           providerId: provider.providerId,
           email: provider.email,
         })) || [],
@@ -63,14 +79,15 @@ export function handleFirestoreError(
   throw new Error(JSON.stringify(errInfo));
 }
 
-async function testConnection() {
-  try {
-    await getDocFromServer(doc(db, 'test', 'connection'));
-  } catch (error) {
-    if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.error('Please check your Firebase configuration.');
+// Run connectivity smoke-check in development only so production customer visits never pay an extra read
+if (import.meta.env.DEV) {
+  void (async () => {
+    try {
+      await getDocFromServer(doc(db, 'test', 'connection'));
+    } catch (error) {
+      if (error instanceof Error && error.message.includes('the client is offline')) {
+        console.error('Please check your Firebase configuration.');
+      }
     }
-  }
+  })();
 }
-
-void testConnection();

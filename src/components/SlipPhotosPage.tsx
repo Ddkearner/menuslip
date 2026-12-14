@@ -1,8 +1,10 @@
-import { useMemo, useState, type CSSProperties } from 'react';
-import { ArrowLeft, ImageOff } from 'lucide-react';
-import type { CatererConfig } from '../types/menuslip';
+import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { ArrowLeft, ImageOff, RefreshCw } from 'lucide-react';
+import { fetchBusinessGallery } from '../lib/catererStore';
+import type { CatererConfig, GalleryPhoto } from '../types/menuslip';
 
 interface SlipPhotosPageProps {
+  slug: string;
   config: CatererConfig;
   themeVars: CSSProperties;
   variantClass: string;
@@ -10,76 +12,126 @@ interface SlipPhotosPageProps {
 }
 
 export function SlipPhotosPage({
+  slug,
   config,
   themeVars,
   variantClass,
   onBack,
 }: SlipPhotosPageProps) {
+  const needsLazyLoad =
+    config.gallery.length === 0 && (config.galleryCount ?? 0) > 0;
+
+  const [photos, setPhotos] = useState<GalleryPhoto[]>(config.gallery);
+  const [loading, setLoading] = useState<boolean>(needsLazyLoad);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
   const [failedIds, setFailedIds] = useState<Record<string, boolean>>({});
 
+  const loadLazyGallery = useCallback(async () => {
+    setLoading(true);
+    setErrorMessage(null);
+    const res = await fetchBusinessGallery(slug);
+    if (res.status === 'ok') {
+      setPhotos(res.photos);
+      setErrorMessage(null);
+    } else {
+      setErrorMessage(res.message);
+    }
+    setLoading(false);
+  }, [slug]);
+
+  useEffect(() => {
+    if (config.gallery.length > 0) {
+      setPhotos(config.gallery);
+      setLoading(false);
+      setErrorMessage(null);
+      return;
+    }
+    if ((config.galleryCount ?? 0) > 0) {
+      void loadLazyGallery();
+    } else {
+      setPhotos([]);
+      setLoading(false);
+      setErrorMessage(null);
+    }
+  }, [config.gallery, config.galleryCount, loadLazyGallery]);
+
   const categories = useMemo(() => {
     const unique: string[] = [];
-    for (const photo of config.gallery) {
+    for (const photo of photos) {
       if (photo.category && !unique.includes(photo.category)) {
         unique.push(photo.category);
       }
     }
     return unique;
-  }, [config.gallery]);
+  }, [photos]);
 
   const visiblePhotos = useMemo(() => {
-    if (selectedCategory === 'All') return config.gallery;
-    return config.gallery.filter((p) => p.category === selectedCategory);
-  }, [config.gallery, selectedCategory]);
+    if (selectedCategory === 'All') return photos;
+    return photos.filter((p) => p.category === selectedCategory);
+  }, [photos, selectedCategory]);
+
+  const hasCallablePhone =
+    (config.displayPhone ?? '').replace(/[^\d+]/g, '').length >= 6;
+
+  const skeletonCount = Math.min(6, Math.max(2, config.galleryCount ?? 4));
 
   return (
     <div
       style={themeVars}
       className={`min-h-screen bg-[var(--desk-bg)] text-[var(--ink-primary)] ${variantClass}`}
     >
-      {/* Sticky Single-Row Top Bar */}
+      {/* Sticky Top Bar */}
       <header className="sticky top-0 z-30 border-b border-[var(--slip-border)] bg-[var(--slip-surface)]">
-        <div className="mx-auto flex h-[54px] w-full max-w-[920px] items-center justify-between gap-3 px-4">
+        <div className="mx-auto flex min-h-[54px] w-full max-w-[920px] items-center justify-between gap-3 px-4 py-2">
           <button
             type="button"
             onClick={onBack}
-            className="slip-tap inline-flex min-h-[44px] items-center gap-1.5 pr-2 text-[14px] font-medium text-[var(--accent)] whitespace-nowrap shrink-0 cursor-pointer"
+            className="slip-tap inline-flex min-h-[40px] items-center gap-1.5 pr-2 text-[14px] font-medium text-[var(--accent)] whitespace-nowrap shrink-0 cursor-pointer"
           >
             <ArrowLeft className="h-4 w-4" aria-hidden="true" />
             <span>Menu</span>
           </button>
 
-          <div className="min-w-0 text-center">
-            <h1 className="font-serif-brand truncate text-[16px] font-medium text-[var(--ink-primary)]">
+          <div className="min-w-0 flex-1 text-center">
+            <h1 className="font-serif-brand line-clamp-2 break-words text-[15px] sm:text-[16px] leading-[1.2] font-medium text-[var(--ink-primary)]">
               {config.brandName}
             </h1>
           </div>
 
-          <a
-            href={`tel:${config.displayPhone.replace(/\s+/g, '')}`}
-            className="slip-tap inline-flex h-[34px] items-center justify-center rounded-[6px] border border-[var(--slip-border)] bg-[var(--slip-surface)] px-3 text-[13px] font-medium text-[var(--ink-primary)] whitespace-nowrap shrink-0"
-          >
-            Call
-          </a>
+          {hasCallablePhone ? (
+            <a
+              href={`tel:${config.displayPhone.replace(/\s+/g, '')}`}
+              className="slip-tap inline-flex h-[34px] items-center justify-center rounded-[6px] border border-[var(--slip-border)] bg-[var(--slip-surface)] px-3 text-[13px] font-medium text-[var(--ink-primary)] whitespace-nowrap shrink-0"
+            >
+              Call
+            </a>
+          ) : (
+            <div className="w-[54px] shrink-0" aria-hidden="true" />
+          )}
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-[920px] px-4 py-6 pb-14">
+      <main className="mx-auto w-full max-w-[920px] px-4 py-6 pb-[calc(3.5rem+env(safe-area-inset-bottom))]">
         {/* Clean Page Title & Unboxed Count */}
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="font-serif-brand text-[24px] leading-[1.2] font-medium tracking-[-0.01em] text-[var(--ink-primary)]">
             Photos
           </h2>
           <span className="text-[13px] text-[var(--ink-secondary)] tabular-nums">
-            {visiblePhotos.length}{' '}
-            {visiblePhotos.length === 1 ? 'photo' : 'photos'}
+            {loading
+              ? `${config.galleryCount ?? 0} ${
+                  (config.galleryCount ?? 0) === 1 ? 'photo' : 'photos'
+                }`
+              : `${visiblePhotos.length} ${
+                  visiblePhotos.length === 1 ? 'photo' : 'photos'
+                }`}
             {config.city ? ` · ${config.city}` : ''}
           </span>
         </div>
 
         {/* Category Filter Tabs (only when multiple categories exist) */}
-        {categories.length > 1 && (
+        {!loading && categories.length > 1 && (
           <div
             role="tablist"
             aria-label="Filter photos by category"
@@ -107,9 +159,41 @@ export function SlipPhotosPage({
           </div>
         )}
 
-        {/* Clean Responsive Photo Feed */}
-        {visiblePhotos.length === 0 ? (
-          <div className="mt-8 rounded-[10px] border border-[var(--slip-border)] bg-[var(--slip-surface)] px-6 py-12 text-center">
+        {/* Loading Skeleton, Error Retry, Empty State, or Photo Grid */}
+        {loading ? (
+          <div
+            aria-label="Loading photos"
+            className="mt-5 grid grid-cols-1 gap-6 sm:grid-cols-2"
+          >
+            {Array.from({ length: skeletonCount }).map((_, idx) => (
+              <div
+                key={idx}
+                className="overflow-hidden rounded-[8px] border border-[var(--slip-border)] bg-[var(--slip-surface)] animate-pulse"
+              >
+                <div className="aspect-[4/3] w-full bg-[var(--slip-highlight)]" />
+                <div className="space-y-2 px-4 py-3">
+                  <div className="h-3.5 w-3/4 rounded bg-[var(--slip-highlight)]" />
+                  <div className="h-3 w-1/2 rounded bg-[var(--slip-highlight)]" />
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : errorMessage ? (
+          <div className="mt-8 rounded-[8px] border border-[var(--slip-border)] bg-[var(--slip-surface)] px-6 py-10 text-center">
+            <p className="text-[14px] text-[var(--ink-primary)]">
+              {errorMessage}
+            </p>
+            <button
+              type="button"
+              onClick={() => void loadLazyGallery()}
+              className="slip-tap mt-4 inline-flex h-[40px] items-center justify-center gap-2 rounded-[8px] bg-[var(--accent)] px-5 text-[13px] font-medium text-[var(--accent-ink)] cursor-pointer"
+            >
+              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Retry</span>
+            </button>
+          </div>
+        ) : visiblePhotos.length === 0 ? (
+          <div className="mt-8 rounded-[8px] border border-[var(--slip-border)] bg-[var(--slip-surface)] px-6 py-12 text-center">
             <p className="text-[14px] text-[var(--ink-secondary)]">
               No photos available yet.
             </p>
@@ -121,7 +205,7 @@ export function SlipPhotosPage({
               return (
                 <figure
                   key={photo.id}
-                  className="overflow-hidden rounded-[10px] border border-[var(--slip-border)] bg-[var(--slip-surface)]"
+                  className="overflow-hidden rounded-[8px] border border-[var(--slip-border)] bg-[var(--slip-surface)]"
                 >
                   <div className="aspect-[4/3] w-full overflow-hidden bg-[var(--slip-highlight)]">
                     {failed ? (
@@ -134,6 +218,7 @@ export function SlipPhotosPage({
                         src={photo.src}
                         alt={photo.caption || `${config.brandName} setup`}
                         loading="lazy"
+                        decoding="async"
                         referrerPolicy="no-referrer"
                         onError={() =>
                           setFailedIds((prev) => ({ ...prev, [photo.id]: true }))
@@ -180,3 +265,5 @@ export function SlipPhotosPage({
     </div>
   );
 }
+
+export default SlipPhotosPage;

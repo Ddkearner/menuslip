@@ -1,13 +1,15 @@
-import { useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { AddOnSelector } from './AddOnSelector';
 import { DishSelector } from './DishSelector';
 import { PackageSelector } from './PackageSelector';
 import { ReceiptDrawer } from './ReceiptDrawer';
 import { SlipHeaderAndEvent } from './SlipHeaderAndEvent';
-import { SlipPhotosPage } from './SlipPhotosPage';
 import { StickySlipBar } from './StickySlipBar';
 import { calculateEstimate } from '../lib/calculator';
+import { ensureThemeFontLoaded } from '../lib/themeFonts';
 import { buildSlipThemeVars, resolveSlipTheme } from '../lib/themes';
+
+const SlipPhotosPage = lazy(() => import('./SlipPhotosPage'));
 import {
   buildShareableUrl,
   clearPersistedSelection,
@@ -29,9 +31,13 @@ import type {
 
 interface CustomerSlipViewProps {
   business: CatererBusiness;
+  showingCachedOffline?: boolean;
 }
 
-export function CustomerSlipView({ business }: CustomerSlipViewProps) {
+export function CustomerSlipView({
+  business,
+  showingCachedOffline = false,
+}: CustomerSlipViewProps) {
   const initialParsed = useMemo(
     () =>
       parseInitialStateFromUrl(
@@ -60,6 +66,23 @@ export function CustomerSlipView({ business }: CustomerSlipViewProps) {
   );
   const [receiptOpen, setReceiptOpen] = useState(false);
   const [copiedState, setCopiedState] = useState<'none' | 'link' | 'text'>('none');
+  const [confirmReset, setConfirmReset] = useState(false);
+
+  useEffect(() => {
+    const prevTitle = document.title;
+    document.title = photosPageOpen
+      ? `Photos · ${business.brandName}`
+      : `${business.brandName} — Catering Menu`;
+    return () => {
+      document.title = prevTitle;
+    };
+  }, [business.brandName, photosPageOpen]);
+
+  useEffect(() => {
+    if (!confirmReset) return;
+    const timer = window.setTimeout(() => setConfirmReset(false), 4000);
+    return () => window.clearTimeout(timer);
+  }, [confirmReset]);
 
   // Re-initialize cleanly if business slug changes
   useEffect(() => {
@@ -90,6 +113,10 @@ export function CustomerSlipView({ business }: CustomerSlipViewProps) {
     () => buildSlipThemeVars(business.themePreset, business.customAccent),
     [business.themePreset, business.customAccent]
   );
+
+  useEffect(() => {
+    ensureThemeFontLoaded(resolvedTheme.styleVariant);
+  }, [resolvedTheme.styleVariant]);
 
   useEffect(() => {
     const prevBg = document.documentElement.style.backgroundColor;
@@ -301,6 +328,11 @@ export function CustomerSlipView({ business }: CustomerSlipViewProps) {
   };
 
   const handleClearSlip = () => {
+    if (!confirmReset) {
+      setConfirmReset(true);
+      return;
+    }
+    setConfirmReset(false);
     clearPersistedSelection(business.slug);
     const defaults = getDefaultSelection(effectiveConfig);
     setSelection({
@@ -337,12 +369,30 @@ export function CustomerSlipView({ business }: CustomerSlipViewProps) {
 
   if (photosPageOpen) {
     return (
-      <SlipPhotosPage
-        config={effectiveConfig}
-        themeVars={themeVars}
-        variantClass={variantClass}
-        onBack={handleClosePhotosPage}
-      />
+      <Suspense
+        fallback={
+          <div
+            style={themeVars}
+            className={`min-h-screen bg-[var(--desk-bg)] text-[var(--ink-primary)] ${variantClass}`}
+          >
+            <div className="h-[54px] border-b border-[var(--slip-border)] bg-[var(--slip-surface)]" />
+            <div className="mx-auto max-w-[920px] px-4 py-6">
+              <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 animate-pulse">
+                <div className="aspect-[4/3] rounded-[8px] border border-[var(--slip-border)] bg-[var(--slip-surface)]" />
+                <div className="aspect-[4/3] rounded-[8px] border border-[var(--slip-border)] bg-[var(--slip-surface)]" />
+              </div>
+            </div>
+          </div>
+        }
+      >
+        <SlipPhotosPage
+          slug={business.slug}
+          config={effectiveConfig}
+          themeVars={themeVars}
+          variantClass={variantClass}
+          onBack={handleClosePhotosPage}
+        />
+      </Suspense>
     );
   }
 
@@ -378,7 +428,7 @@ export function CustomerSlipView({ business }: CustomerSlipViewProps) {
       className={`min-h-screen bg-[var(--desk-bg)] text-[var(--ink-primary)] ${variantClass}`}
     >
       {/* Centered Physical Mobile Order Slip (max 480px on desktop) */}
-      <div className="mx-auto min-h-screen w-full max-w-[480px] bg-[var(--desk-bg)] pb-[84px] sm:border-x sm:border-[var(--slip-border)]">
+      <div className="mx-auto min-h-screen w-full max-w-[480px] bg-[var(--desk-bg)] pb-[calc(88px+env(safe-area-inset-bottom))] sm:border-x sm:border-[var(--slip-border)]">
         {resolvedTheme.styleVariant === 'doodle' && (
           <div
             aria-hidden="true"
@@ -440,6 +490,12 @@ export function CustomerSlipView({ business }: CustomerSlipViewProps) {
           onOpenPhotos={handleOpenPhotosPage}
         />
 
+        {showingCachedOffline && (
+          <div className="mx-3.5 mt-3 rounded-[8px] border border-[var(--slip-border)] bg-[var(--slip-highlight)] px-3.5 py-2 text-[12px] text-[var(--ink-secondary)]">
+            Showing saved offline copy — prices refresh automatically when online.
+          </div>
+        )}
+
         <main>
           <PackageSelector
             config={effectiveConfig}
@@ -472,9 +528,13 @@ export function CustomerSlipView({ business }: CustomerSlipViewProps) {
             <button
               type="button"
               onClick={handleClearSlip}
-              className="text-[var(--ink-secondary)] underline-offset-2 hover:text-[var(--ink-primary)] hover:underline cursor-pointer"
+              className={`underline-offset-2 hover:underline cursor-pointer ${
+                confirmReset
+                  ? 'font-semibold text-[var(--accent)]'
+                  : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
+              }`}
             >
-              Reset
+              {confirmReset ? 'Tap again to reset' : 'Reset'}
             </button>
             <span>Menuslip</span>
           </div>

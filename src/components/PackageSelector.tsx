@@ -47,10 +47,18 @@ export function PackageSelector({
         </button>
       </div>
 
-      {/* Airy 2-Column Package Cards */}
-      <div className="grid grid-cols-2 gap-2.5">
-        {config.packages.map((pkg) => {
+      {/* Balanced Responsive Package Cards */}
+      <div
+        className={`grid gap-2.5 ${
+          config.packages.length === 1 ? 'grid-cols-1' : 'grid-cols-2'
+        }`}
+      >
+        {config.packages.map((pkg, idx) => {
           const isSelected = pkg.id === selectedPackageId;
+          const isOrphanLast =
+            config.packages.length > 1 &&
+            config.packages.length % 2 === 1 &&
+            idx === config.packages.length - 1;
           const effectiveGuests = Math.max(guestCount, pkg.minGuests);
           const { rate } = resolveGuestSlab(pkg, effectiveGuests);
           const lowestSlabRate =
@@ -66,18 +74,20 @@ export function PackageSelector({
               onClick={() => onSelectPackage(pkg.id)}
               aria-pressed={isSelected}
               className={`slip-tap flex flex-col justify-between rounded-[8px] px-3.5 py-3 text-left cursor-pointer ${
+                isOrphanLast ? 'col-span-2' : ''
+              } ${
                 isSelected
                   ? 'border-2 border-[var(--accent)] bg-[var(--slip-surface)]'
                   : 'border border-[var(--slip-border)] bg-[var(--slip-surface)]'
               }`}
             >
-              <div className="flex items-center justify-between gap-2">
-                <span className="truncate text-[15px] font-semibold text-[var(--ink-primary)]">
+              <div className="flex items-start justify-between gap-2">
+                <span className="line-clamp-2 break-words text-[15px] leading-[1.25] font-semibold text-[var(--ink-primary)]">
                   {pkg.name}
                 </span>
                 <span
                   aria-hidden="true"
-                  className={`flex h-[16px] w-[16px] shrink-0 items-center justify-center rounded-full border ${
+                  className={`mt-0.5 flex h-[16px] w-[16px] shrink-0 items-center justify-center rounded-full border ${
                     isSelected
                       ? 'border-[var(--accent)] bg-[var(--slip-surface)]'
                       : 'border-[var(--ink-secondary)]/35 bg-[var(--slip-surface)]'

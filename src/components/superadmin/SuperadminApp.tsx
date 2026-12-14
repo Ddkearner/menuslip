@@ -32,7 +32,7 @@ import {
   markOnboardingRequestReviewed,
   saveBusinessForAdmin,
 } from '../../lib/catererStore';
-import { auth, googleProvider } from '../../lib/firebase';
+import { auth, googleProvider } from '../../lib/firebaseAuth';
 import {
   downloadSampleBusinessJson,
   parseBusinessJson,
@@ -49,6 +49,7 @@ import type {
 } from '../../types/menuslip';
 import { BusinessEditor } from './BusinessEditor';
 import { PasscodeGate } from './PasscodeGate';
+import { MenuslipLogo } from '../MenuslipLogo';
 
 interface SuperadminAppProps {
   onNavigateToCustomerSlip: (slug: string) => void;
@@ -74,11 +75,15 @@ export function SuperadminApp({
   const [loading, setLoading] = useState(true);
 
   const [editingSlug, setEditingSlug] = useState<string | null>(null);
+  const [editorDirty, setEditorDirty] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [importModalOpen, setImportModalOpen] = useState(false);
   const [importJsonText, setImportJsonText] = useState('');
   const [importError, setImportError] = useState<string | null>(null);
+  const [importWarnings, setImportWarnings] = useState<string[]>([]);
+  const [pendingImportBusiness, setPendingImportBusiness] =
+    useState<CatererBusiness | null>(null);
   const [themeModalSlug, setThemeModalSlug] = useState<string | null>(null);
   const [draftThemePreset, setDraftThemePreset] =
     useState<ThemePresetId>('forest');
@@ -359,25 +364,19 @@ export function SuperadminApp({
     }
   };
 
-  const handleImportJson = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const commitImportedBusiness = async (biz: CatererBusiness) => {
     if (!user || !isCloudAdmin) return;
-    setImportError(null);
-    const result = parseBusinessJson(importJsonText, businesses);
-    if (!result.ok) {
-      setImportError(result.error);
-      return;
-    }
-
     setSaving(true);
     try {
-      const saved = await saveBusinessForAdmin(result.business, user);
+      const saved = await saveBusinessForAdmin(biz, user);
       setBusinesses((prev) => [
         saved,
         ...prev.filter((b) => b.slug !== saved.slug),
       ]);
       setImportModalOpen(false);
       setImportJsonText('');
+      setImportWarnings([]);
+      setPendingImportBusiness(null);
       setEditingSlug(saved.slug);
       setSaveFeedback('Imported');
       window.setTimeout(() => setSaveFeedback(null), 2200);
@@ -386,6 +385,27 @@ export function SuperadminApp({
     } finally {
       setSaving(false);
     }
+  };
+
+  const handleImportJson = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user || !isCloudAdmin) return;
+    setImportError(null);
+    const result = parseBusinessJson(importJsonText, businesses);
+    if (!result.ok) {
+      setImportWarnings([]);
+      setPendingImportBusiness(null);
+      setImportError(result.error);
+      return;
+    }
+
+    if (result.warnings.length > 0) {
+      setImportWarnings(result.warnings);
+      setPendingImportBusiness(result.business);
+      return;
+    }
+
+    await commitImportedBusiness(result.business);
   };
 
   if (!authReady || checkingAdmin || !isCloudAdmin) {
@@ -428,10 +448,16 @@ export function SuperadminApp({
         <div className="mx-auto flex h-full max-w-[1160px] items-center justify-between gap-3 px-4 text-[13px]">
           <button
             type="button"
-            onClick={() => setEditingSlug(null)}
-            className="font-semibold text-white whitespace-nowrap shrink-0 cursor-pointer"
+            onClick={() => {
+              if (editingSlug && editorDirty) {
+                setAuthError('You have unsaved changes. Click Save or Back inside the editor first.');
+                return;
+              }
+              setEditingSlug(null);
+            }}
+            className="whitespace-nowrap shrink-0 cursor-pointer"
           >
-            Menuslip
+            <MenuslipLogo size="sm" tone="dark" />
           </button>
 
           <div className="flex items-center gap-3 shrink-0">
@@ -478,9 +504,13 @@ export function SuperadminApp({
           saveFeedback={saveFeedback}
           isSuperadmin={true}
           currentUser={user}
+          onDirtyChange={setEditorDirty}
           onSave={handleSaveBusiness}
           onDelete={handleDeleteBusiness}
-          onBack={() => setEditingSlug(null)}
+          onBack={() => {
+            setEditorDirty(false);
+            setEditingSlug(null);
+          }}
           onOpenCustomerPreview={onNavigateToCustomerSlip}
         />
       ) : (
@@ -521,6 +551,8 @@ export function SuperadminApp({
                   type="button"
                   onClick={() => {
                     setImportError(null);
+                    setImportWarnings([]);
+                    setPendingImportBusiness(null);
                     setImportModalOpen(true);
                   }}
                   className="sa-press inline-flex h-[34px] items-center gap-1.5 rounded-full border border-[#d2d2d7] bg-white px-3.5 text-[13px] font-medium text-[#1d1d1f] hover:bg-[#f0f0f3] whitespace-nowrap shrink-0 cursor-pointer"
@@ -1283,6 +1315,10 @@ export function SuperadminApp({
                 onChange={(e) => {
                   setImportJsonText(e.target.value);
                   if (importError) setImportError(null);
+                  if (importWarnings.length > 0) {
+                    setImportWarnings([]);
+                    setPendingImportBusiness(null);
+                  }
                 }}
                 placeholder="Paste business JSON here..."
                 aria-label="Business JSON code"
@@ -1296,21 +1332,50 @@ export function SuperadminApp({
                 </p>
               )}
 
+              {importWarnings.length > 0 && pendingImportBusiness && (
+                <div
+                  role="alert"
+                  className="rounded-[12px] border border-[#f5d0a9] bg-[#fff8eb] p-3 text-[12.5px] leading-[1.45] text-[#7c4a03] space-y-1.5"
+                >
+                  <p className="font-semibold">Check before importing:</p>
+                  <ul className="list-disc pl-4 space-y-1">
+                    {importWarnings.map((w, idx) => (
+                      <li key={idx}>{w}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
               <div className="flex items-center justify-end gap-2 pt-1">
                 <button
                   type="button"
-                  onClick={() => setImportModalOpen(false)}
+                  onClick={() => {
+                    setImportModalOpen(false);
+                    setImportWarnings([]);
+                    setPendingImportBusiness(null);
+                  }}
                   className="h-[38px] rounded-full px-4 text-[14px] text-[#7a7a7a] cursor-pointer"
                 >
                   Cancel
                 </button>
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="sa-press inline-flex h-[38px] items-center justify-center rounded-full bg-[#0066cc] px-5 text-[14px] text-white cursor-pointer disabled:opacity-60"
-                >
-                  {saving ? 'Importing...' : 'Import & Open'}
-                </button>
+                {pendingImportBusiness ? (
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={() => void commitImportedBusiness(pendingImportBusiness)}
+                    className="sa-press inline-flex h-[38px] items-center justify-center rounded-full bg-[#1d1d1f] px-5 text-[14px] text-white cursor-pointer disabled:opacity-60"
+                  >
+                    {saving ? 'Importing...' : 'Import Anyway'}
+                  </button>
+                ) : (
+                  <button
+                    type="submit"
+                    disabled={saving}
+                    className="sa-press inline-flex h-[38px] items-center justify-center rounded-full bg-[#0066cc] px-5 text-[14px] text-white cursor-pointer disabled:opacity-60"
+                  >
+                    {saving ? 'Importing...' : 'Import & Open'}
+                  </button>
+                )}
               </div>
             </form>
           </div>

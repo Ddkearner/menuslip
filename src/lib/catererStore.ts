@@ -17,6 +17,7 @@ import {
 import { DEFAULT_CATERER_CONFIG } from '../data/catererConfig';
 import type {
   CatererBusiness,
+  GalleryPhoto,
   OnboardingRequest,
   PackageDefinition,
 } from '../types/menuslip';
@@ -26,6 +27,31 @@ import {
   OperationType,
   SUPERADMIN_EMAIL,
 } from './firebase';
+import {
+  clearCachedBusiness,
+  readCachedGallery,
+  writeCachedGallery,
+} from './slipCache';
+
+const NETWORK_TIMEOUT_MS = 10_000;
+
+function withTimeout<T>(promise: Promise<T>, ms = NETWORK_TIMEOUT_MS): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = window.setTimeout(() => {
+      reject(new Error('network-timeout'));
+    }, ms);
+    promise.then(
+      (val) => {
+        window.clearTimeout(timer);
+        resolve(val);
+      },
+      (err) => {
+        window.clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
+}
 
 export const DEFAULT_BUSINESS_SLUG = 'saffron-and-brass';
 const MAX_FIRESTORE_DOC_BYTES = 920_000;
@@ -136,7 +162,11 @@ export function createBlankBusinessTemplate(
   const cleanName = brandName.trim().slice(0, 80) || 'New Catering House';
   const cleanCity = city.trim().slice(0, 80) || 'Bengaluru';
   const cleanPhone = phone.trim().slice(0, 24) || '+91 98450 00000';
-  const waDigits = cleanPhone.replace(/[^\d]/g, '').slice(0, 20) || '919845000000';
+  const rawWaDigits = cleanPhone.replace(/[^\d]/g, '').slice(0, 20);
+  const waDigits =
+    rawWaDigits.length === 10 && /^[6-9]/.test(rawWaDigits)
+      ? `91${rawWaDigits}`
+      : rawWaDigits || '919845000000';
   const slug = slugifyBrandName(slugInput?.trim() || cleanName);
 
   return {
@@ -462,29 +492,134 @@ export function estimateBusinessByteSize(biz: CatererBusiness): number {
   }
 }
 
+export type CustomerFetchResult =
+  | { status: 'ok'; business: CatererBusiness }
+  | { status: 'not-found' }
+  | { status: 'offline'; message: string }
+  | { status: 'quota'; message: string };
+
+function normalizeLoadedBusiness(id: string, raw: CatererBusiness): CatererBusiness {
+  const inlineGallery = Array.isArray(raw.gallery) ? raw.gallery : [];
+  const galleryCount =
+    typeof raw.galleryCount === 'number'
+      ? Math.max(raw.galleryCount, inlineGallery.length)
+      : inlineGallery.length;
+  return {
+    ...raw,
+    slug: id,
+    gallery: inlineGallery,
+    galleryCount,
+    syncedToCloud: true,
+  };
+}
+
 export async function fetchCustomerBusiness(
   requestedSlug: string | null
-): Promise<{ business: CatererBusiness; notFound: boolean }> {
+): Promise<CustomerFetchResult> {
   if (!requestedSlug || !requestedSlug.trim()) {
-    return { business: getDefaultBusiness(), notFound: true };
+    return { status: 'not-found' };
+  }
+
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return {
+      status: 'offline',
+      message: 'You appear to be offline. Check your mobile data or Wi-Fi and tap Retry.',
+    };
   }
 
   const targetSlug = slugifyBrandName(requestedSlug);
 
   try {
-    const snap = await getDoc(doc(db, 'caterers', targetSlug));
+    const snap = await withTimeout(getDoc(doc(db, 'caterers', targetSlug)));
     if (snap.exists()) {
       const data = snap.data() as CatererBusiness;
       return {
-        business: { ...data, slug: snap.id, syncedToCloud: true },
-        notFound: false,
+        status: 'ok',
+        business: normalizeLoadedBusiness(snap.id, data),
       };
     }
-  } catch {
-    // Missing or unpublished documents return PERMISSION_DENIED identically
+    return { status: 'not-found' };
+  } catch (err) {
+    const code =
+      typeof err === 'object' && err !== null && 'code' in err
+        ? String((err as { code?: unknown }).code ?? '').toLowerCase()
+        : '';
+    const msg = (err instanceof Error ? err.message : String(err ?? '')).toLowerCase();
+
+    if (code.includes('permission-denied') || msg.includes('permission-denied') || msg.includes('insufficient permissions')) {
+      // Missing documents and unpublished drafts return permission-denied by design
+      return { status: 'not-found' };
+    }
+
+    if (code.includes('resource-exhausted') || msg.includes('quota')) {
+      return {
+        status: 'quota',
+        message: 'This catering menu is temporarily busy. Please tap Retry in a moment.',
+      };
+    }
+
+    return {
+      status: 'offline',
+      message:
+        msg.includes('network-timeout')
+          ? 'Connection is taking too long. Check your signal and tap Retry.'
+          : 'Could not reach the server. Check your internet connection and tap Retry.',
+    };
+  }
+}
+
+export async function fetchBusinessGallery(
+  slug: string
+): Promise<{ status: 'ok'; photos: GalleryPhoto[] } | { status: 'error'; message: string }> {
+  const cleanSlug = slugifyBrandName(slug);
+  const cached = readCachedGallery(cleanSlug);
+  if (cached) {
+    return { status: 'ok', photos: cached };
   }
 
-  return { business: getDefaultBusiness(), notFound: true };
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return {
+      status: 'error',
+      message: 'You appear to be offline. Connect to the internet to load photos.',
+    };
+  }
+
+  try {
+    const snap = await withTimeout(
+      getDoc(doc(db, 'caterers', cleanSlug, 'media', 'gallery'))
+    );
+    if (!snap.exists()) {
+      writeCachedGallery(cleanSlug, []);
+      return { status: 'ok', photos: [] };
+    }
+    const raw = snap.data() as { photos?: GalleryPhoto[] };
+    const photos = (Array.isArray(raw.photos) ? raw.photos : []).filter(
+      (p) => p && isSafeImageSrc(p.src)
+    );
+    writeCachedGallery(cleanSlug, photos);
+    return { status: 'ok', photos };
+  } catch (err) {
+    const msg = (err instanceof Error ? err.message : String(err ?? '')).toLowerCase();
+    return {
+      status: 'error',
+      message: msg.includes('network-timeout')
+        ? 'Loading photos timed out. Check your signal and tap Retry.'
+        : 'Could not load photos right now. Please tap Retry.',
+    };
+  }
+}
+
+export async function hydrateBusinessGallery(
+  biz: CatererBusiness
+): Promise<CatererBusiness> {
+  if (biz.gallery.length > 0 || (biz.galleryCount ?? 0) === 0) {
+    return biz;
+  }
+  const res = await fetchBusinessGallery(biz.slug);
+  if (res.status === 'ok' && res.photos.length > 0) {
+    return { ...biz, gallery: res.photos, galleryCount: res.photos.length };
+  }
+  return biz;
 }
 
 export interface PaginatedBusinessList {
@@ -518,7 +653,7 @@ export async function listBusinessesPageForAdmin(
     const docs = hasMore ? snap.docs.slice(0, pageSize) : snap.docs;
     const businesses: CatererBusiness[] = docs.map((d) => {
       const data = d.data() as CatererBusiness;
-      return { ...data, slug: d.id, syncedToCloud: true };
+      return normalizeLoadedBusiness(d.id, data);
     });
 
     return {
@@ -540,50 +675,76 @@ export async function saveBusinessForAdmin(
   }
 
   const sanitized = sanitizeBusinessForFirestore(biz);
-  const payloadBytes = new TextEncoder().encode(JSON.stringify(sanitized)).length;
-  if (payloadBytes > MAX_FIRESTORE_DOC_BYTES) {
+  const photos = sanitized.gallery;
+  const menuPayload = {
+    ...sanitized,
+    gallery: [] as GalleryPhoto[],
+    galleryCount: photos.length,
+  };
+
+  const menuBytes = new TextEncoder().encode(JSON.stringify(menuPayload)).length;
+  if (menuBytes > MAX_FIRESTORE_DOC_BYTES) {
     throw new Error(
-      'Document is too large (exceeds 920 KB). Remove a few gallery photos or use smaller images.'
+      'Menu configuration exceeds the 920 KB cloud limit. Trim dishes or notes and try again.'
+    );
+  }
+
+  const galleryBytes = new TextEncoder().encode(JSON.stringify({ photos })).length;
+  if (galleryBytes > MAX_FIRESTORE_DOC_BYTES) {
+    throw new Error(
+      'Gallery photos exceed the 920 KB cloud limit. Remove a few photos or use smaller images.'
     );
   }
 
   const docPath = `caterers/${sanitized.slug}`;
   const docRef = doc(db, 'caterers', sanitized.slug);
+  const mediaRef = doc(db, 'caterers', sanitized.slug, 'media', 'gallery');
 
   try {
     const existingSnap = await getDoc(docRef);
     if (existingSnap.exists()) {
       await updateDoc(docRef, {
-        brandName: sanitized.brandName,
-        city: sanitized.city,
-        serviceWindowNote: sanitized.serviceWindowNote,
-        whatsappNumber: sanitized.whatsappNumber,
-        displayPhone: sanitized.displayPhone,
-        operatingMode: sanitized.operatingMode,
-        rangeVariance: sanitized.rangeVariance,
-        taxInclusive: sanitized.taxInclusive,
-        taxRate: sanitized.taxRate,
-        dishBoundaryMode: sanitized.dishBoundaryMode,
-        disclaimer: sanitized.disclaimer,
-        themePreset: sanitized.themePreset,
-        customAccent: sanitized.customAccent,
-        isPublished: sanitized.isPublished,
-        gallery: sanitized.gallery,
-        packages: sanitized.packages,
-        dishes: sanitized.dishes,
-        addOns: sanitized.addOns,
+        brandName: menuPayload.brandName,
+        city: menuPayload.city,
+        serviceWindowNote: menuPayload.serviceWindowNote,
+        whatsappNumber: menuPayload.whatsappNumber,
+        displayPhone: menuPayload.displayPhone,
+        operatingMode: menuPayload.operatingMode,
+        rangeVariance: menuPayload.rangeVariance,
+        taxInclusive: menuPayload.taxInclusive,
+        taxRate: menuPayload.taxRate,
+        dishBoundaryMode: menuPayload.dishBoundaryMode,
+        disclaimer: menuPayload.disclaimer,
+        themePreset: menuPayload.themePreset,
+        customAccent: menuPayload.customAccent,
+        isPublished: menuPayload.isPublished,
+        gallery: [],
+        galleryCount: photos.length,
+        packages: menuPayload.packages,
+        dishes: menuPayload.dishes,
+        addOns: menuPayload.addOns,
         updatedAt: serverTimestamp(),
       });
     } else {
       await setDoc(docRef, {
-        ...sanitized,
+        ...menuPayload,
         ownerId: user.uid,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
     }
+
+    // Store photos in dedicated /media/gallery subcollection so customer slips stay ultra-lightweight
+    await setDoc(mediaRef, {
+      photos,
+      updatedAt: serverTimestamp(),
+    });
+    writeCachedGallery(sanitized.slug, photos);
+
     return {
       ...sanitized,
+      gallery: photos,
+      galleryCount: photos.length,
       ownerId: existingSnap.exists()
         ? (existingSnap.data()?.ownerId as string | undefined) ?? user.uid
         : user.uid,
@@ -604,7 +765,14 @@ export async function deleteBusinessForAdmin(
 
   const docPath = `caterers/${slug}`;
   try {
+    // Delete any manager access docs and lazy media doc so recreating this slug starts clean
+    const managersSnap = await getDocs(collection(db, 'caterers', slug, 'managers'));
+    if (!managersSnap.empty) {
+      await Promise.all(managersSnap.docs.map((d) => deleteDoc(d.ref)));
+    }
+    await deleteDoc(doc(db, 'caterers', slug, 'media', 'gallery')).catch(() => {});
     await deleteDoc(doc(db, 'caterers', slug));
+    clearCachedBusiness(slug);
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, docPath);
   }
@@ -785,8 +953,8 @@ export async function fetchBusinessForManager(
   try {
     const snap = await getDoc(doc(db, 'caterers', slug));
     if (!snap.exists()) return null;
-    const data = snap.data() as CatererBusiness;
-    return { ...data, slug: snap.id, syncedToCloud: true };
+    const base = normalizeLoadedBusiness(snap.id, snap.data() as CatererBusiness);
+    return await hydrateBusinessGallery(base);
   } catch (error) {
     handleFirestoreError(error, OperationType.GET, docPath);
   }
@@ -801,41 +969,65 @@ export async function saveBusinessForManager(
   }
 
   const sanitized = sanitizeBusinessForFirestore(biz);
-  const payloadBytes = new TextEncoder().encode(JSON.stringify(sanitized)).length;
-  if (payloadBytes > MAX_FIRESTORE_DOC_BYTES) {
+  const photos = sanitized.gallery;
+  const menuPayload = {
+    ...sanitized,
+    gallery: [] as GalleryPhoto[],
+    galleryCount: photos.length,
+  };
+
+  const menuBytes = new TextEncoder().encode(JSON.stringify(menuPayload)).length;
+  if (menuBytes > MAX_FIRESTORE_DOC_BYTES) {
     throw new Error(
-      'Document is too large (exceeds 920 KB). Remove a few gallery photos or use smaller images.'
+      'Menu configuration exceeds the 920 KB cloud limit. Trim dishes or notes and try again.'
+    );
+  }
+
+  const galleryBytes = new TextEncoder().encode(JSON.stringify({ photos })).length;
+  if (galleryBytes > MAX_FIRESTORE_DOC_BYTES) {
+    throw new Error(
+      'Gallery photos exceed the 920 KB cloud limit. Remove a few photos or use smaller images.'
     );
   }
 
   const docPath = `caterers/${sanitized.slug}`;
   const docRef = doc(db, 'caterers', sanitized.slug);
+  const mediaRef = doc(db, 'caterers', sanitized.slug, 'media', 'gallery');
 
   try {
     await updateDoc(docRef, {
-      brandName: sanitized.brandName,
-      city: sanitized.city,
-      serviceWindowNote: sanitized.serviceWindowNote,
-      whatsappNumber: sanitized.whatsappNumber,
-      displayPhone: sanitized.displayPhone,
-      operatingMode: sanitized.operatingMode,
-      rangeVariance: sanitized.rangeVariance,
-      taxInclusive: sanitized.taxInclusive,
-      taxRate: sanitized.taxRate,
-      dishBoundaryMode: sanitized.dishBoundaryMode,
-      disclaimer: sanitized.disclaimer,
-      themePreset: sanitized.themePreset,
-      customAccent: sanitized.customAccent,
-      isPublished: sanitized.isPublished,
-      gallery: sanitized.gallery,
-      packages: sanitized.packages,
-      dishes: sanitized.dishes,
-      addOns: sanitized.addOns,
+      brandName: menuPayload.brandName,
+      city: menuPayload.city,
+      serviceWindowNote: menuPayload.serviceWindowNote,
+      whatsappNumber: menuPayload.whatsappNumber,
+      displayPhone: menuPayload.displayPhone,
+      operatingMode: menuPayload.operatingMode,
+      rangeVariance: menuPayload.rangeVariance,
+      taxInclusive: menuPayload.taxInclusive,
+      taxRate: menuPayload.taxRate,
+      dishBoundaryMode: menuPayload.dishBoundaryMode,
+      disclaimer: menuPayload.disclaimer,
+      themePreset: menuPayload.themePreset,
+      customAccent: menuPayload.customAccent,
+      isPublished: menuPayload.isPublished,
+      gallery: [],
+      galleryCount: photos.length,
+      packages: menuPayload.packages,
+      dishes: menuPayload.dishes,
+      addOns: menuPayload.addOns,
       updatedAt: serverTimestamp(),
     });
 
+    await setDoc(mediaRef, {
+      photos,
+      updatedAt: serverTimestamp(),
+    });
+    writeCachedGallery(sanitized.slug, photos);
+
     return {
       ...sanitized,
+      gallery: photos,
+      galleryCount: photos.length,
       ownerId: biz.ownerId,
       syncedToCloud: true,
     };

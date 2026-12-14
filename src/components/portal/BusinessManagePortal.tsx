@@ -7,9 +7,10 @@ import {
   formatFriendlyError,
   saveBusinessForManager,
 } from '../../lib/catererStore';
-import { auth, googleProvider } from '../../lib/firebase';
+import { auth, googleProvider } from '../../lib/firebaseAuth';
 import type { CatererBusiness } from '../../types/menuslip';
 import { BusinessEditor } from '../superadmin/BusinessEditor';
+import { MenuslipLogo } from '../MenuslipLogo';
 import { StaffPrefillBuilder } from './StaffPrefillBuilder';
 
 interface BusinessManagePortalProps {
@@ -33,6 +34,8 @@ export function BusinessManagePortal({
   const [business, setBusiness] = useState<CatererBusiness | null>(null);
   const [loadingBusiness, setLoadingBusiness] = useState(false);
   const [activeTab, setActiveTab] = useState<PortalTab>('prefill');
+  const [editorDirty, setEditorDirty] = useState(false);
+  const [pendingTab, setPendingTab] = useState<PortalTab | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveFeedback, setSaveFeedback] = useState<string | null>(null);
 
@@ -155,9 +158,7 @@ export function BusinessManagePortal({
       <div className="superadmin-theme min-h-screen bg-[#f5f5f7] text-[#1d1d1f] flex flex-col">
         <header className="h-[44px] bg-black text-white">
           <div className="mx-auto flex h-full max-w-[1160px] items-center justify-between px-4 text-[13px]">
-            <span className="font-semibold text-white whitespace-nowrap">
-              Menuslip
-            </span>
+            <MenuslipLogo size="sm" tone="dark" />
             <span className="text-[12px] text-[#a1a1a6] truncate">
               /{slug}/manage
             </span>
@@ -227,9 +228,7 @@ export function BusinessManagePortal({
       <header className="h-[44px] bg-black text-white">
         <div className="mx-auto flex h-full max-w-[1160px] items-center justify-between gap-3 px-4 text-[13px]">
           <div className="flex min-w-0 items-center gap-2">
-            <span className="font-semibold text-white whitespace-nowrap">
-              Menuslip
-            </span>
+            <MenuslipLogo size="sm" tone="dark" />
             {business && (
               <>
                 <span className="text-white/30" aria-hidden="true">
@@ -270,7 +269,14 @@ export function BusinessManagePortal({
         <div className="mx-auto flex h-[48px] max-w-[1160px] items-center gap-2 px-4">
           <button
             type="button"
-            onClick={() => setActiveTab('prefill')}
+            onClick={() => {
+              if (activeTab === 'editor' && editorDirty) {
+                setPendingTab('prefill');
+                return;
+              }
+              setPendingTab(null);
+              setActiveTab('prefill');
+            }}
             className={`inline-flex h-[34px] items-center gap-1.5 rounded-full px-3.5 text-[13px] whitespace-nowrap cursor-pointer transition-colors ${
               activeTab === 'prefill'
                 ? 'bg-[#1d1d1f] font-medium text-white'
@@ -283,7 +289,10 @@ export function BusinessManagePortal({
 
           <button
             type="button"
-            onClick={() => setActiveTab('editor')}
+            onClick={() => {
+              setPendingTab(null);
+              setActiveTab('editor');
+            }}
             className={`inline-flex h-[34px] items-center gap-1.5 rounded-full px-3.5 text-[13px] whitespace-nowrap cursor-pointer transition-colors ${
               activeTab === 'editor'
                 ? 'bg-[#1d1d1f] font-medium text-white'
@@ -291,9 +300,41 @@ export function BusinessManagePortal({
             }`}
           >
             <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Menu &amp; Photos</span>
+            <span>Menu &amp; Photos{editorDirty ? '*' : ''}</span>
           </button>
         </div>
+
+        {pendingTab && (
+          <div
+            role="alert"
+            className="border-t border-[#f5d0a9] bg-[#fff8eb] px-4 py-2.5"
+          >
+            <div className="mx-auto flex max-w-[1160px] flex-wrap items-center justify-between gap-2 text-[13px] text-[#7c4a03]">
+              <span>You have unsaved menu or photo changes. Discard them?</span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setPendingTab(null)}
+                  className="h-[30px] rounded-full border border-[#e0c49f] bg-white px-3 text-[12px] font-medium text-[#1d1d1f] cursor-pointer"
+                >
+                  Stay
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = pendingTab;
+                    setPendingTab(null);
+                    setEditorDirty(false);
+                    setActiveTab(target);
+                  }}
+                  className="h-[30px] rounded-full bg-[#b42318] px-3 text-[12px] font-medium text-white cursor-pointer"
+                >
+                  Discard &amp; Switch
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
 
       {error && (
@@ -327,6 +368,7 @@ export function BusinessManagePortal({
           saveFeedback={saveFeedback}
           isSuperadmin={false}
           hideBackButton={true}
+          onDirtyChange={setEditorDirty}
           onSave={handleSave}
           onOpenCustomerPreview={onOpenCustomerSlip}
         />

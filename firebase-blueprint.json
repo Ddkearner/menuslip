@@ -84,7 +84,11 @@
         },
         "gallery": {
           "type": "array",
-          "description": "Bounded list (max 12) of curated setup proof photos."
+          "description": "Legacy inline bounded list (max 12) of setup photos; new writes store photos lazily in /media/gallery."
+        },
+        "galleryCount": {
+          "type": "integer",
+          "description": "Count (0 to 12) of photos stored in the lazy-loaded /media/gallery subcollection."
         },
         "packages": {
           "type": "array",
@@ -231,12 +235,33 @@
         }
       },
       "required": ["email", "role", "addedBy", "createdAt"]
+    },
+    "CatererMediaGallery": {
+      "title": "CatererMediaGallery",
+      "description": "Lazy-loaded setup photo gallery stored separately from the main caterer menu document for instant slip opens on mobile data.",
+      "type": "object",
+      "properties": {
+        "photos": {
+          "type": "array",
+          "description": "Bounded list (max 12) of curated setup proof photos."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": ["photos", "updatedAt"]
     }
   },
   "firestore": {
     "/caterers/{catererId}": {
       "schema": { "$ref": "#/entities/CatererBusiness" },
       "description": "Publicly readable published catering business menus; writable by verified superadmins and business managers assigned to that specific business."
+    },
+    "/caterers/{catererId}/media/{mediaId}": {
+      "schema": { "$ref": "#/entities/CatererMediaGallery" },
+      "description": "Lazy-loaded per-business gallery media document (/media/gallery); publicly readable when parent caterer is published, writable by verified superadmins and assigned business managers."
     },
     "/caterers/{catererId}/managers/{managerEmail}": {
       "schema": { "$ref": "#/entities/CatererManager" },

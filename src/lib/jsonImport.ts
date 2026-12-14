@@ -443,6 +443,7 @@ export interface JsonImportResult {
   ok: true;
   business: CatererBusiness;
   matchedExisting: boolean;
+  warnings: string[];
 }
 
 export interface JsonImportError {
@@ -717,9 +718,37 @@ export function parseBusinessJson(
     gallery,
   };
 
+  const warnings: string[] = [];
+  const validSlotCategoryIds = new Set<string>();
+  for (const pkg of packages) {
+    for (const slot of pkg.slots) {
+      validSlotCategoryIds.add(slot.categoryId);
+    }
+  }
+  const orphanedCategoryIds = new Set<string>();
+  let orphanedDishCount = 0;
+  for (const dish of dishes) {
+    if (!validSlotCategoryIds.has(dish.categoryId)) {
+      orphanedCategoryIds.add(dish.categoryId);
+      orphanedDishCount += 1;
+    }
+  }
+  if (orphanedDishCount > 0) {
+    const sampleCats = Array.from(orphanedCategoryIds).slice(0, 4).join(', ');
+    warnings.push(
+      `${orphanedDishCount} dish${orphanedDishCount === 1 ? '' : 'es'} use categoryId (${sampleCats}) not listed in any package's slots, so they won't appear on the customer slip.`
+    );
+  }
+  if (safeWa.length === 10) {
+    warnings.push(
+      `WhatsApp number "${safeWa}" has 10 digits without a country code (e.g. prefix 91 for India).`
+    );
+  }
+
   return {
     ok: true,
     business,
     matchedExisting: Boolean(existingMatch),
+    warnings,
   };
 }

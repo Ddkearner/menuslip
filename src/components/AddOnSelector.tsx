@@ -70,20 +70,20 @@ export function AddOnSelector({
                 return (
                   <li
                     key={item.id}
-                    className={`flex min-h-[48px] items-center justify-between gap-3 px-4 py-2.5 ${
+                    className={`flex min-h-[48px] items-start justify-between gap-3 px-4 py-3 ${
                       qty > 0 ? 'bg-[var(--slip-highlight)]' : 'bg-[var(--slip-surface)]'
                     }`}
                   >
                     <div className="min-w-0 flex-1">
                       <p
-                        className={`truncate text-[14px] text-[var(--ink-primary)] ${
+                        className={`break-words text-[14px] leading-[1.35] text-[var(--ink-primary)] ${
                           qty > 0 ? 'font-semibold' : 'font-normal'
                         }`}
                       >
                         {item.name}
                       </p>
                       {config.operatingMode === 'A' && item.rate ? (
-                        <p className="text-[12px] text-[var(--ink-secondary)] tabular-nums">
+                        <p className="mt-0.5 text-[12px] text-[var(--ink-secondary)] tabular-nums">
                           {formatINR(item.rate)} / {item.unitLabel ?? 'unit'}
                         </p>
                       ) : null}
@@ -141,14 +141,14 @@ export function AddOnSelector({
                     type="button"
                     onClick={() => onToggleAddOn(item.id)}
                     aria-pressed={isSelected}
-                    className={`slip-tap flex min-h-[48px] w-full items-center justify-between gap-3 px-4 py-2.5 text-left cursor-pointer ${
+                    className={`slip-tap flex min-h-[48px] w-full items-start justify-between gap-3 px-4 py-3 text-left cursor-pointer ${
                       isSelected ? 'bg-[var(--slip-highlight)]' : 'bg-[var(--slip-surface)]'
                     }`}
                   >
-                    <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="flex items-start gap-2.5 min-w-0 flex-1">
                       <span
                         aria-hidden="true"
-                        className={`flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[4px] border ${
+                        className={`mt-[1px] flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[4px] border ${
                           isSelected
                             ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-ink)]'
                             : 'border-[var(--ink-secondary)]/40 bg-[var(--slip-surface)]'
@@ -159,7 +159,7 @@ export function AddOnSelector({
                         )}
                       </span>
                       <span
-                        className={`truncate text-[14px] text-[var(--ink-primary)] ${
+                        className={`break-words text-[14px] leading-[1.35] text-[var(--ink-primary)] ${
                           isSelected ? 'font-semibold' : 'font-normal'
                         }`}
                       >
@@ -168,7 +168,7 @@ export function AddOnSelector({
                     </div>
 
                     {rightLabel && (
-                      <span className="shrink-0 text-[12px] font-medium tabular-nums text-[var(--ink-secondary)] whitespace-nowrap">
+                      <span className="mt-[1px] shrink-0 text-[12px] font-medium tabular-nums text-[var(--ink-secondary)] whitespace-nowrap">
                         {rightLabel}
                       </span>
                     )}

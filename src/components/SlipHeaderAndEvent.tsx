@@ -47,36 +47,57 @@ export function SlipHeaderAndEvent({
     onUpdateContext({ guestCount: next });
   };
 
+  const hasCallablePhone =
+    (config.displayPhone ?? '').replace(/[^\d+]/g, '').length >= 6;
+
+  const hasNonVegOrEgg = config.dishes.some(
+    (d) => d.diet === 'non-veg' || d.diet === 'egg'
+  );
+  const hasJainDishes = config.dishes.some(
+    (d) => d.diet === 'veg' && d.jainAvailable
+  );
+
+  const availableDietOptions = DIET_OPTIONS.filter((opt) => {
+    if (opt.value === context.diet) return true;
+    if (opt.value === 'veg-nonveg') return hasNonVegOrEgg;
+    if (opt.value === 'jain') return hasJainDishes;
+    return true;
+  });
+
   return (
     <header className="space-y-3.5">
       {/* Quiet Top Bar: Brand + Photos + Call */}
-      <div className="flex items-center justify-between gap-3 border-b border-[var(--slip-border)] bg-[var(--slip-surface)] px-4 py-3.5">
-        <div className="min-w-0">
-          <h1 className="font-serif-brand truncate text-[20px] leading-[1.2] font-medium tracking-[-0.01em] text-[var(--ink-primary)]">
+      <div className="flex items-start justify-between gap-3 border-b border-[var(--slip-border)] bg-[var(--slip-surface)] px-4 py-3.5">
+        <div className="min-w-0 flex-1">
+          <h1 className="font-serif-brand line-clamp-2 break-words text-[18px] sm:text-[20px] leading-[1.2] font-medium tracking-[-0.01em] text-[var(--ink-primary)]">
             {config.brandName}
           </h1>
-          <p className="mt-0.5 text-[12px] text-[var(--ink-secondary)]">
-            {config.city}
-          </p>
+          {config.city && (
+            <p className="mt-0.5 truncate text-[12px] text-[var(--ink-secondary)]">
+              {config.city}
+            </p>
+          )}
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
-          {config.gallery.length > 0 && (
+        <div className="flex items-center gap-2 shrink-0 pt-0.5">
+          {Math.max(config.gallery.length, config.galleryCount ?? 0) > 0 && (
             <button
               type="button"
               onClick={onOpenPhotos}
-              className="slip-tap inline-flex h-[34px] items-center gap-1.5 rounded-[6px] border border-[var(--slip-border)] bg-[var(--slip-surface)] px-3 text-[13px] font-medium text-[var(--ink-primary)] whitespace-nowrap cursor-pointer"
+              className="slip-tap inline-flex h-[34px] items-center gap-1.5 rounded-[6px] border border-[var(--slip-border)] bg-[var(--slip-surface)] px-2.5 sm:px-3 text-[13px] font-medium text-[var(--ink-primary)] whitespace-nowrap cursor-pointer"
             >
               <Image className="h-3.5 w-3.5 text-[var(--ink-secondary)]" aria-hidden="true" />
               <span>Photos</span>
             </button>
           )}
-          <a
-            href={`tel:${config.displayPhone.replace(/\s+/g, '')}`}
-            className="slip-tap inline-flex h-[34px] items-center justify-center rounded-[6px] border border-[var(--slip-border)] bg-[var(--slip-surface)] px-3 text-[13px] font-medium text-[var(--ink-primary)] whitespace-nowrap"
-          >
-            Call
-          </a>
+          {hasCallablePhone && (
+            <a
+              href={`tel:${config.displayPhone.replace(/\s+/g, '')}`}
+              className="slip-tap inline-flex h-[34px] items-center justify-center rounded-[6px] border border-[var(--slip-border)] bg-[var(--slip-surface)] px-2.5 sm:px-3 text-[13px] font-medium text-[var(--ink-primary)] whitespace-nowrap"
+            >
+              Call
+            </a>
+          )}
         </div>
       </div>
 
@@ -157,29 +178,35 @@ export function SlipHeaderAndEvent({
           <span className="text-[15px] font-medium text-[var(--ink-primary)]">
             Food
           </span>
-          <div
-            role="group"
-            aria-label="Dietary preference"
-            className="inline-flex rounded-[6px] bg-[var(--desk-bg)] p-0.5"
-          >
-            {DIET_OPTIONS.map((opt) => {
-              const active = context.diet === opt.value;
-              return (
-                <button
-                  key={opt.value}
-                  type="button"
-                  onClick={() => onUpdateContext({ diet: opt.value })}
-                  className={`slip-tap h-[32px] rounded-[5px] px-3 text-[13px] whitespace-nowrap cursor-pointer ${
-                    active
-                      ? 'bg-[var(--slip-surface)] font-semibold text-[var(--accent)] shadow-xs'
-                      : 'text-[var(--ink-secondary)]'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              );
-            })}
-          </div>
+          {availableDietOptions.length > 1 ? (
+            <div
+              role="group"
+              aria-label="Dietary preference"
+              className="inline-flex rounded-[6px] bg-[var(--desk-bg)] p-0.5"
+            >
+              {availableDietOptions.map((opt) => {
+                const active = context.diet === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => onUpdateContext({ diet: opt.value })}
+                    className={`slip-tap h-[32px] rounded-[5px] px-3 text-[13px] whitespace-nowrap cursor-pointer ${
+                      active
+                        ? 'bg-[var(--slip-surface)] font-semibold text-[var(--accent)] shadow-xs'
+                        : 'text-[var(--ink-secondary)]'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+          ) : (
+            <span className="text-[13px] font-medium text-[var(--ink-secondary)]">
+              {!hasNonVegOrEgg ? 'Pure Veg' : 'All'}
+            </span>
+          )}
         </div>
       </div>
     </header>

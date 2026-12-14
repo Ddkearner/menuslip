@@ -101,6 +101,7 @@ export interface CatererConfig {
   themePreset?: ThemePresetId;
   customAccent?: string;
   gallery: GalleryPhoto[];
+  galleryCount?: number;
   packages: PackageDefinition[];
   dishes: DishItem[];
   addOns: AddOnItem[];

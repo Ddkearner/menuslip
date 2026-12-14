@@ -1,4 +1,5 @@
 import { Lock, LogOut } from 'lucide-react';
+import { MenuslipLogo } from '../MenuslipLogo';
 
 interface PasscodeGateProps {
   loading: boolean;
@@ -21,9 +22,7 @@ export function PasscodeGate({
     <div className="superadmin-theme min-h-screen bg-[#f5f5f7] text-[#1d1d1f] flex flex-col">
       <header className="h-[44px] bg-black text-white">
         <div className="mx-auto flex h-full max-w-[1200px] items-center px-4 text-[13px]">
-          <span className="font-semibold text-white whitespace-nowrap">
-            Menuslip
-          </span>
+          <MenuslipLogo size="sm" tone="dark" />
         </div>
       </header>
 

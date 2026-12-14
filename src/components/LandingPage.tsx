@@ -1,12 +1,14 @@
 import { useMemo, useState } from 'react';
 import { Check, Copy } from 'lucide-react';
+import { MenuslipLogo } from './MenuslipLogo';
 import {
   formatFriendlyError,
   slugifyBrandName,
   submitOnboardingRequest,
 } from '../lib/catererStore';
 
-const BRAND_DOMAIN = 'menuslip.com';
+const SUBMIT_COOLDOWN_KEY = 'menuslip_onboard_last_ts';
+const SUBMIT_COOLDOWN_MS = 60_000;
 
 export function LandingPage() {
   const [bizName, setBizName] = useState('');
@@ -14,6 +16,7 @@ export function LandingPage() {
   const [desiredSlug, setDesiredSlug] = useState('');
   const [slugTouched, setSlugTouched] = useState(false);
   const [phone, setPhone] = useState('');
+  const [honeypot, setHoneypot] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState<{
@@ -60,6 +63,28 @@ export function LandingPage() {
       return;
     }
 
+    // Silent honeypot trap for automated spam bots
+    if (honeypot.trim().length > 0) {
+      setSubmitted({
+        bizName: cleanName,
+        city: cleanCity,
+        slug: cleanSlug,
+        phone: cleanPhone,
+      });
+      return;
+    }
+
+    try {
+      const lastTs = Number(window.localStorage.getItem(SUBMIT_COOLDOWN_KEY) || '0');
+      if (lastTs > 0 && Date.now() - lastTs < SUBMIT_COOLDOWN_MS) {
+        const secs = Math.ceil((SUBMIT_COOLDOWN_MS - (Date.now() - lastTs)) / 1000);
+        setFormError(`Please wait ${secs}s before submitting another request.`);
+        return;
+      }
+    } catch {
+      // Ignore storage errors
+    }
+
     setFormError(null);
     setSubmitting(true);
     try {
@@ -69,6 +94,11 @@ export function LandingPage() {
         desiredSlug: cleanSlug,
         whatsappNumber: cleanPhone,
       });
+      try {
+        window.localStorage.setItem(SUBMIT_COOLDOWN_KEY, String(Date.now()));
+      } catch {
+        // Ignore storage errors
+      }
       setSubmitted({
         bizName: cleanName,
         city: cleanCity,
@@ -86,7 +116,7 @@ export function LandingPage() {
 
   const copyBrief = async () => {
     if (!submitted) return;
-    const text = `Menuslip Request\nBusiness: ${submitted.bizName}\nCity: ${submitted.city}\nLink: ${BRAND_DOMAIN}/${submitted.slug}\nWhatsApp: ${submitted.phone}`;
+    const text = `Menuslip Request\nBusiness: ${submitted.bizName}\nCity: ${submitted.city}\nLink: /${submitted.slug}\nWhatsApp: ${submitted.phone}`;
     try {
       await navigator.clipboard.writeText(text);
       setCopied(true);
@@ -106,9 +136,10 @@ export function LandingPage() {
         <div className="mx-auto flex h-full max-w-[960px] items-center justify-between gap-8 px-4 sm:px-6">
           <a
             href="#top"
-            className="sa-display text-[19px] font-semibold tracking-[-0.02em] text-[#1D1D1F] whitespace-nowrap shrink-0"
+            aria-label="Menuslip home"
+            className="whitespace-nowrap shrink-0"
           >
-            Menuslip
+            <MenuslipLogo size="md" tone="light" />
           </a>
 
           <a
@@ -157,8 +188,8 @@ export function LandingPage() {
               Private direct link
             </h2>
             <p className="mt-1.5 text-[14px] leading-[1.45] text-[#6E6E73]">
-              Share <span className="text-[#1D1D1F]">{BRAND_DOMAIN}/mybusiness</span>{' '}
-              on WhatsApp. No public listing or business URL disclosure.
+              Share your private <span className="text-[#1D1D1F]">/mybusiness</span>{' '}
+              link on WhatsApp. No public listing or business URL disclosure.
             </p>
           </div>
 
@@ -194,8 +225,7 @@ export function LandingPage() {
             </h2>
             <p className="mt-1.5 text-[15px] leading-[1.45] text-[#6E6E73]">
               We configure your menu rules and set up your unlisted{' '}
-              <span className="text-[#1D1D1F]">{BRAND_DOMAIN}/mybusiness</span>{' '}
-              link.
+              <span className="text-[#1D1D1F]">/mybusiness</span> link.
             </p>
 
             {submitted ? (
@@ -206,7 +236,7 @@ export function LandingPage() {
                 <p className="mt-1 text-[14px] text-[#6E6E73]">
                   Requested link:{' '}
                   <span className="font-medium text-[#0066CC]">
-                    {BRAND_DOMAIN}/{submitted.slug}
+                    /{submitted.slug}
                   </span>
                 </p>
 
@@ -239,6 +269,17 @@ export function LandingPage() {
               </div>
             ) : (
               <form onSubmit={handleSubmit} noValidate className="mt-6 space-y-3.5">
+                <div aria-hidden="true" className="hidden">
+                  <label htmlFor="onboard-website">Website</label>
+                  <input
+                    id="onboard-website"
+                    type="text"
+                    tabIndex={-1}
+                    autoComplete="off"
+                    value={honeypot}
+                    onChange={(e) => setHoneypot(e.target.value)}
+                  />
+                </div>
                 <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
                   <input
                     type="text"
@@ -270,7 +311,7 @@ export function LandingPage() {
                 <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
                   <div className="flex h-[44px] items-center rounded-[12px] border border-[#D2D2D7] bg-white px-3.5">
                     <span className="shrink-0 text-[14px] text-[#86868B]">
-                      {BRAND_DOMAIN}/
+                      /
                     </span>
                     <input
                       type="text"
@@ -325,7 +366,7 @@ export function LandingPage() {
       {/* Quiet 1-line Footer */}
       <footer className="border-t border-black/[0.06] py-6">
         <div className="mx-auto flex max-w-[960px] flex-wrap items-center justify-between gap-3 px-4 text-[13px] text-[#6E6E73] sm:px-6">
-          <span className="font-medium text-[#1D1D1F]">Menuslip</span>
+          <MenuslipLogo size="sm" tone="light" />
           <span>Private business links only · © 2026</span>
         </div>
       </footer>

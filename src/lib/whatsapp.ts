@@ -221,7 +221,11 @@ export function buildCatererWhatsAppHref(
   whatsappNumber: string,
   message: string
 ): string {
-  const digits = whatsappNumber.replace(/[^\d]/g, '');
+  const rawDigits = whatsappNumber.replace(/[^\d]/g, '');
+  const digits =
+    rawDigits.length === 10 && /^[6-9]/.test(rawDigits)
+      ? `91${rawDigits}`
+      : rawDigits;
   const safeMessage = fitMessageToWhatsAppLimit(message);
   return `https://wa.me/${digits}?text=${encodeURIComponent(safeMessage)}`;
 }

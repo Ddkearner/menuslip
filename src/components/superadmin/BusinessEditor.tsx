@@ -15,6 +15,7 @@ import {
 import { DEFAULT_CATERER_CONFIG } from '../../data/catererConfig';
 import {
   addBusinessManagerForAdmin,
+  fetchBusinessGallery,
   formatFriendlyError,
   isValidManagerEmail,
   listBusinessManagersForAdmin,
@@ -49,6 +50,7 @@ interface BusinessEditorProps {
   isSuperadmin?: boolean;
   currentUser?: User | null;
   hideBackButton?: boolean;
+  onDirtyChange?: (dirty: boolean) => void;
   onSave: (biz: CatererBusiness) => Promise<boolean>;
   onDelete?: (slug: string) => void;
   onBack?: () => void;
@@ -80,6 +82,7 @@ export function BusinessEditor({
   isSuperadmin = true,
   currentUser = null,
   hideBackButton = false,
+  onDirtyChange,
   onSave,
   onDelete,
   onBack,
@@ -87,6 +90,7 @@ export function BusinessEditor({
 }: BusinessEditorProps) {
   const [business, setBusiness] = useState<CatererBusiness>(initialBusiness);
   const [isDirty, setIsDirty] = useState(false);
+  const [confirmDiscardBack, setConfirmDiscardBack] = useState(false);
   const [failedPhotoIds, setFailedPhotoIds] = useState<Record<string, boolean>>({});
   const [step, setStep] = useState<EditorStep>(1);
   const [activePkgIndex, setActivePkgIndex] = useState(0);
@@ -101,6 +105,80 @@ export function BusinessEditor({
   const [newManagerEmail, setNewManagerEmail] = useState('');
   const [managerBusy, setManagerBusy] = useState(false);
   const [managerError, setManagerError] = useState<string | null>(null);
+
+  const needsGalleryHydration =
+    initialBusiness.gallery.length === 0 &&
+    (initialBusiness.galleryCount ?? 0) > 0;
+  const [loadingGallery, setLoadingGallery] = useState<boolean>(
+    needsGalleryHydration
+  );
+  const [galleryLoadError, setGalleryLoadError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!needsGalleryHydration) {
+      setLoadingGallery(false);
+      setGalleryLoadError(null);
+      return;
+    }
+    let active = true;
+    setLoadingGallery(true);
+    setGalleryLoadError(null);
+    fetchBusinessGallery(initialBusiness.slug).then((res) => {
+      if (!active) return;
+      if (res.status === 'ok') {
+        setBusiness((prev) =>
+          prev.gallery.length === 0
+            ? {
+                ...prev,
+                gallery: res.photos,
+                galleryCount: res.photos.length,
+              }
+            : prev
+        );
+        setGalleryLoadError(null);
+      } else {
+        setGalleryLoadError(res.message);
+      }
+      setLoadingGallery(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, [initialBusiness.slug, needsGalleryHydration]);
+
+  const retryHydrateGallery = async () => {
+    setLoadingGallery(true);
+    setGalleryLoadError(null);
+    const res = await fetchBusinessGallery(business.slug);
+    if (res.status === 'ok') {
+      setBusiness((prev) => ({
+        ...prev,
+        gallery: res.photos,
+        galleryCount: res.photos.length,
+      }));
+      setGalleryLoadError(null);
+    } else {
+      setGalleryLoadError(res.message);
+    }
+    setLoadingGallery(false);
+  };
+
+  useEffect(() => {
+    onDirtyChange?.(isDirty);
+    return () => {
+      onDirtyChange?.(false);
+    };
+  }, [isDirty, onDirtyChange]);
+
+  useEffect(() => {
+    if (!isDirty) return;
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [isDirty]);
 
   useEffect(() => {
     if (!isSuperadmin || !currentUser) return;
@@ -174,13 +252,24 @@ export function BusinessEditor({
   const onChange = (next: CatererBusiness) => {
     setBusiness(next);
     setIsDirty(true);
+    setConfirmDiscardBack(false);
   };
 
   const handleSave = async () => {
     const ok = await onSave(business);
     if (ok) {
       setIsDirty(false);
+      setConfirmDiscardBack(false);
     }
+  };
+
+  const handleBackClick = () => {
+    if (!onBack) return;
+    if (isDirty) {
+      setConfirmDiscardBack(true);
+      return;
+    }
+    onBack();
   };
 
   const [newDishName, setNewDishName] = useState('');
@@ -209,13 +298,17 @@ export function BusinessEditor({
   const [dragActive, setDragActive] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const approxDocKb = useMemo(() => {
+  const approxGalleryKb = useMemo(() => {
     try {
-      return Math.round(new Blob([JSON.stringify(business)]).size / 1024);
+      return Math.round(
+        new Blob([JSON.stringify({ photos: business.gallery })]).size / 1024
+      );
     } catch {
-      return Math.round(JSON.stringify(business).length / 1024);
+      return Math.round(
+        JSON.stringify({ photos: business.gallery }).length / 1024
+      );
     }
-  }, [business]);
+  }, [business.gallery]);
 
   const resolvedTheme = useMemo(
     () => resolveSlipTheme(business.themePreset, business.customAccent),
@@ -481,7 +574,7 @@ export function BusinessEditor({
             {!hideBackButton && onBack && (
               <button
                 type="button"
-                onClick={onBack}
+                onClick={handleBackClick}
                 aria-label="Back to businesses"
                 className="sa-press flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-full text-[#0066cc] hover:bg-black/[0.05] cursor-pointer"
               >
@@ -505,17 +598,19 @@ export function BusinessEditor({
             </button>
             <button
               type="button"
-              disabled={saving}
+              disabled={saving || loadingGallery || Boolean(galleryLoadError)}
               onClick={() => void handleSave()}
               className="sa-press inline-flex h-[34px] items-center justify-center rounded-full bg-[#0066cc] px-4 text-[13px] text-white whitespace-nowrap cursor-pointer disabled:opacity-60"
             >
               {saving
                 ? 'Saving...'
-                : !isDirty && saveFeedback
-                  ? 'Saved'
-                  : isDirty
-                    ? 'Save*'
-                    : 'Save'}
+                : loadingGallery
+                  ? 'Loading...'
+                  : !isDirty && saveFeedback
+                    ? 'Saved'
+                    : isDirty
+                      ? 'Save*'
+                      : 'Save'}
             </button>
           </div>
         </div>
@@ -551,6 +646,57 @@ export function BusinessEditor({
             })}
           </div>
         </nav>
+
+        {confirmDiscardBack && onBack && (
+          <div
+            role="alert"
+            className="border-t border-[#f5d0a9] bg-[#fff8eb] px-4 py-2.5"
+          >
+            <div className="mx-auto flex max-w-[1160px] flex-wrap items-center justify-between gap-2 text-[13px] text-[#7c4a03]">
+              <span>You have unsaved changes. Leave without saving?</span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setConfirmDiscardBack(false)}
+                  className="h-[30px] rounded-full border border-[#e0c49f] bg-white px-3 text-[12px] font-medium text-[#1d1d1f] cursor-pointer"
+                >
+                  Stay
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsDirty(false);
+                    setConfirmDiscardBack(false);
+                    onBack();
+                  }}
+                  className="h-[30px] rounded-full bg-[#b42318] px-3 text-[12px] font-medium text-white cursor-pointer"
+                >
+                  Discard &amp; Leave
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {galleryLoadError && (
+          <div
+            role="alert"
+            className="border-t border-[#f5d0a9] bg-[#fff8eb] px-4 py-2.5"
+          >
+            <div className="mx-auto flex max-w-[1160px] flex-wrap items-center justify-between gap-2 text-[13px] text-[#7c4a03]">
+              <span>
+                Could not load existing gallery photos ({galleryLoadError}). Retry before saving so photos are preserved.
+              </span>
+              <button
+                type="button"
+                onClick={() => void retryHydrateGallery()}
+                className="h-[30px] rounded-full bg-[#1d1d1f] px-3 text-[12px] font-medium text-white cursor-pointer"
+              >
+                Retry Photos
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* STEP 1: Identity */}
@@ -601,6 +747,33 @@ export function BusinessEditor({
                     }
                     className="mt-1.5 h-[42px] w-full rounded-[10px] border border-[#e0e0e0] bg-white px-3.5 text-[15px] tabular-nums"
                   />
+                  {(() => {
+                    const digits = (business.whatsappNumber ?? '').replace(/[^\d]/g, '');
+                    if (digits.length === 10) {
+                      return (
+                        <div className="mt-1.5 flex items-center justify-between gap-2 rounded-[8px] border border-[#f5d0a9] bg-[#fff8eb] px-2.5 py-1.5 text-[12px] text-[#7c4a03]">
+                          <span>Missing country code (WhatsApp needs e.g. 91).</span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onChange({ ...business, whatsappNumber: `91${digits}` })
+                            }
+                            className="shrink-0 rounded-full bg-[#1d1d1f] px-2.5 py-0.5 text-[11px] font-medium text-white cursor-pointer"
+                          >
+                            Add 91
+                          </button>
+                        </div>
+                      );
+                    }
+                    if (digits.length > 0 && digits.length < 10) {
+                      return (
+                        <p className="mt-1 text-[12px] text-[#b42318]">
+                          Include country code (e.g. 919845012345) so WhatsApp opens reliably.
+                        </p>
+                      );
+                    }
+                    return null;
+                  })()}
                 </div>
 
                 <div>
@@ -1962,15 +2135,29 @@ export function BusinessEditor({
                     </span>
                   </label>
                   <p className="mt-2 text-[12px] text-[#cccccc] tabular-nums">
-                    {uploadNotice ??
-                      `${business.gallery.length} / ${MAX_GALLERY} photos · Select or drop multiple images`}
+                    {loadingGallery
+                      ? 'Loading existing gallery photos...'
+                      : uploadNotice ??
+                        `${business.gallery.length} / ${MAX_GALLERY} photos · Select or drop multiple images`}
                   </p>
+                  {galleryLoadError && (
+                    <div className="mt-2 flex flex-wrap items-center justify-center gap-2 text-[12px] text-[#ff7b72]">
+                      <span>{galleryLoadError}</span>
+                      <button
+                        type="button"
+                        onClick={() => void retryHydrateGallery()}
+                        className="rounded-full border border-white/25 px-3 py-0.5 text-[11px] text-white cursor-pointer"
+                      >
+                        Retry
+                      </button>
+                    </div>
+                  )}
                   <p
                     className={`mt-1 text-[11px] tabular-nums ${
-                      approxDocKb > 850 ? 'text-[#ff7b72] font-medium' : 'text-[#9e9ea4]'
+                      approxGalleryKb > 850 ? 'text-[#ff7b72] font-medium' : 'text-[#9e9ea4]'
                     }`}
                   >
-                    Slip data size: ~{approxDocKb} KB / 900 KB
+                    Gallery storage: ~{approxGalleryKb} KB / 900 KB (loaded lazily on Photos page)
                   </p>
                 </div>
 
@@ -2113,11 +2300,11 @@ export function BusinessEditor({
               <div className="flex flex-wrap items-center justify-center gap-2.5">
                 <button
                   type="button"
-                  disabled={saving}
+                  disabled={saving || loadingGallery || Boolean(galleryLoadError)}
                   onClick={() => void handleSave()}
                   className="sa-press inline-flex h-[40px] items-center justify-center rounded-full bg-[#0066cc] px-6 text-[14px] text-white cursor-pointer disabled:opacity-60"
                 >
-                  {saving ? 'Saving...' : 'Save & Publish'}
+                  {saving ? 'Saving...' : loadingGallery ? 'Loading...' : 'Save & Publish'}
                 </button>
                 <button
                   type="button"
@@ -2196,11 +2383,11 @@ export function BusinessEditor({
           ) : (
             <button
               type="button"
-              disabled={saving}
+              disabled={saving || loadingGallery || Boolean(galleryLoadError)}
               onClick={() => void handleSave()}
-              className="sa-press inline-flex h-[36px] items-center rounded-full bg-[#0066cc] px-5 text-[13px] text-white cursor-pointer"
+              className="sa-press inline-flex h-[36px] items-center rounded-full bg-[#0066cc] px-5 text-[13px] text-white cursor-pointer disabled:opacity-60"
             >
-              {saving ? 'Saving...' : 'Save'}
+              {saving ? 'Saving...' : loadingGallery ? 'Loading...' : 'Save'}
             </button>
           )}
         </div>
