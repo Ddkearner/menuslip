@@ -79,6 +79,19 @@ export function formatFriendlyError(error: unknown, fallback: string): string {
   }
 
   const lower = inner.toLowerCase();
+  if (lower.includes('auth/unauthorized-domain')) {
+    const host =
+      typeof window !== 'undefined' && window.location.hostname
+        ? window.location.hostname
+        : 'this domain';
+    return `Domain "${host}" is not authorized in Firebase Auth. Add "${host}" under Firebase Console → Authentication → Settings → Authorized domains.`;
+  }
+  if (lower.includes('auth/popup-blocked')) {
+    return 'Sign-in popup was blocked by your browser. Allow popups for this site and try again.';
+  }
+  if (lower.includes('auth/popup-closed-by-user')) {
+    return 'Sign-in was cancelled before completing.';
+  }
   if (lower.includes('document is too large') || lower.includes('maximum size') || lower.includes('1,048,576')) {
     return 'This business exceeds the 1 MB cloud limit. Remove a few gallery photos or use smaller images.';
   }
