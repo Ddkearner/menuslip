@@ -1,5 +1,12 @@
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
-import { ArrowLeft, ImageOff, RefreshCw } from 'lucide-react';
+import {
+  ArrowLeft,
+  ChevronLeft,
+  ChevronRight,
+  ImageOff,
+  RefreshCw,
+  X,
+} from 'lucide-react';
 import { fetchBusinessGallery } from '../lib/catererStore';
 import type { CatererConfig, GalleryPhoto } from '../types/menuslip';
 
@@ -26,6 +33,7 @@ export function SlipPhotosPage({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
   const [failedIds, setFailedIds] = useState<Record<string, boolean>>({});
+  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
 
   const loadLazyGallery = useCallback(async () => {
     setLoading(true);
@@ -70,6 +78,42 @@ export function SlipPhotosPage({
     if (selectedCategory === 'All') return photos;
     return photos.filter((p) => p.category === selectedCategory);
   }, [photos, selectedCategory]);
+
+  // Reset lightbox when switching categories
+  useEffect(() => {
+    setLightboxIndex(null);
+  }, [selectedCategory]);
+
+  // Keyboard navigation & scroll lock when lightbox is open
+  useEffect(() => {
+    if (lightboxIndex === null) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setLightboxIndex(null);
+      } else if (e.key === 'ArrowRight') {
+        setLightboxIndex((prev) =>
+          prev === null ? null : (prev + 1) % visiblePhotos.length
+        );
+      } else if (e.key === 'ArrowLeft') {
+        setLightboxIndex((prev) =>
+          prev === null
+            ? null
+            : (prev - 1 + visiblePhotos.length) % visiblePhotos.length
+        );
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [lightboxIndex, visiblePhotos.length]);
+
+  const activeLightboxPhoto =
+    lightboxIndex !== null ? visiblePhotos[lightboxIndex] ?? null : null;
 
   const hasCallablePhone =
     (config.displayPhone ?? '').replace(/[^\d+]/g, '').length >= 6;
@@ -200,14 +244,24 @@ export function SlipPhotosPage({
           </div>
         ) : (
           <div className="mt-5 grid grid-cols-1 gap-6 sm:grid-cols-2">
-            {visiblePhotos.map((photo) => {
+            {visiblePhotos.map((photo, idx) => {
               const failed = Boolean(failedIds[photo.id]);
               return (
                 <figure
                   key={photo.id}
                   className="overflow-hidden rounded-[8px] border border-[var(--slip-border)] bg-[var(--slip-surface)]"
                 >
-                  <div className="aspect-[4/3] w-full overflow-hidden bg-[var(--slip-highlight)]">
+                  <button
+                    type="button"
+                    disabled={failed}
+                    onClick={() => setLightboxIndex(idx)}
+                    aria-label={
+                      photo.caption
+                        ? `View full photo: ${photo.caption}`
+                        : `View photo ${idx + 1} full screen`
+                    }
+                    className="group relative block aspect-[4/3] w-full overflow-hidden bg-[var(--slip-highlight)] cursor-zoom-in disabled:cursor-default"
+                  >
                     {failed ? (
                       <div className="flex h-full w-full flex-col items-center justify-center gap-2 text-[var(--ink-secondary)]">
                         <ImageOff className="h-5 w-5 opacity-60" aria-hidden="true" />
@@ -223,10 +277,10 @@ export function SlipPhotosPage({
                         onError={() =>
                           setFailedIds((prev) => ({ ...prev, [photo.id]: true }))
                         }
-                        className="h-full w-full object-cover"
+                        className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
                       />
                     )}
-                  </div>
+                  </button>
 
                   {(photo.caption || photo.category || photo.guestsContext) && (
                     <figcaption className="px-4 py-3">
@@ -262,6 +316,101 @@ export function SlipPhotosPage({
           </button>
         </div>
       </main>
+
+      {/* Full-Screen Photo Lightbox */}
+      {activeLightboxPhoto && lightboxIndex !== null && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Full screen photo view"
+          onClick={() => setLightboxIndex(null)}
+          className="fixed inset-0 z-50 flex flex-col bg-black/92 text-white"
+        >
+          <div
+            className="flex items-center justify-between px-4 py-3"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <span className="text-[13px] text-white/75 tabular-nums">
+              {lightboxIndex + 1} / {visiblePhotos.length}
+            </span>
+            <button
+              type="button"
+              onClick={() => setLightboxIndex(null)}
+              aria-label="Close full screen photo"
+              className="flex h-[38px] w-[38px] items-center justify-center rounded-full bg-white/12 text-white hover:bg-white/20 cursor-pointer"
+            >
+              <X className="h-5 w-5" aria-hidden="true" />
+            </button>
+          </div>
+
+          <div
+            className="relative flex flex-1 items-center justify-center px-3 py-2"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {visiblePhotos.length > 1 && (
+              <button
+                type="button"
+                onClick={() =>
+                  setLightboxIndex(
+                    (lightboxIndex - 1 + visiblePhotos.length) %
+                      visiblePhotos.length
+                  )
+                }
+                aria-label="Previous photo"
+                className="absolute left-3 z-10 flex h-[42px] w-[42px] items-center justify-center rounded-full bg-black/55 text-white hover:bg-black/80 cursor-pointer"
+              >
+                <ChevronLeft className="h-5 w-5" aria-hidden="true" />
+              </button>
+            )}
+
+            <img
+              src={activeLightboxPhoto.src}
+              alt={activeLightboxPhoto.caption || `${config.brandName} setup`}
+              referrerPolicy="no-referrer"
+              className="max-h-[75vh] max-w-full rounded-[6px] object-contain"
+            />
+
+            {visiblePhotos.length > 1 && (
+              <button
+                type="button"
+                onClick={() =>
+                  setLightboxIndex((lightboxIndex + 1) % visiblePhotos.length)
+                }
+                aria-label="Next photo"
+                className="absolute right-3 z-10 flex h-[42px] w-[42px] items-center justify-center rounded-full bg-black/55 text-white hover:bg-black/80 cursor-pointer"
+              >
+                <ChevronRight className="h-5 w-5" aria-hidden="true" />
+              </button>
+            )}
+          </div>
+
+          {(activeLightboxPhoto.caption ||
+            activeLightboxPhoto.category ||
+            activeLightboxPhoto.guestsContext) && (
+            <div
+              className="mx-auto w-full max-w-[680px] px-5 pt-2 pb-[calc(1.25rem+env(safe-area-inset-bottom))] text-center"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {activeLightboxPhoto.caption && (
+                <p className="text-[14px] font-medium leading-[1.4] text-white">
+                  {activeLightboxPhoto.caption}
+                </p>
+              )}
+              {(activeLightboxPhoto.category ||
+                activeLightboxPhoto.guestsContext) && (
+                <p className="mt-1 text-[12px] text-white/70">
+                  {[
+                    activeLightboxPhoto.category,
+                    activeLightboxPhoto.guestsContext,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </p>
+              )}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }

@@ -53,7 +53,12 @@ export function buildStructuredSummary(
   if (selection.context.eventType) {
     lines.push(`- Occasion: ${selection.context.eventType}`);
   }
-  lines.push(`- Date: ${formatEventDate(selection.context.eventDate)}`);
+  const dateDisplay = formatEventDate(selection.context.eventDate);
+  lines.push(
+    selection.context.mealSlot
+      ? `- Date & Meal: ${dateDisplay} (${selection.context.mealSlot})`
+      : `- Date: ${dateDisplay}`
+  );
   lines.push(
     `- Area: ${selection.context.locality.trim() || 'To be confirmed'}`
   );
@@ -64,7 +69,17 @@ export function buildStructuredSummary(
         : ''
     }`
   );
-  lines.push(`- Diet: ${formatDietLabel(selection.context.diet)}`);
+  const hasNonVegOrEgg = config.dishes.some(
+    (d) => d.diet === 'non-veg' || d.diet === 'egg'
+  );
+  const effectiveDiet: DietPreference =
+    !hasNonVegOrEgg && selection.context.diet === 'veg-nonveg'
+      ? 'veg'
+      : selection.context.diet;
+  lines.push(`- Diet: ${formatDietLabel(effectiveDiet)}`);
+  if (selection.context.notes?.trim()) {
+    lines.push(`- Notes: ${selection.context.notes.trim()}`);
+  }
   lines.push('');
 
   // 2. Selected Package
@@ -217,15 +232,19 @@ function fitMessageToWhatsAppLimit(message: string): string {
   return trimmed;
 }
 
+export function normalizeWhatsAppDigits(whatsappNumber: string): string {
+  const rawDigits = whatsappNumber.replace(/[^\d]/g, '');
+  if (rawDigits.length === 10 && /^[6-9]/.test(rawDigits)) {
+    return `91${rawDigits}`;
+  }
+  return rawDigits;
+}
+
 export function buildCatererWhatsAppHref(
   whatsappNumber: string,
   message: string
 ): string {
-  const rawDigits = whatsappNumber.replace(/[^\d]/g, '');
-  const digits =
-    rawDigits.length === 10 && /^[6-9]/.test(rawDigits)
-      ? `91${rawDigits}`
-      : rawDigits;
+  const digits = normalizeWhatsAppDigits(whatsappNumber);
   const safeMessage = fitMessageToWhatsAppLimit(message);
   return `https://wa.me/${digits}?text=${encodeURIComponent(safeMessage)}`;
 }

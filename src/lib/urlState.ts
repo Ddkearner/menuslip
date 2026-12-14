@@ -1,24 +1,11 @@
 import type {
   CatererConfig,
   DietPreference,
+  MealSlot,
   SelectionState,
 } from '../types/menuslip';
 
 const LOCAL_STORAGE_PREFIX = 'menuslip_draft_v2:';
-
-const SAMPLE_DEFAULT_DISH_IDS = [
-  'st1-paneer-tikka',
-  'st1-dahi-kebab',
-  'st2-murgh-malai',
-  'pm-paneer-lababdar',
-  'nv-butter-chicken',
-  'dr-dal-makhani',
-  'dr-subz-biryani',
-  'br-butter-naan',
-  'br-tandoori-roti',
-  'sr-boondi-raita',
-  'ds-gulab-jamun',
-];
 
 function getStorageKey(slug: string): string {
   return `${LOCAL_STORAGE_PREFIX}${slug || 'default'}`;
@@ -30,10 +17,22 @@ interface EncodedCompactState {
   d: DietPreference; // diet
   e?: string; // eventType
   dt?: string; // eventDate
+  m?: MealSlot; // mealSlot
   l?: string; // locality
+  n?: string; // notes
   ds: string[]; // dishIds
   a?: string[]; // addOnIds
   u?: Record<string, number>; // unit quantities
+}
+
+function normalizeMealSlot(raw: unknown): MealSlot {
+  if (typeof raw !== 'string') return '';
+  const lower = raw.trim().toLowerCase();
+  if (lower === 'breakfast') return 'Breakfast';
+  if (lower === 'lunch') return 'Lunch';
+  if (lower === 'hi-tea' || lower === 'hitea' || lower === 'high tea') return 'Hi-Tea';
+  if (lower === 'dinner') return 'Dinner';
+  return '';
 }
 
 function toBase64Url(jsonStr: string): string {
@@ -56,27 +55,30 @@ function fromBase64Url(token: string): string {
   return new TextDecoder().decode(bytes);
 }
 
-export function getDefaultSelection(config: CatererConfig): SelectionState {
-  const defaultPkg = config.packages.find((p) => p.id === 'gold') ?? config.packages[0];
-  const validDishSet = new Set(config.dishes.map((d) => d.id));
-  const validAddOnSet = new Set(config.addOns.map((a) => a.id));
+export function getDefaultDietForConfig(config: CatererConfig): DietPreference {
+  const hasNonVegOrEgg = config.dishes.some(
+    (d) => d.diet === 'non-veg' || d.diet === 'egg'
+  );
+  return hasNonVegOrEgg ? 'veg-nonveg' : 'veg';
+}
 
-  const defaultDishIds = SAMPLE_DEFAULT_DISH_IDS.filter((id) => validDishSet.has(id));
-  const defaultAddOnIds = validAddOnSet.has('ao-buffet-linen')
-    ? ['ao-buffet-linen']
-    : [];
+export function getDefaultSelection(config: CatererConfig): SelectionState {
+  const defaultPkg =
+    config.packages.find((p) => p.id === 'gold') ?? config.packages[0];
 
   return {
     context: {
       eventType: '',
       eventDate: '',
+      mealSlot: '',
       locality: '',
+      notes: '',
       guestCount: Math.max(50, defaultPkg?.minGuests ?? 50),
-      diet: 'veg-nonveg',
+      diet: getDefaultDietForConfig(config),
     },
     packageId: defaultPkg?.id ?? '',
-    selectedDishIds: defaultDishIds,
-    selectedAddOnIds: defaultAddOnIds,
+    selectedDishIds: [],
+    selectedAddOnIds: [],
     unitAddOnQuantities: {},
   };
 }
@@ -91,19 +93,37 @@ function decodeTokenToSelection(
     const validPkg = config.packages.some((p) => p.id === parsed.p)
       ? (parsed.p as string)
       : fallback.packageId;
-    const validDishSet = new Set(config.dishes.map((d) => d.id));
+    const dishMap = new Map(config.dishes.map((d) => [d.id, d]));
     const validAddOnSet = new Set(config.addOns.map((a) => a.id));
 
-    const diet: DietPreference =
+    const hasNonVegOrEgg = config.dishes.some(
+      (d) => d.diet === 'non-veg' || d.diet === 'egg'
+    );
+    let diet: DietPreference =
       parsed.d === 'veg' || parsed.d === 'veg-nonveg' || parsed.d === 'jain'
         ? parsed.d
         : fallback.context.diet;
+    if (!hasNonVegOrEgg && diet === 'veg-nonveg') {
+      diet = 'veg';
+    }
+
+    const selectedDishIds = Array.isArray(parsed.ds)
+      ? parsed.ds.filter((id) => {
+          const dish = dishMap.get(id);
+          if (!dish) return false;
+          if (diet === 'veg') return dish.diet === 'veg';
+          if (diet === 'jain') return dish.diet === 'veg' && dish.jainAvailable;
+          return true;
+        })
+      : [];
 
     return {
       context: {
         eventType: typeof parsed.e === 'string' ? parsed.e.slice(0, 80) : '',
         eventDate: typeof parsed.dt === 'string' ? parsed.dt.slice(0, 20) : '',
+        mealSlot: normalizeMealSlot(parsed.m),
         locality: typeof parsed.l === 'string' ? parsed.l.slice(0, 100) : '',
+        notes: typeof parsed.n === 'string' ? parsed.n.slice(0, 240) : '',
         guestCount:
           typeof parsed.g === 'number' && Number.isFinite(parsed.g) && parsed.g >= 1
             ? Math.min(2000, Math.round(parsed.g))
@@ -111,9 +131,7 @@ function decodeTokenToSelection(
         diet,
       },
       packageId: validPkg,
-      selectedDishIds: Array.isArray(parsed.ds)
-        ? parsed.ds.filter((id) => validDishSet.has(id))
-        : [],
+      selectedDishIds,
       selectedAddOnIds: Array.isArray(parsed.a)
         ? parsed.a.filter((id) => validAddOnSet.has(id))
         : [],
@@ -140,7 +158,9 @@ export function encodeSelectionToken(selection: SelectionState): string {
   };
   if (selection.context.eventType.trim()) payload.e = selection.context.eventType.trim();
   if (selection.context.eventDate.trim()) payload.dt = selection.context.eventDate.trim();
+  if (selection.context.mealSlot) payload.m = selection.context.mealSlot;
   if (selection.context.locality.trim()) payload.l = selection.context.locality.trim();
+  if (selection.context.notes?.trim()) payload.n = selection.context.notes.trim().slice(0, 240);
   if (selection.selectedAddOnIds.length > 0) payload.a = selection.selectedAddOnIds;
   const activeUnits = Object.fromEntries(
     Object.entries(selection.unitAddOnQuantities).filter(([, qty]) => qty > 0)
@@ -175,7 +195,7 @@ export function parseInitialStateFromUrl(
   hash: string,
   config: CatererConfig,
   slug: string
-): { selection: SelectionState; restoredFromShare: boolean } {
+): { selection: SelectionState; consumedUrlParams: boolean } {
   const params = new URLSearchParams(search);
   const hashParams = new URLSearchParams(hash.startsWith('#') ? hash.slice(1) : hash);
   const fallback = getDefaultSelection(config);
@@ -187,18 +207,20 @@ export function parseInitialStateFromUrl(
     if (decoded) {
       return {
         selection: decoded,
-        restoredFromShare: true,
+        consumedUrlParams: true,
       };
     }
   }
 
-  // 2. Sales staff pre-fill params (?pax=50&diet=veg&date=...&area=...&pkg=gold)
+  // 2. Sales staff pre-fill params (?pax=50&diet=veg&date=...&meal=...&area=...&notes=...&pkg=gold)
   const hasStaffPrefill =
     params.has('pax') ||
     params.has('diet') ||
     params.has('date') ||
+    params.has('meal') ||
     params.has('area') ||
     params.has('event') ||
+    params.has('notes') ||
     params.has('pkg');
 
   if (!hasStaffPrefill) {
@@ -210,20 +232,27 @@ export function parseInitialStateFromUrl(
         if (restored) {
           return {
             selection: restored,
-            restoredFromShare: false,
+            consumedUrlParams: false,
           };
         }
       }
     } catch {
       // Ignore storage access errors
     }
+
+    return {
+      selection: fallback,
+      consumedUrlParams: false,
+    };
   }
 
   const paxParam = params.get('pax');
   const dietParam = params.get('diet')?.toLowerCase();
   const dateParam = params.get('date');
+  const mealParam = params.get('meal');
   const areaParam = params.get('area');
   const eventParam = params.get('event');
+  const notesParam = params.get('notes');
   const pkgParam = params.get('pkg')?.toLowerCase();
 
   let guestCount = fallback.context.guestCount;
@@ -234,12 +263,18 @@ export function parseInitialStateFromUrl(
     }
   }
 
+  const hasNonVegOrEgg = config.dishes.some(
+    (d) => d.diet === 'non-veg' || d.diet === 'egg'
+  );
   let diet: DietPreference = fallback.context.diet;
   if (dietParam === 'veg' || dietParam === 'pure-veg') {
     diet = 'veg';
   } else if (dietParam === 'jain') {
     diet = 'jain';
-  } else if (dietParam === 'nonveg' || dietParam === 'veg-nonveg' || dietParam === 'all') {
+  } else if (
+    hasNonVegOrEgg &&
+    (dietParam === 'nonveg' || dietParam === 'veg-nonveg' || dietParam === 'all')
+  ) {
     diet = 'veg-nonveg';
   }
 
@@ -248,30 +283,40 @@ export function parseInitialStateFromUrl(
     packageId = pkgParam;
   }
 
-  const dishMap = new Map(config.dishes.map((d) => [d.id, d]));
-  const filteredDishes = fallback.selectedDishIds.filter((id) => {
-    const dish = dishMap.get(id);
-    if (!dish) return false;
-    if (diet === 'veg') return dish.diet === 'veg';
-    if (diet === 'jain') return dish.diet === 'veg' && dish.jainAvailable;
-    return true;
-  });
-
   return {
     selection: {
       ...fallback,
       packageId,
-      selectedDishIds: filteredDishes,
+      selectedDishIds: [],
       context: {
         eventType: eventParam ? eventParam.slice(0, 80) : '',
         eventDate: dateParam ? dateParam.slice(0, 20) : '',
+        mealSlot: normalizeMealSlot(mealParam),
         locality: areaParam ? areaParam.slice(0, 100) : '',
+        notes: notesParam ? notesParam.slice(0, 240) : '',
         guestCount,
         diet,
       },
     },
-    restoredFromShare: false,
+    consumedUrlParams: true,
   };
+}
+
+export function getCleanSlipUrlTarget(businessSlug: string): string {
+  const url = new URL(window.location.href);
+  const existingQuerySlug = url.searchParams.get('c');
+  const isPhotos =
+    url.pathname.replace(/\/+$/, '').endsWith('/photos') ||
+    url.searchParams.get('view') === 'photos';
+
+  if (url.pathname === '/' && (existingQuerySlug || businessSlug)) {
+    const nextParams = new URLSearchParams();
+    nextParams.set('c', existingQuerySlug || businessSlug);
+    if (isPhotos) nextParams.set('view', 'photos');
+    return `/?${nextParams.toString()}`;
+  }
+
+  return isPhotos ? `/${businessSlug}/photos` : `/${businessSlug}`;
 }
 
 export function buildShareableUrl(

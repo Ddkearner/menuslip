@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { AddOnSelector } from './AddOnSelector';
 import { DishSelector } from './DishSelector';
 import { PackageSelector } from './PackageSelector';
@@ -13,6 +13,8 @@ const SlipPhotosPage = lazy(() => import('./SlipPhotosPage'));
 import {
   buildShareableUrl,
   clearPersistedSelection,
+  getCleanSlipUrlTarget,
+  getDefaultDietForConfig,
   getDefaultSelection,
   parseInitialStateFromUrl,
   persistSelectionToLocalStorage,
@@ -38,17 +40,6 @@ export function CustomerSlipView({
   business,
   showingCachedOffline = false,
 }: CustomerSlipViewProps) {
-  const initialParsed = useMemo(
-    () =>
-      parseInitialStateFromUrl(
-        window.location.search,
-        window.location.hash,
-        business,
-        business.slug
-      ),
-    [business]
-  );
-
   // Always enforce the business's configured operatingMode (never overridable via URL)
   const effectiveConfig = business;
 
@@ -58,9 +49,31 @@ export function CustomerSlipView({
     return cleanPath.endsWith('/photos') || params.get('view') === 'photos';
   };
 
-  const [selection, setSelection] = useState<SelectionState>(
-    initialParsed.selection
-  );
+  const loadedSlugRef = useRef<string>(business.slug);
+
+  const [selection, setSelection] = useState<SelectionState>(() => {
+    const parsed = parseInitialStateFromUrl(
+      window.location.search,
+      window.location.hash,
+      business,
+      business.slug
+    );
+    if (parsed.consumedUrlParams) {
+      persistSelectionToLocalStorage(parsed.selection, business.slug);
+      try {
+        window.history.replaceState(
+          null,
+          '',
+          getCleanSlipUrlTarget(business.slug)
+        );
+      } catch {
+        // Ignore history errors
+      }
+    }
+    return parsed.selection;
+  });
+  // Remember dishes the customer explicitly chose so comparing packages or diets doesn't permanently wipe them
+  const dishMemoryRef = useRef<string[]>(selection.selectedDishIds);
   const [photosPageOpen, setPhotosPageOpen] = useState<boolean>(() =>
     isPhotosUrl()
   );
@@ -84,16 +97,75 @@ export function CustomerSlipView({
     return () => window.clearTimeout(timer);
   }, [confirmReset]);
 
-  // Re-initialize cleanly if business slug changes
+  // Re-initialize only when navigating to a DIFFERENT business slug;
+  // if the SAME business refreshes in the background (SWR), preserve all customer edits
+  // and only prune any package/dish/add-on IDs that were removed in the fresh menu.
   useEffect(() => {
-    const parsed = parseInitialStateFromUrl(
-      window.location.search,
-      window.location.hash,
-      business,
-      business.slug
-    );
-    setSelection(parsed.selection);
-    setPhotosPageOpen(isPhotosUrl());
+    if (business.slug !== loadedSlugRef.current) {
+      loadedSlugRef.current = business.slug;
+      const parsed = parseInitialStateFromUrl(
+        window.location.search,
+        window.location.hash,
+        business,
+        business.slug
+      );
+      if (parsed.consumedUrlParams) {
+        persistSelectionToLocalStorage(parsed.selection, business.slug);
+        try {
+          window.history.replaceState(
+            null,
+            '',
+            getCleanSlipUrlTarget(business.slug)
+          );
+        } catch {
+          // Ignore
+        }
+      }
+      setSelection(parsed.selection);
+      dishMemoryRef.current = parsed.selection.selectedDishIds;
+      setPhotosPageOpen(isPhotosUrl());
+      return;
+    }
+
+    setSelection((prev) => {
+      const validPkg = business.packages.some((p) => p.id === prev.packageId)
+        ? prev.packageId
+        : (business.packages[0]?.id ?? '');
+      const validDishSet = new Set(business.dishes.map((d) => d.id));
+      const validAddOnSet = new Set(business.addOns.map((a) => a.id));
+      const nextDishes = prev.selectedDishIds.filter((id) => validDishSet.has(id));
+      const nextAddOns = prev.selectedAddOnIds.filter((id) => validAddOnSet.has(id));
+      const nextUnits = Object.fromEntries(
+        Object.entries(prev.unitAddOnQuantities).filter(
+          ([k, v]) => validAddOnSet.has(k) && v > 0
+        )
+      );
+      const hasNonVegOrEgg = business.dishes.some(
+        (d) => d.diet === 'non-veg' || d.diet === 'egg'
+      );
+      const nextDiet =
+        !hasNonVegOrEgg && prev.context.diet === 'veg-nonveg'
+          ? getDefaultDietForConfig(business)
+          : prev.context.diet;
+
+      const changed =
+        validPkg !== prev.packageId ||
+        nextDiet !== prev.context.diet ||
+        nextDishes.length !== prev.selectedDishIds.length ||
+        nextAddOns.length !== prev.selectedAddOnIds.length ||
+        Object.keys(nextUnits).length !==
+          Object.keys(prev.unitAddOnQuantities).length;
+
+      if (!changed) return prev;
+      return {
+        ...prev,
+        packageId: validPkg,
+        context: { ...prev.context, diet: nextDiet },
+        selectedDishIds: nextDishes,
+        selectedAddOnIds: nextAddOns,
+        unitAddOnQuantities: nextUnits,
+      };
+    });
   }, [business]);
 
   useEffect(() => {
@@ -153,21 +225,10 @@ export function CustomerSlipView({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
-  // WhatsApp in-app WebView resilience: sync state to BOTH URL hash (#s=...) and per-business localStorage
+  // Persist edits silently in per-business localStorage without polluting the browser address bar
   useEffect(() => {
     persistSelectionToLocalStorage(selection, business.slug);
-    if (photosPageOpen) return;
-    try {
-      const nextUrl = new URL(shareUrl);
-      const target = `${nextUrl.pathname}${nextUrl.search}${nextUrl.hash}`;
-      const current = `${window.location.pathname}${window.location.search}${window.location.hash}`;
-      if (current !== target) {
-        window.history.replaceState(null, '', target);
-      }
-    } catch {
-      // Ignore history errors
-    }
-  }, [selection, shareUrl, business.slug, photosPageOpen]);
+  }, [selection, business.slug]);
 
   const handleOpenPhotosPage = () => {
     const cleanPath = window.location.pathname.replace(/\/+$/, '');
@@ -217,20 +278,51 @@ export function CustomerSlipView({
     [groupSummary]
   );
 
+  const projectMemoryToPackageAndDiet = (
+    memoryIds: string[],
+    pkgId: string,
+    diet: EventContext['diet']
+  ): string[] => {
+    const targetPkg =
+      effectiveConfig.packages.find((p) => p.id === pkgId) ??
+      effectiveConfig.packages[0];
+    if (!targetPkg) return [];
+    const allowedSlotMap = new Map(targetPkg.slots.map((s) => [s.categoryId, s]));
+    const dishMap = new Map(effectiveConfig.dishes.map((d) => [d.id, d]));
+    const perSlotCounter = new Map<string, number>();
+    const nextDishIds: string[] = [];
+
+    for (const id of memoryIds) {
+      const dish = dishMap.get(id);
+      if (!dish) continue;
+      if (diet === 'veg' && dish.diet !== 'veg') continue;
+      if (diet === 'jain' && (dish.diet !== 'veg' || !dish.jainAvailable)) {
+        continue;
+      }
+      const slot = allowedSlotMap.get(dish.categoryId);
+      if (!slot) continue;
+      const count = perSlotCounter.get(slot.categoryId) ?? 0;
+      if (effectiveConfig.dishBoundaryMode === 'strict' && count >= slot.limit) {
+        continue;
+      }
+      perSlotCounter.set(slot.categoryId, count + 1);
+      nextDishIds.push(id);
+    }
+
+    return nextDishIds;
+  };
+
   const handleUpdateContext = (patch: Partial<EventContext>) => {
     setSelection((prev) => {
       const nextContext = { ...prev.context, ...patch };
       let nextDishes = prev.selectedDishIds;
 
       if (patch.diet && patch.diet !== prev.context.diet) {
-        const dishMap = new Map(effectiveConfig.dishes.map((d) => [d.id, d]));
-        nextDishes = prev.selectedDishIds.filter((id) => {
-          const dish = dishMap.get(id);
-          if (!dish) return false;
-          if (patch.diet === 'veg') return dish.diet === 'veg';
-          if (patch.diet === 'jain') return dish.diet === 'veg' && dish.jainAvailable;
-          return true;
-        });
+        nextDishes = projectMemoryToPackageAndDiet(
+          dishMemoryRef.current,
+          prev.packageId,
+          patch.diet
+        );
       }
 
       return {
@@ -246,23 +338,11 @@ export function CustomerSlipView({
     if (!targetPkg) return;
 
     setSelection((prev) => {
-      const allowedSlotMap = new Map(targetPkg.slots.map((s) => [s.categoryId, s]));
-      const dishMap = new Map(effectiveConfig.dishes.map((d) => [d.id, d]));
-      const perSlotCounter = new Map<string, number>();
-      const nextDishIds: string[] = [];
-
-      for (const id of prev.selectedDishIds) {
-        const dish = dishMap.get(id);
-        if (!dish) continue;
-        const slot = allowedSlotMap.get(dish.categoryId);
-        if (!slot) continue;
-        const count = perSlotCounter.get(slot.categoryId) ?? 0;
-        if (effectiveConfig.dishBoundaryMode === 'strict' && count >= slot.limit) {
-          continue;
-        }
-        perSlotCounter.set(slot.categoryId, count + 1);
-        nextDishIds.push(id);
-      }
+      const nextDishIds = projectMemoryToPackageAndDiet(
+        dishMemoryRef.current,
+        packageId,
+        prev.context.diet
+      );
 
       return {
         ...prev,
@@ -277,6 +357,9 @@ export function CustomerSlipView({
     setSelection((prev) => {
       const exists = prev.selectedDishIds.includes(dish.id);
       if (exists) {
+        dishMemoryRef.current = dishMemoryRef.current.filter(
+          (id) => id !== dish.id
+        );
         return {
           ...prev,
           selectedDishIds: prev.selectedDishIds.filter((id) => id !== dish.id),
@@ -294,6 +377,10 @@ export function CustomerSlipView({
             return prev;
           }
         }
+      }
+
+      if (!dishMemoryRef.current.includes(dish.id)) {
+        dishMemoryRef.current = [...dishMemoryRef.current, dish.id];
       }
 
       return {
@@ -334,6 +421,7 @@ export function CustomerSlipView({
     }
     setConfirmReset(false);
     clearPersistedSelection(business.slug);
+    dishMemoryRef.current = [];
     const defaults = getDefaultSelection(effectiveConfig);
     setSelection({
       ...defaults,
@@ -485,9 +573,9 @@ export function CustomerSlipView({
           config={effectiveConfig}
           context={selection.context}
           estimate={estimate}
-          restoredFromShare={initialParsed.restoredFromShare}
           onUpdateContext={handleUpdateContext}
           onOpenPhotos={handleOpenPhotosPage}
+          onOpenEventDetails={() => setReceiptOpen(true)}
         />
 
         {showingCachedOffline && (
@@ -501,6 +589,7 @@ export function CustomerSlipView({
             config={effectiveConfig}
             selectedPackageId={selection.packageId}
             guestCount={selection.context.guestCount}
+            contextDiet={selection.context.diet}
             onSelectPackage={handleSelectPackage}
           />
 

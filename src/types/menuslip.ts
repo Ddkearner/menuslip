@@ -124,10 +124,14 @@ export interface OnboardingRequest {
   createdAt?: unknown;
 }
 
+export type MealSlot = '' | 'Breakfast' | 'Lunch' | 'Hi-Tea' | 'Dinner';
+
 export interface EventContext {
   eventType: string;
   eventDate: string;
+  mealSlot?: MealSlot;
   locality: string;
+  notes?: string;
   guestCount: number;
   diet: DietPreference;
 }

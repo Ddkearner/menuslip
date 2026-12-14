@@ -6,6 +6,7 @@ import {
   Check,
   Copy,
   ExternalLink,
+  Pencil,
   Plus,
   Search,
   Trash2,
@@ -43,6 +44,8 @@ const MAX_DISHES = 150;
 const MAX_ADDONS = 30;
 const MAX_GALLERY = 12;
 
+export type EditorStep = 1 | 2 | 3 | 4 | 5 | 6;
+
 interface BusinessEditorProps {
   business: CatererBusiness;
   saving: boolean;
@@ -50,14 +53,15 @@ interface BusinessEditorProps {
   isSuperadmin?: boolean;
   currentUser?: User | null;
   hideBackButton?: boolean;
+  compactHeader?: boolean;
+  requestedStep?: { step: EditorStep; nonce: number };
+  onStepChange?: (step: EditorStep) => void;
   onDirtyChange?: (dirty: boolean) => void;
   onSave: (biz: CatererBusiness) => Promise<boolean>;
   onDelete?: (slug: string) => void;
   onBack?: () => void;
   onOpenCustomerPreview: (slug: string) => void;
 }
-
-type EditorStep = 1 | 2 | 3 | 4 | 5 | 6;
 
 const STEPS: Array<{ id: EditorStep; label: string }> = [
   { id: 1, label: 'Identity' },
@@ -82,6 +86,9 @@ export function BusinessEditor({
   isSuperadmin = true,
   currentUser = null,
   hideBackButton = false,
+  compactHeader = false,
+  requestedStep,
+  onStepChange,
   onDirtyChange,
   onSave,
   onDelete,
@@ -91,9 +98,28 @@ export function BusinessEditor({
   const [business, setBusiness] = useState<CatererBusiness>(initialBusiness);
   const [isDirty, setIsDirty] = useState(false);
   const [confirmDiscardBack, setConfirmDiscardBack] = useState(false);
+  const [confirmUnpublish, setConfirmUnpublish] = useState(false);
+  const [editingDishId, setEditingDishId] = useState<string | null>(null);
+  const [editingAddOnId, setEditingAddOnId] = useState<string | null>(null);
   const [failedPhotoIds, setFailedPhotoIds] = useState<Record<string, boolean>>({});
-  const [step, setStep] = useState<EditorStep>(1);
+  const [step, setStepState] = useState<EditorStep>(requestedStep?.step ?? 1);
   const [activePkgIndex, setActivePkgIndex] = useState(0);
+
+  const setStep = (next: EditorStep | ((prev: EditorStep) => EditorStep)) => {
+    setStepState((prev) => {
+      const resolved = typeof next === 'function' ? next(prev) : next;
+      if (resolved !== prev) {
+        onStepChange?.(resolved);
+      }
+      return resolved;
+    });
+  };
+
+  useEffect(() => {
+    if (requestedStep) {
+      setStepState(requestedStep.step);
+    }
+  }, [requestedStep]);
   const [dishSearch, setDishSearch] = useState('');
   const [dishCategoryFilter, setDishCategoryFilter] = useState<string>('all');
   const [copiedUrl, setCopiedUrl] = useState(false);
@@ -566,84 +592,109 @@ export function BusinessEditor({
   });
 
   return (
-    <div className="bg-[#f5f5f7] text-[#1d1d1f]">
-      {/* Sticky Single-Line Editor Header (48px) — zero wrapping on mobile */}
+    <div
+      className={`bg-[#f5f5f7] text-[#1d1d1f] ${isDirty ? 'pb-20' : ''}`}
+    >
+      {/* Sticky Single-Line Editor Header */}
       <div className="sticky top-0 z-30 sa-frosted border-b border-black/[0.08]">
-        <div className="mx-auto flex h-[48px] max-w-[1160px] items-center justify-between gap-2 px-3 sm:px-4">
-          <div className="flex min-w-0 flex-1 items-center gap-2">
-            {!hideBackButton && onBack && (
+        {!compactHeader && (
+          <div className="mx-auto flex h-[48px] max-w-[1160px] items-center justify-between gap-2 px-3 sm:px-4">
+            <div className="flex min-w-0 flex-1 items-center gap-2">
+              {!hideBackButton && onBack && (
+                <button
+                  type="button"
+                  onClick={handleBackClick}
+                  aria-label="Back to businesses"
+                  className="sa-press flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-full text-[#0066cc] hover:bg-black/[0.05] cursor-pointer"
+                >
+                  <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                </button>
+              )}
+              <span className="sa-display truncate text-[16px] font-semibold tracking-[-0.015em] text-[#1d1d1f]">
+                {business.brandName || 'Untitled'}
+              </span>
+            </div>
+
+            <div className="flex shrink-0 items-center gap-2">
               <button
                 type="button"
-                onClick={handleBackClick}
-                aria-label="Back to businesses"
-                className="sa-press flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-full text-[#0066cc] hover:bg-black/[0.05] cursor-pointer"
+                onClick={() => onOpenCustomerPreview(business.slug)}
+                aria-label="Preview customer slip"
+                className="sa-press inline-flex h-[34px] items-center gap-1 rounded-full px-2.5 text-[13px] text-[#0066cc] hover:bg-black/[0.04] whitespace-nowrap cursor-pointer"
               >
-                <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                <span className="hidden sm:inline">Preview</span>
               </button>
-            )}
-            <span className="sa-display truncate text-[16px] font-semibold tracking-[-0.015em] text-[#1d1d1f]">
-              {business.brandName || 'Untitled'}
-            </span>
+              <button
+                type="button"
+                disabled={saving || loadingGallery || Boolean(galleryLoadError)}
+                onClick={() => void handleSave()}
+                className="sa-press inline-flex h-[34px] items-center justify-center rounded-full bg-[#0066cc] px-4 text-[13px] text-white whitespace-nowrap cursor-pointer disabled:opacity-60"
+              >
+                {saving
+                  ? 'Saving...'
+                  : loadingGallery
+                    ? 'Loading...'
+                    : !isDirty && saveFeedback
+                      ? 'Saved'
+                      : isDirty
+                        ? 'Save*'
+                        : 'Save'}
+              </button>
+            </div>
           </div>
-
-          <div className="flex shrink-0 items-center gap-2">
-            <button
-              type="button"
-              onClick={() => onOpenCustomerPreview(business.slug)}
-              aria-label="Preview customer slip"
-              className="sa-press inline-flex h-[34px] items-center gap-1 rounded-full px-2.5 text-[13px] text-[#0066cc] hover:bg-black/[0.04] whitespace-nowrap cursor-pointer"
-            >
-              <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-              <span className="hidden sm:inline">Preview</span>
-            </button>
-            <button
-              type="button"
-              disabled={saving || loadingGallery || Boolean(galleryLoadError)}
-              onClick={() => void handleSave()}
-              className="sa-press inline-flex h-[34px] items-center justify-center rounded-full bg-[#0066cc] px-4 text-[13px] text-white whitespace-nowrap cursor-pointer disabled:opacity-60"
-            >
-              {saving
-                ? 'Saving...'
-                : loadingGallery
-                  ? 'Loading...'
-                  : !isDirty && saveFeedback
-                    ? 'Saved'
-                    : isDirty
-                      ? 'Save*'
-                      : 'Save'}
-            </button>
-          </div>
-        </div>
+        )}
 
         {/* Compact Single-Line Section Tabs */}
         <nav
           aria-label="Editor sections"
-          className="border-t border-black/[0.06] bg-white/90"
+          className={`${compactHeader ? '' : 'border-t border-black/[0.06]'} bg-white/95`}
         >
-          <div className="mx-auto flex max-w-[1160px] items-center gap-1 overflow-x-auto no-scrollbar px-3 sm:px-4">
-            {STEPS.map((s) => {
-              const active = step === s.id;
-              return (
-                <button
-                  key={s.id}
-                  type="button"
-                  onClick={() => setStep(s.id)}
-                  className={`relative h-[40px] shrink-0 px-3 text-[13px] whitespace-nowrap cursor-pointer transition-colors ${
-                    active
-                      ? 'font-semibold text-[#0066cc]'
-                      : 'font-normal text-[#7a7a7a] hover:text-[#1d1d1f]'
-                  }`}
-                >
-                  {s.label}
-                  {active && (
-                    <span
-                      aria-hidden="true"
-                      className="absolute inset-x-2 bottom-0 h-[2px] rounded-full bg-[#0071e3]"
-                    />
-                  )}
-                </button>
-              );
-            })}
+          <div className="mx-auto flex max-w-[1160px] items-center justify-between gap-2 px-3 sm:px-4">
+            <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto no-scrollbar">
+              {STEPS.map((s) => {
+                const active = step === s.id;
+                return (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => setStep(s.id)}
+                    className={`relative h-[42px] shrink-0 px-3 text-[13px] whitespace-nowrap cursor-pointer transition-colors ${
+                      active
+                        ? 'font-semibold text-[#0066cc]'
+                        : 'font-normal text-[#7a7a7a] hover:text-[#1d1d1f]'
+                    }`}
+                  >
+                    {s.label}
+                    {active && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute inset-x-2 bottom-0 h-[2px] rounded-full bg-[#0071e3]"
+                      />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            {compactHeader && (
+              <button
+                type="button"
+                disabled={saving || loadingGallery || Boolean(galleryLoadError)}
+                onClick={() => void handleSave()}
+                className="sa-press inline-flex h-[32px] shrink-0 items-center justify-center rounded-full bg-[#0066cc] px-3.5 text-[12.5px] font-medium text-white whitespace-nowrap cursor-pointer disabled:opacity-60"
+              >
+                {saving
+                  ? 'Saving...'
+                  : loadingGallery
+                    ? 'Loading...'
+                    : !isDirty && saveFeedback
+                      ? 'Saved'
+                      : isDirty
+                        ? 'Save*'
+                        : 'Save'}
+              </button>
+            )}
           </div>
         </nav>
 
@@ -847,9 +898,14 @@ export function BusinessEditor({
                   </button>
                   <button
                     type="button"
-                    onClick={() =>
-                      onChange({ ...business, isPublished: !business.isPublished })
-                    }
+                    onClick={() => {
+                      if (business.isPublished) {
+                        setConfirmUnpublish(true);
+                      } else {
+                        setConfirmUnpublish(false);
+                        onChange({ ...business, isPublished: true });
+                      }
+                    }}
                     className={`sa-press inline-flex h-[36px] items-center rounded-full px-3.5 text-[13px] whitespace-nowrap cursor-pointer ${
                       business.isPublished
                         ? 'bg-[#1d1d1f] text-white'
@@ -860,6 +916,36 @@ export function BusinessEditor({
                   </button>
                 </div>
               </div>
+
+              {confirmUnpublish && business.isPublished && (
+                <div
+                  role="alert"
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-[#f5d0a9] bg-[#fff8eb] px-3.5 py-2.5 text-[12.5px] text-[#7c4a03]"
+                >
+                  <span>
+                    Switch to Draft? Customer links already sent on WhatsApp will show &ldquo;Not found&rdquo; until you publish again.
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setConfirmUnpublish(false)}
+                      className="h-[28px] rounded-full border border-[#e0c49f] bg-white px-3 text-[12px] font-medium text-[#1d1d1f] cursor-pointer"
+                    >
+                      Keep Live
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setConfirmUnpublish(false);
+                        onChange({ ...business, isPublished: false });
+                      }}
+                      className="h-[28px] rounded-full bg-[#b42318] px-3 text-[12px] font-medium text-white cursor-pointer"
+                    >
+                      Switch to Draft
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Owner & Staff Portal Access (Superadmin only) */}
@@ -1898,45 +1984,179 @@ export function BusinessEditor({
               </div>
             </div>
 
-            {/* Dish List */}
+            {/* Dish List with Inline Edit */}
             <div className="overflow-hidden rounded-[18px] border border-[#e0e0e0] bg-white">
               <ul className="divide-y divide-[#f0f0f0]">
-                {filteredDishes.map((dish) => (
-                  <li
-                    key={dish.id}
-                    className="flex items-center justify-between gap-3 px-4 py-2.5"
-                  >
-                    <div className="min-w-0">
-                      <p className="truncate text-[14px] font-semibold text-[#1d1d1f]">
-                        {dish.name}
-                      </p>
-                      <p className="truncate text-[12px] text-[#7a7a7a]">
-                        {allCategoryOptions.find((c) => c.id === dish.categoryId)
-                          ?.label ?? dish.categoryId}
-                        {' · '}
-                        <span className="capitalize">{dish.diet}</span>
-                        {dish.jainAvailable ? ' · Jain' : ''}
-                        {dish.premiumUpgradePerGuest
-                          ? ` · +₹${dish.premiumUpgradePerGuest}/pax`
-                          : ''}
-                      </p>
-                    </div>
+                {filteredDishes.map((dish) => {
+                  const isEditing = editingDishId === dish.id;
+                  const updateThisDish = (patch: Partial<DishItem>) => {
+                    onChange({
+                      ...business,
+                      dishes: business.dishes.map((d) =>
+                        d.id === dish.id ? { ...d, ...patch } : d
+                      ),
+                    });
+                  };
 
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onChange({
-                          ...business,
-                          dishes: business.dishes.filter((d) => d.id !== dish.id),
-                        })
-                      }
-                      aria-label={`Delete ${dish.name}`}
-                      className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-full text-[#7a7a7a] hover:bg-[#f5f5f7] hover:text-[#1d1d1f] cursor-pointer"
+                  if (isEditing) {
+                    return (
+                      <li key={dish.id} className="bg-[#fafafc] p-3.5 space-y-2.5">
+                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-12">
+                          <input
+                            type="text"
+                            maxLength={80}
+                            aria-label="Edit dish name"
+                            value={dish.name}
+                            onChange={(e) =>
+                              updateThisDish({ name: e.target.value })
+                            }
+                            className="sm:col-span-4 h-[38px] rounded-[9px] border border-[#e0e0e0] bg-white px-3 text-[14px]"
+                          />
+                          <select
+                            aria-label="Edit dish category"
+                            value={dish.categoryId}
+                            onChange={(e) =>
+                              updateThisDish({ categoryId: e.target.value })
+                            }
+                            className="sm:col-span-3 h-[38px] rounded-[9px] border border-[#e0e0e0] bg-white px-2.5 text-[13px]"
+                          >
+                            {allCategoryOptions.map((c) => (
+                              <option key={c.id} value={c.id}>
+                                {c.label}
+                              </option>
+                            ))}
+                          </select>
+                          <select
+                            aria-label="Edit dish diet"
+                            value={dish.diet}
+                            onChange={(e) => {
+                              const nextDiet = e.target.value as DishDiet;
+                              updateThisDish({
+                                diet: nextDiet,
+                                jainAvailable:
+                                  nextDiet === 'veg' ? dish.jainAvailable : false,
+                              });
+                            }}
+                            className="sm:col-span-2 h-[38px] rounded-[9px] border border-[#e0e0e0] bg-white px-2.5 text-[13px]"
+                          >
+                            <option value="veg">Veg</option>
+                            <option value="non-veg">Non-Veg</option>
+                            <option value="egg">Egg</option>
+                          </select>
+                          <input
+                            type="number"
+                            min={0}
+                            aria-label="Edit premium rate per person"
+                            placeholder="+₹/pax"
+                            value={dish.premiumUpgradePerGuest ?? ''}
+                            onChange={(e) => {
+                              const parsed = Number.parseInt(e.target.value, 10);
+                              updateThisDish({
+                                premiumUpgradePerGuest:
+                                  Number.isFinite(parsed) && parsed > 0
+                                    ? parsed
+                                    : undefined,
+                              });
+                            }}
+                            className="sm:col-span-3 h-[38px] rounded-[9px] border border-[#e0e0e0] bg-white px-3 text-[14px] tabular-nums"
+                          />
+                        </div>
+
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-1 flex-wrap items-center gap-3">
+                            <input
+                              type="text"
+                              maxLength={140}
+                              aria-label="Edit dish note"
+                              placeholder="Short note (optional)"
+                              value={dish.note ?? ''}
+                              onChange={(e) =>
+                                updateThisDish({
+                                  note: e.target.value || undefined,
+                                })
+                              }
+                              className="h-[36px] flex-1 min-w-[180px] rounded-[9px] border border-[#e0e0e0] bg-white px-3 text-[13px]"
+                            />
+                            {dish.diet === 'veg' && (
+                              <label className="inline-flex items-center gap-1.5 text-[13px] text-[#333333] whitespace-nowrap cursor-pointer">
+                                <input
+                                  type="checkbox"
+                                  checked={dish.jainAvailable}
+                                  onChange={(e) =>
+                                    updateThisDish({
+                                      jainAvailable: e.target.checked,
+                                    })
+                                  }
+                                  className="h-4 w-4 accent-[#0066cc]"
+                                />
+                                <span>Jain</span>
+                              </label>
+                            )}
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() => setEditingDishId(null)}
+                            className="sa-press inline-flex h-[34px] items-center gap-1 rounded-full bg-[#1d1d1f] px-3.5 text-[12px] font-medium text-white cursor-pointer"
+                          >
+                            <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>Done</span>
+                          </button>
+                        </div>
+                      </li>
+                    );
+                  }
+
+                  return (
+                    <li
+                      key={dish.id}
+                      className="flex items-center justify-between gap-3 px-4 py-2.5"
                     >
-                      <Trash2 className="h-4 w-4" aria-hidden="true" />
-                    </button>
-                  </li>
-                ))}
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-[14px] font-semibold text-[#1d1d1f]">
+                          {dish.name}
+                        </p>
+                        <p className="truncate text-[12px] text-[#7a7a7a]">
+                          {allCategoryOptions.find((c) => c.id === dish.categoryId)
+                            ?.label ?? dish.categoryId}
+                          {' · '}
+                          <span className="capitalize">{dish.diet}</span>
+                          {dish.jainAvailable ? ' · Jain' : ''}
+                          {dish.premiumUpgradePerGuest
+                            ? ` · +₹${dish.premiumUpgradePerGuest}/pax`
+                            : ''}
+                          {dish.note ? ` · ${dish.note}` : ''}
+                        </p>
+                      </div>
+
+                      <div className="flex shrink-0 items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => setEditingDishId(dish.id)}
+                          aria-label={`Edit ${dish.name}`}
+                          className="flex h-[34px] w-[34px] items-center justify-center rounded-full text-[#7a7a7a] hover:bg-[#f5f5f7] hover:text-[#0066cc] cursor-pointer"
+                        >
+                          <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onChange({
+                              ...business,
+                              dishes: business.dishes.filter(
+                                (d) => d.id !== dish.id
+                              ),
+                            })
+                          }
+                          aria-label={`Delete ${dish.name}`}
+                          className="flex h-[34px] w-[34px] items-center justify-center rounded-full text-[#7a7a7a] hover:bg-[#f5f5f7] hover:text-[#b42318] cursor-pointer"
+                        >
+                          <Trash2 className="h-4 w-4" aria-hidden="true" />
+                        </button>
+                      </div>
+                    </li>
+                  );
+                })}
               </ul>
             </div>
           </div>
@@ -2017,41 +2237,164 @@ export function BusinessEditor({
 
             <div className="overflow-hidden rounded-[18px] border border-[#e0e0e0] bg-white">
               <ul className="divide-y divide-[#f0f0f0]">
-                {business.addOns.map((item) => (
-                  <li
-                    key={item.id}
-                    className="flex items-center justify-between gap-3 px-4 py-3"
-                  >
-                    <div className="min-w-0">
-                      <p className="truncate text-[14px] font-semibold text-[#1d1d1f]">
-                        {item.name}
-                      </p>
-                      <p className="truncate text-[12px] text-[#7a7a7a]">
-                        {item.type === 'quote'
-                          ? 'Quote on call'
-                          : item.type === 'per-guest'
-                          ? `₹${item.rate ?? 0}/pax`
-                          : item.type === 'unit'
-                          ? `₹${item.rate ?? 0}/${item.unitLabel ?? 'unit'}`
-                          : `₹${item.rate ?? 0} flat`}
-                        {item.detail ? ` · ${item.detail}` : ''}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onChange({
-                          ...business,
-                          addOns: business.addOns.filter((a) => a.id !== item.id),
-                        })
-                      }
-                      aria-label={`Remove ${item.name}`}
-                      className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-full text-[#7a7a7a] hover:bg-[#f5f5f7] hover:text-[#1d1d1f] cursor-pointer"
+                {business.addOns.map((item) => {
+                  const isEditing = editingAddOnId === item.id;
+                  const updateThisAddOn = (patch: Partial<AddOnItem>) => {
+                    onChange({
+                      ...business,
+                      addOns: business.addOns.map((a) =>
+                        a.id === item.id ? { ...a, ...patch } : a
+                      ),
+                    });
+                  };
+
+                  if (isEditing) {
+                    return (
+                      <li key={item.id} className="bg-[#fafafc] p-3.5 space-y-2.5">
+                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-12">
+                          <select
+                            aria-label="Edit add-on type"
+                            value={item.type}
+                            onChange={(e) => {
+                              const nextType = e.target.value as AddOnType;
+                              updateThisAddOn({
+                                type: nextType,
+                                ...(nextType === 'quote'
+                                  ? { rate: undefined }
+                                  : { rate: item.rate ?? 0 }),
+                                ...(nextType === 'unit'
+                                  ? {
+                                      unitLabel: item.unitLabel || 'unit',
+                                      maxQuantity: item.maxQuantity ?? 50,
+                                    }
+                                  : {}),
+                              });
+                            }}
+                            className="sm:col-span-3 h-[38px] rounded-[9px] border border-[#e0e0e0] bg-white px-2.5 text-[13px]"
+                          >
+                            <option value="flat">Flat Fee</option>
+                            <option value="per-guest">Per Guest</option>
+                            <option value="unit">Per Unit</option>
+                            <option value="quote">Quote on Call</option>
+                          </select>
+                          <input
+                            type="text"
+                            maxLength={80}
+                            aria-label="Edit add-on name"
+                            value={item.name}
+                            onChange={(e) =>
+                              updateThisAddOn({ name: e.target.value })
+                            }
+                            className="sm:col-span-5 h-[38px] rounded-[9px] border border-[#e0e0e0] bg-white px-3 text-[14px]"
+                          />
+                          {item.type !== 'quote' && (
+                            <input
+                              type="number"
+                              min={0}
+                              aria-label="Edit add-on rate"
+                              value={item.rate ?? 0}
+                              onChange={(e) => {
+                                const parsed = Number.parseInt(
+                                  e.target.value,
+                                  10
+                                );
+                                updateThisAddOn({
+                                  rate:
+                                    Number.isFinite(parsed) && parsed >= 0
+                                      ? parsed
+                                      : 0,
+                                });
+                              }}
+                              className="sm:col-span-2 h-[38px] rounded-[9px] border border-[#e0e0e0] bg-white px-2.5 text-[14px] tabular-nums"
+                            />
+                          )}
+                          {item.type === 'unit' && (
+                            <input
+                              type="text"
+                              maxLength={24}
+                              aria-label="Edit add-on unit label"
+                              value={item.unitLabel ?? 'unit'}
+                              onChange={(e) =>
+                                updateThisAddOn({ unitLabel: e.target.value })
+                              }
+                              className="sm:col-span-2 h-[38px] rounded-[9px] border border-[#e0e0e0] bg-white px-2.5 text-[13px]"
+                            />
+                          )}
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2">
+                          <input
+                            type="text"
+                            maxLength={140}
+                            aria-label="Edit add-on detail"
+                            placeholder="Short detail (optional)"
+                            value={item.detail ?? ''}
+                            onChange={(e) =>
+                              updateThisAddOn({ detail: e.target.value })
+                            }
+                            className="h-[36px] flex-1 min-w-[180px] rounded-[9px] border border-[#e0e0e0] bg-white px-3 text-[13px]"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setEditingAddOnId(null)}
+                            className="sa-press inline-flex h-[34px] items-center gap-1 rounded-full bg-[#1d1d1f] px-3.5 text-[12px] font-medium text-white cursor-pointer"
+                          >
+                            <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>Done</span>
+                          </button>
+                        </div>
+                      </li>
+                    );
+                  }
+
+                  return (
+                    <li
+                      key={item.id}
+                      className="flex items-center justify-between gap-3 px-4 py-3"
                     >
-                      <Trash2 className="h-4 w-4" aria-hidden="true" />
-                    </button>
-                  </li>
-                ))}
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-[14px] font-semibold text-[#1d1d1f]">
+                          {item.name}
+                        </p>
+                        <p className="truncate text-[12px] text-[#7a7a7a]">
+                          {item.type === 'quote'
+                            ? 'Quote on call'
+                            : item.type === 'per-guest'
+                            ? `₹${item.rate ?? 0}/pax`
+                            : item.type === 'unit'
+                            ? `₹${item.rate ?? 0}/${item.unitLabel ?? 'unit'}`
+                            : `₹${item.rate ?? 0} flat`}
+                          {item.detail ? ` · ${item.detail}` : ''}
+                        </p>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => setEditingAddOnId(item.id)}
+                          aria-label={`Edit ${item.name}`}
+                          className="flex h-[34px] w-[34px] items-center justify-center rounded-full text-[#7a7a7a] hover:bg-[#f5f5f7] hover:text-[#0066cc] cursor-pointer"
+                        >
+                          <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onChange({
+                              ...business,
+                              addOns: business.addOns.filter(
+                                (a) => a.id !== item.id
+                              ),
+                            })
+                          }
+                          aria-label={`Remove ${item.name}`}
+                          className="flex h-[34px] w-[34px] items-center justify-center rounded-full text-[#7a7a7a] hover:bg-[#f5f5f7] hover:text-[#b42318] cursor-pointer"
+                        >
+                          <Trash2 className="h-4 w-4" aria-hidden="true" />
+                        </button>
+                      </div>
+                    </li>
+                  );
+                })}
               </ul>
             </div>
           </div>
@@ -2392,6 +2735,25 @@ export function BusinessEditor({
           )}
         </div>
       </div>
+
+      {/* Floating Unsaved Changes Bar so non-technical owners never forget to save */}
+      {isDirty && !galleryLoadError && (
+        <div className="fixed inset-x-0 bottom-0 z-40 pointer-events-none flex justify-center px-4 pb-[calc(0.875rem+env(safe-area-inset-bottom))]">
+          <div className="pointer-events-auto flex w-full max-w-[480px] items-center justify-between gap-3 rounded-full bg-[#1d1d1f] py-2 pl-5 pr-2 text-white shadow-lg">
+            <span className="text-[13px] text-[#d2d2d7]">
+              You have unsaved changes
+            </span>
+            <button
+              type="button"
+              disabled={saving || loadingGallery}
+              onClick={() => void handleSave()}
+              className="sa-press inline-flex h-[34px] shrink-0 items-center justify-center rounded-full bg-[#0071e3] px-4 text-[13px] font-medium text-white hover:bg-[#0077ed] cursor-pointer disabled:opacity-60"
+            >
+              {saving ? 'Saving...' : 'Save Changes'}
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

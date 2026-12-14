@@ -19,6 +19,18 @@ export function StickySlipBar({
   estimate,
   onOpenReceipt,
 }: StickySlipBarProps) {
+  const dishProgress =
+    estimate.totalAllowedDishes > 0
+      ? `${estimate.totalSelectedDishes}/${estimate.totalAllowedDishes} dishes`
+      : `${estimate.totalSelectedDishes} ${
+          estimate.totalSelectedDishes === 1 ? 'dish' : 'dishes'
+        }`;
+  const guestLabel = estimate.enteredGuests === 1 ? 'guest' : 'guests';
+  const perGuestEffective =
+    estimate.effectiveGuests > 0 && estimate.exactTotal > 0
+      ? Math.round(estimate.exactTotal / estimate.effectiveGuests)
+      : 0;
+
   return (
     <div className="fixed inset-x-0 bottom-0 z-30 flex justify-center pointer-events-none">
       <div className="pointer-events-auto w-full max-w-[480px] border-t border-[var(--slip-border)] bg-[var(--slip-surface)] pb-[env(safe-area-inset-bottom)] sm:border-x">
@@ -29,21 +41,35 @@ export function StickySlipBar({
             className="min-w-0 flex-1 text-left cursor-pointer"
           >
             <p className="truncate text-[12px] text-[var(--ink-secondary)] tabular-nums">
-              {estimate.totalSelectedDishes} dishes · {estimate.enteredGuests} guests
+              {dishProgress} · {estimate.enteredGuests} {guestLabel}
+              {estimate.isBelowMinGuests && config.operatingMode !== 'B'
+                ? ` (min ${estimate.minGuests})`
+                : ''}
             </p>
 
             {config.operatingMode === 'A' && (
               <p className="mt-0.5 truncate text-[15px] sm:text-[16px] font-semibold tabular-nums text-[var(--ink-primary)]">
-                {formatINR(estimate.exactTotal)}{' '}
-                <span className="text-[12px] font-normal text-[var(--ink-secondary)]">
-                  est.
-                </span>
+                {estimate.exactTotal > 0 ? (
+                  <>
+                    {formatINR(estimate.exactTotal)}{' '}
+                    <span className="text-[12px] font-normal text-[var(--ink-secondary)]">
+                      est.
+                      {perGuestEffective > 0
+                        ? ` · ${formatINR(perGuestEffective)}/guest`
+                        : ''}
+                    </span>
+                  </>
+                ) : (
+                  <span className="text-[14px] font-medium">Custom quote</span>
+                )}
               </p>
             )}
 
             {config.operatingMode === 'C' && (
               <p className="mt-0.5 truncate text-[13.5px] min-[380px]:text-[15px] font-semibold tabular-nums text-[var(--ink-primary)]">
-                {formatINR(estimate.rangeLow)} – {formatINR(estimate.rangeHigh)}
+                {estimate.rangeHigh > 0
+                  ? `${formatINR(estimate.rangeLow)} – ${formatINR(estimate.rangeHigh)}`
+                  : 'Custom quote'}
               </p>
             )}
 

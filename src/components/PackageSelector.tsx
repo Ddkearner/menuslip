@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { formatINR, resolveGuestSlab } from '../lib/calculator';
-import type { CatererConfig } from '../types/menuslip';
+import type { CatererConfig, DietPreference } from '../types/menuslip';
 
 interface PackageSelectorProps {
   config: CatererConfig;
   selectedPackageId: string;
   guestCount: number;
+  contextDiet: DietPreference;
   onSelectPackage: (packageId: string) => void;
 }
 
@@ -13,6 +14,7 @@ export function PackageSelector({
   config,
   selectedPackageId,
   guestCount,
+  contextDiet,
   onSelectPackage,
 }: PackageSelectorProps) {
   const [showDetails, setShowDetails] = useState(false);
@@ -28,6 +30,11 @@ export function PackageSelector({
     ? 'GST included'
     : `GST (${Math.round(config.taxRate * 100)}%)`;
 
+  const hasDetailsContent =
+    activePackage.inclusions.length > 0 ||
+    activePackage.exclusions.length > 0 ||
+    (config.operatingMode === 'A' && activePackage.slabs.length > 0);
+
   return (
     <section aria-labelledby="pkg-heading" className="mx-3.5 mt-5">
       <div className="mb-2 flex items-center justify-between gap-2 px-0.5">
@@ -37,14 +44,16 @@ export function PackageSelector({
         >
           Package
         </h2>
-        <button
-          type="button"
-          onClick={() => setShowDetails((prev) => !prev)}
-          aria-expanded={showDetails}
-          className="text-[12px] font-medium text-[var(--accent)] hover:underline cursor-pointer"
-        >
-          {showDetails ? 'Hide details' : 'Details'}
-        </button>
+        {hasDetailsContent && (
+          <button
+            type="button"
+            onClick={() => setShowDetails((prev) => !prev)}
+            aria-expanded={showDetails}
+            className="text-[12px] font-medium text-[var(--accent)] hover:underline cursor-pointer"
+          >
+            {showDetails ? 'Hide details' : 'Details'}
+          </button>
+        )}
       </div>
 
       {/* Balanced Responsive Package Cards */}
@@ -65,7 +74,16 @@ export function PackageSelector({
             pkg.slabs.length > 0
               ? Math.min(...pkg.slabs.map((s) => s.rate))
               : rate;
-          const totalDishes = pkg.slots.reduce((acc, s) => acc + s.limit, 0);
+
+          const totalDishes = pkg.slots.reduce((acc, s) => {
+            const hasEligible = config.dishes.some((d) => {
+              if (d.categoryId !== s.categoryId) return false;
+              if (contextDiet === 'veg') return d.diet === 'veg';
+              if (contextDiet === 'jain') return d.diet === 'veg' && d.jainAvailable;
+              return true;
+            });
+            return hasEligible ? acc + s.limit : acc;
+          }, 0);
 
           return (
             <button
@@ -101,21 +119,31 @@ export function PackageSelector({
 
               {config.operatingMode === 'A' && (
                 <p className="mt-1.5 text-[15px] font-semibold tabular-nums text-[var(--ink-primary)]">
-                  {formatINR(rate)}
-                  <span className="text-[12px] font-normal text-[var(--ink-secondary)]">
-                    /person
-                  </span>
+                  {rate > 0 ? (
+                    <>
+                      {formatINR(rate)}
+                      <span className="text-[12px] font-normal text-[var(--ink-secondary)]">
+                        /person
+                      </span>
+                    </>
+                  ) : (
+                    <span className="text-[13px] font-medium text-[var(--ink-secondary)]">
+                      Custom quote
+                    </span>
+                  )}
                 </p>
               )}
 
               {config.operatingMode === 'C' && (
                 <p className="mt-1.5 text-[13px] font-medium tabular-nums text-[var(--ink-primary)]">
-                  ~{formatINR(lowestSlabRate)}/person
+                  {lowestSlabRate > 0
+                    ? `~${formatINR(lowestSlabRate)}/person`
+                    : 'Custom quote'}
                 </p>
               )}
 
               <p className="mt-1 text-[12px] text-[var(--ink-secondary)] tabular-nums">
-                {totalDishes} dishes
+                {totalDishes} {totalDishes === 1 ? 'dish' : 'dishes'}
               </p>
             </button>
           );
@@ -123,7 +151,7 @@ export function PackageSelector({
       </div>
 
       {/* Expandable Details Only When Requested */}
-      {showDetails && (
+      {showDetails && hasDetailsContent && (
         <div className="mt-2.5 space-y-2.5 rounded-[8px] border border-[var(--slip-border)] bg-[var(--slip-surface)] px-4 py-3 text-[13px] leading-[1.5]">
           {activePackage.inclusions.length > 0 && (
             <p className="text-[var(--ink-secondary)]">

@@ -1,6 +1,16 @@
 import { useEffect, useState } from 'react';
 import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
-import { ExternalLink, Link2, Lock, LogOut, SlidersHorizontal, X } from 'lucide-react';
+import {
+  Check,
+  Copy,
+  ExternalLink,
+  Image,
+  Link2,
+  Lock,
+  LogOut,
+  SlidersHorizontal,
+  X,
+} from 'lucide-react';
 import {
   checkCanManageBusiness,
   fetchBusinessForManager,
@@ -9,7 +19,7 @@ import {
 } from '../../lib/catererStore';
 import { auth, googleProvider } from '../../lib/firebaseAuth';
 import type { CatererBusiness } from '../../types/menuslip';
-import { BusinessEditor } from '../superadmin/BusinessEditor';
+import { BusinessEditor, type EditorStep } from '../superadmin/BusinessEditor';
 import { MenuslipLogo } from '../MenuslipLogo';
 import { StaffPrefillBuilder } from './StaffPrefillBuilder';
 
@@ -18,7 +28,7 @@ interface BusinessManagePortalProps {
   onOpenCustomerSlip: (slug: string) => void;
 }
 
-type PortalTab = 'prefill' | 'editor';
+type PortalTab = 'prefill' | 'editor' | 'photos';
 
 export function BusinessManagePortal({
   slug,
@@ -34,10 +44,15 @@ export function BusinessManagePortal({
   const [business, setBusiness] = useState<CatererBusiness | null>(null);
   const [loadingBusiness, setLoadingBusiness] = useState(false);
   const [activeTab, setActiveTab] = useState<PortalTab>('prefill');
+  const [editorStepRequest, setEditorStepRequest] = useState<{
+    step: EditorStep;
+    nonce: number;
+  }>({ step: 1, nonce: 0 });
   const [editorDirty, setEditorDirty] = useState(false);
   const [pendingTab, setPendingTab] = useState<PortalTab | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveFeedback, setSaveFeedback] = useState<string | null>(null);
+  const [copiedMainLink, setCopiedMainLink] = useState(false);
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
@@ -135,6 +150,26 @@ export function BusinessManagePortal({
     await signOut(auth);
   };
 
+  const handleCopyMainLink = async () => {
+    const url = `${window.location.origin}/${slug}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopiedMainLink(true);
+      window.setTimeout(() => setCopiedMainLink(false), 1800);
+    } catch {
+      const textarea = document.createElement('textarea');
+      textarea.value = url;
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      document.execCommand('copy');
+      document.body.removeChild(textarea);
+      setCopiedMainLink(true);
+      window.setTimeout(() => setCopiedMainLink(false), 1800);
+    }
+  };
+
   const handleSave = async (updated: CatererBusiness): Promise<boolean> => {
     if (!user || !authorized) return false;
     setSaving(true);
@@ -150,6 +185,22 @@ export function BusinessManagePortal({
       return false;
     } finally {
       setSaving(false);
+    }
+  };
+
+  const isEditorVisible = activeTab === 'editor' || activeTab === 'photos';
+
+  const switchTab = (next: PortalTab) => {
+    if (next === 'prefill' && isEditorVisible && editorDirty) {
+      setPendingTab('prefill');
+      return;
+    }
+    setPendingTab(null);
+    setActiveTab(next);
+    if (next === 'photos') {
+      setEditorStepRequest((prev) => ({ step: 6, nonce: prev.nonce + 1 }));
+    } else if (next === 'editor' && activeTab === 'photos') {
+      setEditorStepRequest((prev) => ({ step: 1, nonce: prev.nonce + 1 }));
     }
   };
 
@@ -226,7 +277,7 @@ export function BusinessManagePortal({
     <div className="superadmin-theme min-h-screen bg-[#f5f5f7] text-[#1d1d1f]">
       {/* Top Bar */}
       <header className="h-[44px] bg-black text-white">
-        <div className="mx-auto flex h-full max-w-[1160px] items-center justify-between gap-3 px-4 text-[13px]">
+        <div className="mx-auto flex h-full max-w-[1160px] items-center justify-between gap-2 px-4 text-[13px]">
           <div className="flex min-w-0 items-center gap-2">
             <MenuslipLogo size="sm" tone="dark" />
             {business && (
@@ -241,14 +292,32 @@ export function BusinessManagePortal({
             )}
           </div>
 
-          <div className="flex shrink-0 items-center gap-2.5">
+          <div className="flex shrink-0 items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void handleCopyMainLink()}
+              className="inline-flex h-[28px] items-center gap-1 rounded-[6px] bg-white/10 px-2.5 text-[12px] text-white hover:bg-white/20 whitespace-nowrap cursor-pointer"
+            >
+              {copiedMainLink ? (
+                <>
+                  <Check className="h-3 w-3 text-[#6ee7b7]" aria-hidden="true" />
+                  <span>Copied</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="h-3 w-3" aria-hidden="true" />
+                  <span className="hidden min-[400px]:inline">Copy Link</span>
+                </>
+              )}
+            </button>
             <button
               type="button"
               onClick={() => onOpenCustomerSlip(slug)}
+              aria-label="View customer slip"
               className="inline-flex items-center gap-1 text-[12px] text-[#2997ff] hover:underline whitespace-nowrap cursor-pointer"
             >
-              <span>View Slip</span>
-              <ExternalLink className="h-3 w-3" aria-hidden="true" />
+              <span className="hidden sm:inline">View Slip</span>
+              <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
             <button
               type="button"
@@ -264,20 +333,13 @@ export function BusinessManagePortal({
         </div>
       </header>
 
-      {/* Portal Mode Switcher */}
+      {/* Portal Mode Switcher: 3 direct tasks (Pre-fill, Menu & Prices, Photos) */}
       <div className="border-b border-black/[0.08] bg-white">
-        <div className="mx-auto flex h-[48px] max-w-[1160px] items-center gap-2 px-4">
+        <div className="mx-auto flex h-[48px] max-w-[1160px] items-center gap-1.5 overflow-x-auto no-scrollbar px-4">
           <button
             type="button"
-            onClick={() => {
-              if (activeTab === 'editor' && editorDirty) {
-                setPendingTab('prefill');
-                return;
-              }
-              setPendingTab(null);
-              setActiveTab('prefill');
-            }}
-            className={`inline-flex h-[34px] items-center gap-1.5 rounded-full px-3.5 text-[13px] whitespace-nowrap cursor-pointer transition-colors ${
+            onClick={() => switchTab('prefill')}
+            className={`inline-flex h-[34px] shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[13px] whitespace-nowrap cursor-pointer transition-colors ${
               activeTab === 'prefill'
                 ? 'bg-[#1d1d1f] font-medium text-white'
                 : 'text-[#6e6e73] hover:bg-[#f5f5f7] hover:text-[#1d1d1f]'
@@ -289,18 +351,28 @@ export function BusinessManagePortal({
 
           <button
             type="button"
-            onClick={() => {
-              setPendingTab(null);
-              setActiveTab('editor');
-            }}
-            className={`inline-flex h-[34px] items-center gap-1.5 rounded-full px-3.5 text-[13px] whitespace-nowrap cursor-pointer transition-colors ${
+            onClick={() => switchTab('editor')}
+            className={`inline-flex h-[34px] shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[13px] whitespace-nowrap cursor-pointer transition-colors ${
               activeTab === 'editor'
                 ? 'bg-[#1d1d1f] font-medium text-white'
                 : 'text-[#6e6e73] hover:bg-[#f5f5f7] hover:text-[#1d1d1f]'
             }`}
           >
             <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Menu &amp; Photos{editorDirty ? '*' : ''}</span>
+            <span>Menu &amp; Prices{editorDirty && activeTab !== 'photos' ? '*' : ''}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => switchTab('photos')}
+            className={`inline-flex h-[34px] shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[13px] whitespace-nowrap cursor-pointer transition-colors ${
+              activeTab === 'photos'
+                ? 'bg-[#1d1d1f] font-medium text-white'
+                : 'text-[#6e6e73] hover:bg-[#f5f5f7] hover:text-[#1d1d1f]'
+            }`}
+          >
+            <Image className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Photos{editorDirty && activeTab === 'photos' ? '*' : ''}</span>
           </button>
         </div>
 
@@ -368,6 +440,11 @@ export function BusinessManagePortal({
           saveFeedback={saveFeedback}
           isSuperadmin={false}
           hideBackButton={true}
+          compactHeader={true}
+          requestedStep={editorStepRequest}
+          onStepChange={(nextStep) => {
+            setActiveTab(nextStep === 6 ? 'photos' : 'editor');
+          }}
           onDirtyChange={setEditorDirty}
           onSave={handleSave}
           onOpenCustomerPreview={onOpenCustomerSlip}

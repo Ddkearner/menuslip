@@ -6,12 +6,19 @@ import {
   Copy,
   ExternalLink,
   MessageCircle,
+  Minus,
+  Plus,
   RotateCcw,
 } from 'lucide-react';
-import { encodeSelectionToken } from '../../lib/urlState';
+import {
+  encodeSelectionToken,
+  getDefaultDietForConfig,
+} from '../../lib/urlState';
+import { normalizeWhatsAppDigits } from '../../lib/whatsapp';
 import type {
   CatererBusiness,
   DietPreference,
+  MealSlot,
   SelectionState,
 } from '../../types/menuslip';
 
@@ -19,25 +26,66 @@ interface StaffPrefillBuilderProps {
   business: CatererBusiness;
 }
 
-const DIET_CHOICES: Array<{ value: DietPreference; label: string }> = [
+const ALL_DIET_CHOICES: Array<{ value: DietPreference; label: string }> = [
   { value: 'veg-nonveg', label: 'All (Veg + Non-Veg)' },
   { value: 'veg', label: 'Pure Veg' },
   { value: 'jain', label: 'Jain' },
 ];
 
+const MEAL_SLOTS: Exclude<MealSlot, ''>[] = [
+  'Breakfast',
+  'Lunch',
+  'Hi-Tea',
+  'Dinner',
+];
+
 export function StaffPrefillBuilder({ business }: StaffPrefillBuilderProps) {
   const defaultPkgId = business.packages[0]?.id ?? '';
+  const defaultDiet = useMemo(
+    () => getDefaultDietForConfig(business),
+    [business]
+  );
+
+  const hasNonVegOrEgg = useMemo(
+    () => business.dishes.some((d) => d.diet === 'non-veg' || d.diet === 'egg'),
+    [business.dishes]
+  );
+  const hasJainDishes = useMemo(
+    () => business.dishes.some((d) => d.diet === 'veg' && d.jainAvailable),
+    [business.dishes]
+  );
+  const dietChoices = useMemo(
+    () =>
+      ALL_DIET_CHOICES.filter((opt) => {
+        if (opt.value === 'veg-nonveg') return hasNonVegOrEgg;
+        if (opt.value === 'jain') return hasJainDishes;
+        return true;
+      }),
+    [hasNonVegOrEgg, hasJainDishes]
+  );
 
   const [customerName, setCustomerName] = useState('');
-  const [guestCount, setGuestCount] = useState('50');
-  const [diet, setDiet] = useState<DietPreference>('veg-nonveg');
+  const [customerPhone, setCustomerPhone] = useState('');
+  const [guestCount, setGuestCount] = useState(
+    String(Math.max(50, business.packages[0]?.minGuests ?? 50))
+  );
+  const [diet, setDiet] = useState<DietPreference>(defaultDiet);
   const [packageId, setPackageId] = useState(defaultPkgId);
   const [eventType, setEventType] = useState('');
   const [eventDate, setEventDate] = useState('');
+  const [mealSlot, setMealSlot] = useState<MealSlot>('');
   const [locality, setLocality] = useState('');
+  const [notes, setNotes] = useState('');
   const [selectedDishIds, setSelectedDishIds] = useState<string[]>([]);
+  const [selectedAddOnIds, setSelectedAddOnIds] = useState<string[]>([]);
+  const [unitQuantities, setUnitQuantities] = useState<Record<string, number>>(
+    {}
+  );
   const [showDishPicker, setShowDishPicker] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const [showAddOnPicker, setShowAddOnPicker] = useState(false);
+  const [copiedKind, setCopiedKind] = useState<'none' | 'message' | 'link'>(
+    'none'
+  );
 
   const activePackage = useMemo(
     () =>
@@ -66,23 +114,31 @@ export function StaffPrefillBuilder({ business }: StaffPrefillBuilderProps) {
     return Math.min(2000, num);
   }, [guestCount]);
 
+  const activeUnitCount = useMemo(
+    () => Object.values(unitQuantities).filter((q) => q > 0).length,
+    [unitQuantities]
+  );
+  const totalSelectedAddOns = selectedAddOnIds.length + activeUnitCount;
+
   const prefilledUrl = useMemo(() => {
     const origin = window.location.origin;
     const base = `${origin}/${business.slug}`;
 
-    if (selectedDishIds.length > 0) {
+    if (selectedDishIds.length > 0 || totalSelectedAddOns > 0) {
       const selection: SelectionState = {
         context: {
           eventType: eventType.trim(),
           eventDate: eventDate.trim(),
+          mealSlot,
           locality: locality.trim(),
+          notes: notes.trim(),
           guestCount: parsedGuests,
           diet,
         },
         packageId: activePackage?.id ?? defaultPkgId,
         selectedDishIds,
-        selectedAddOnIds: [],
-        unitAddOnQuantities: {},
+        selectedAddOnIds,
+        unitAddOnQuantities: unitQuantities,
       };
       const token = encodeSelectionToken(selection);
       return `${base}#s=${token}`;
@@ -90,38 +146,58 @@ export function StaffPrefillBuilder({ business }: StaffPrefillBuilderProps) {
 
     const params = new URLSearchParams();
     if (guestCount.trim()) params.set('pax', String(parsedGuests));
-    if (diet !== 'veg-nonveg') params.set('diet', diet);
+    if (diet !== defaultDiet) params.set('diet', diet);
     if (activePackage?.id) params.set('pkg', activePackage.id);
     if (eventType.trim()) params.set('event', eventType.trim());
     if (eventDate.trim()) params.set('date', eventDate.trim());
+    if (mealSlot) params.set('meal', mealSlot);
     if (locality.trim()) params.set('area', locality.trim());
+    if (notes.trim()) params.set('notes', notes.trim());
 
     const qs = params.toString();
     return qs ? `${base}?${qs}` : base;
   }, [
     business.slug,
     selectedDishIds,
+    totalSelectedAddOns,
     eventType,
     eventDate,
+    mealSlot,
     locality,
+    notes,
     parsedGuests,
     diet,
+    defaultDiet,
     activePackage,
     defaultPkgId,
+    selectedAddOnIds,
+    unitQuantities,
     guestCount,
   ]);
 
-  const whatsappShareHref = useMemo(() => {
+  const replyMessage = useMemo(() => {
     const greeting = customerName.trim()
       ? `Hi ${customerName.trim()},`
       : 'Hi,';
-    const message = [
-      `${greeting} here is your pre-filled catering menu slip for ${business.brandName}.`,
+    return [
+      `${greeting} here is your catering menu slip for ${business.brandName}.`,
       'Your initial details are already filled in — please review, pick your remaining dishes, and send it back on WhatsApp:',
       prefilledUrl,
     ].join('\n\n');
-    return `https://wa.me/?text=${encodeURIComponent(message)}`;
   }, [customerName, business.brandName, prefilledUrl]);
+
+  const normalizedCustomerDigits = useMemo(
+    () => normalizeWhatsAppDigits(customerPhone),
+    [customerPhone]
+  );
+
+  const whatsappShareHref = useMemo(() => {
+    const encoded = encodeURIComponent(replyMessage);
+    if (normalizedCustomerDigits.length >= 10) {
+      return `https://wa.me/${normalizedCustomerDigits}?text=${encoded}`;
+    }
+    return `https://wa.me/?text=${encoded}`;
+  }, [normalizedCustomerDigits, replyMessage]);
 
   const handleToggleDish = (dishId: string) => {
     setSelectedDishIds((prev) =>
@@ -131,25 +207,73 @@ export function StaffPrefillBuilder({ business }: StaffPrefillBuilderProps) {
     );
   };
 
-  const handleCopy = async () => {
+  const handleToggleAddOn = (id: string) => {
+    setSelectedAddOnIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
+
+  const handleChangeUnitQty = (id: string, nextQty: number) => {
+    setUnitQuantities((prev) => {
+      const updated = { ...prev };
+      if (nextQty <= 0) {
+        delete updated[id];
+      } else {
+        updated[id] = nextQty;
+      }
+      return updated;
+    });
+  };
+
+  const handlePackageChange = (nextPkgId: string) => {
+    setPackageId(nextPkgId);
+    const targetPkg = business.packages.find((p) => p.id === nextPkgId);
+    if (!targetPkg) return;
+    const allowedCats = new Set(targetPkg.slots.map((s) => s.categoryId));
+    const dishMap = new Map(business.dishes.map((d) => [d.id, d]));
+    setSelectedDishIds((prev) =>
+      prev.filter((id) => {
+        const d = dishMap.get(id);
+        return Boolean(d && allowedCats.has(d.categoryId));
+      })
+    );
+  };
+
+  const copyText = async (text: string, kind: 'message' | 'link') => {
     try {
-      await navigator.clipboard.writeText(prefilledUrl);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2000);
+      await navigator.clipboard.writeText(text);
+      setCopiedKind(kind);
+      window.setTimeout(() => setCopiedKind('none'), 2000);
     } catch {
-      // Ignore
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      document.execCommand('copy');
+      document.body.removeChild(textarea);
+      setCopiedKind(kind);
+      window.setTimeout(() => setCopiedKind('none'), 2000);
     }
   };
 
   const handleReset = () => {
     setCustomerName('');
-    setGuestCount('50');
-    setDiet('veg-nonveg');
+    setCustomerPhone('');
+    setGuestCount(
+      String(Math.max(50, business.packages[0]?.minGuests ?? 50))
+    );
+    setDiet(defaultDiet);
     setPackageId(defaultPkgId);
     setEventType('');
     setEventDate('');
+    setMealSlot('');
     setLocality('');
+    setNotes('');
     setSelectedDishIds([]);
+    setSelectedAddOnIds([]);
+    setUnitQuantities({});
   };
 
   const todayIso = useMemo(() => {
@@ -162,7 +286,7 @@ export function StaffPrefillBuilder({ business }: StaffPrefillBuilderProps) {
     /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 
   return (
-    <section className="py-6 sm:py-8">
+    <section className="py-5 sm:py-7">
       <div className="mx-auto max-w-[820px] px-4 space-y-5">
         {!business.isPublished && (
           <div
@@ -171,7 +295,7 @@ export function StaffPrefillBuilder({ business }: StaffPrefillBuilderProps) {
           >
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
             <span>
-              This catering slip is currently set to <strong>Draft</strong>. Customers opening this link will see &ldquo;Not found&rdquo; until you switch it to <strong>Live</strong> in Menu &amp; Photos.
+              This catering slip is currently set to <strong>Draft</strong>. Customers opening this link will see &ldquo;Not found&rdquo; until you switch it to <strong>Live</strong> in Menu &amp; Prices.
             </span>
           </div>
         )}
@@ -183,7 +307,7 @@ export function StaffPrefillBuilder({ business }: StaffPrefillBuilderProps) {
                 Pre-fill Customer Slip
               </h2>
               <p className="mt-1 text-[13px] text-[#6e6e73]">
-                Enter details the customer shared on WhatsApp. Send the generated link so they only finish what&apos;s left.
+                Fill in whatever the customer already told you on WhatsApp, then send their ready link directly.
               </p>
             </div>
             <button
@@ -213,6 +337,23 @@ export function StaffPrefillBuilder({ business }: StaffPrefillBuilderProps) {
 
             <div>
               <label className="block text-[13px] font-semibold text-[#1d1d1f]">
+                Customer WhatsApp (optional)
+              </label>
+              <input
+                type="tel"
+                maxLength={20}
+                placeholder="e.g. 9876543210"
+                value={customerPhone}
+                onChange={(e) => setCustomerPhone(e.target.value)}
+                className="mt-1.5 h-[42px] w-full rounded-[10px] border border-[#e0e0e0] bg-white px-3.5 text-[14px] tabular-nums"
+              />
+              <p className="mt-1 text-[11px] text-[#7a7a7a]">
+                Opens their WhatsApp chat directly — even if unsaved in contacts.
+              </p>
+            </div>
+
+            <div>
+              <label className="block text-[13px] font-semibold text-[#1d1d1f]">
                 Guests
               </label>
               <input
@@ -225,35 +366,47 @@ export function StaffPrefillBuilder({ business }: StaffPrefillBuilderProps) {
               />
             </div>
 
-            <div>
-              <label className="block text-[13px] font-semibold text-[#1d1d1f]">
-                Food Preference
-              </label>
-              <select
-                value={diet}
-                onChange={(e) => {
-                  const nextDiet = e.target.value as DietPreference;
-                  setDiet(nextDiet);
-                  const dishMap = new Map(business.dishes.map((d) => [d.id, d]));
-                  setSelectedDishIds((prev) =>
-                    prev.filter((id) => {
-                      const d = dishMap.get(id);
-                      if (!d) return false;
-                      if (nextDiet === 'veg') return d.diet === 'veg';
-                      if (nextDiet === 'jain') return d.diet === 'veg' && d.jainAvailable;
-                      return true;
-                    })
-                  );
-                }}
-                className="mt-1.5 h-[42px] w-full rounded-[10px] border border-[#e0e0e0] bg-white px-3 text-[14px]"
-              >
-                {DIET_CHOICES.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
-            </div>
+            {dietChoices.length > 1 ? (
+              <div>
+                <label className="block text-[13px] font-semibold text-[#1d1d1f]">
+                  Food Preference
+                </label>
+                <select
+                  value={diet}
+                  onChange={(e) => {
+                    const nextDiet = e.target.value as DietPreference;
+                    setDiet(nextDiet);
+                    const dishMap = new Map(business.dishes.map((d) => [d.id, d]));
+                    setSelectedDishIds((prev) =>
+                      prev.filter((id) => {
+                        const d = dishMap.get(id);
+                        if (!d) return false;
+                        if (nextDiet === 'veg') return d.diet === 'veg';
+                        if (nextDiet === 'jain')
+                          return d.diet === 'veg' && d.jainAvailable;
+                        return true;
+                      })
+                    );
+                  }}
+                  className="mt-1.5 h-[42px] w-full rounded-[10px] border border-[#e0e0e0] bg-white px-3 text-[14px]"
+                >
+                  {dietChoices.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ) : (
+              <div>
+                <span className="block text-[13px] font-semibold text-[#1d1d1f]">
+                  Food Preference
+                </span>
+                <div className="mt-1.5 flex h-[42px] items-center rounded-[10px] border border-[#f0f0f0] bg-[#fafafc] px-3.5 text-[14px] text-[#6e6e73]">
+                  Pure Veg
+                </div>
+              </div>
+            )}
 
             {business.packages.length > 0 && (
               <div>
@@ -262,7 +415,7 @@ export function StaffPrefillBuilder({ business }: StaffPrefillBuilderProps) {
                 </label>
                 <select
                   value={packageId}
-                  onChange={(e) => setPackageId(e.target.value)}
+                  onChange={(e) => handlePackageChange(e.target.value)}
                   className="mt-1.5 h-[42px] w-full rounded-[10px] border border-[#e0e0e0] bg-white px-3 text-[14px]"
                 >
                   {business.packages.map((pkg) => (
@@ -287,6 +440,31 @@ export function StaffPrefillBuilder({ business }: StaffPrefillBuilderProps) {
               />
             </div>
 
+            <div className="sm:col-span-2">
+              <span className="block text-[13px] font-semibold text-[#1d1d1f]">
+                Meal Time (optional)
+              </span>
+              <div className="mt-1.5 grid grid-cols-4 gap-2">
+                {MEAL_SLOTS.map((slot) => {
+                  const active = mealSlot === slot;
+                  return (
+                    <button
+                      key={slot}
+                      type="button"
+                      onClick={() => setMealSlot(active ? '' : slot)}
+                      className={`sa-press h-[38px] rounded-[10px] text-[13px] whitespace-nowrap cursor-pointer ${
+                        active
+                          ? 'bg-[#1d1d1f] font-medium text-white'
+                          : 'border border-[#e0e0e0] bg-[#fafafc] text-[#333333] hover:bg-[#f0f0f3]'
+                      }`}
+                    >
+                      {slot}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
             <div>
               <label className="block text-[13px] font-semibold text-[#1d1d1f]">
                 Area / Venue
@@ -301,16 +479,30 @@ export function StaffPrefillBuilder({ business }: StaffPrefillBuilderProps) {
               />
             </div>
 
-            <div className="sm:col-span-2">
+            <div>
               <label className="block text-[13px] font-semibold text-[#1d1d1f]">
                 Occasion
               </label>
               <input
                 type="text"
                 maxLength={80}
-                placeholder="e.g. Housewarming, Birthday, Office Lunch"
+                placeholder="e.g. Housewarming, Birthday"
                 value={eventType}
                 onChange={(e) => setEventType(e.target.value)}
+                className="mt-1.5 h-[42px] w-full rounded-[10px] border border-[#e0e0e0] bg-white px-3.5 text-[14px]"
+              />
+            </div>
+
+            <div className="sm:col-span-2">
+              <label className="block text-[13px] font-semibold text-[#1d1d1f]">
+                Notes / Special Request (optional)
+              </label>
+              <input
+                type="text"
+                maxLength={240}
+                placeholder="e.g. Less spicy, serving at 1 PM, separate Jain counter"
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
                 className="mt-1.5 h-[42px] w-full rounded-[10px] border border-[#e0e0e0] bg-white px-3.5 text-[14px]"
               />
             </div>
@@ -345,86 +537,240 @@ export function StaffPrefillBuilder({ business }: StaffPrefillBuilderProps) {
 
               {showDishPicker && (
                 <div className="mt-4 space-y-4">
-                  {eligibleDishesBySlot.map(({ slot, dishes }) => (
-                    <div key={slot.categoryId}>
-                      <p className="text-[12px] font-semibold text-[#6e6e73]">
-                        {slot.label} (limit {slot.limit})
-                      </p>
-                      <div className="mt-2 grid grid-cols-1 gap-1.5 sm:grid-cols-2">
-                        {dishes.map((dish) => {
-                          const checked = selectedDishIds.includes(dish.id);
-                          return (
-                            <label
-                              key={dish.id}
-                              className={`flex items-center gap-2.5 rounded-[10px] border px-3 py-2 text-[13px] cursor-pointer ${
-                                checked
-                                  ? 'border-[#0071e3] bg-[#0071e3]/[0.05] font-medium text-[#1d1d1f]'
-                                  : 'border-[#e8e8ed] bg-[#fafafc] text-[#333333]'
-                              }`}
-                            >
-                              <input
-                                type="checkbox"
-                                checked={checked}
-                                onChange={() => handleToggleDish(dish.id)}
-                                className="mt-0.5 h-4 w-4 shrink-0 accent-[#0071e3]"
-                              />
-                              <span className="break-words leading-[1.35]">{dish.name}</span>
-                            </label>
-                          );
-                        })}
+                  {eligibleDishesBySlot.map(({ slot, dishes }) => {
+                    const selectedInSlot = dishes.filter((d) =>
+                      selectedDishIds.includes(d.id)
+                    ).length;
+                    const overLimit = selectedInSlot > slot.limit;
+                    return (
+                      <div key={slot.categoryId}>
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="text-[12px] font-semibold text-[#6e6e73]">
+                            {slot.label}
+                          </p>
+                          <span
+                            className={`text-[12px] font-medium tabular-nums ${
+                              overLimit
+                                ? 'text-[#b42318]'
+                                : selectedInSlot === slot.limit
+                                  ? 'text-[#0066cc]'
+                                  : 'text-[#7a7a7a]'
+                            }`}
+                          >
+                            {selectedInSlot}/{slot.limit}
+                            {overLimit ? ' (extra)' : ''}
+                          </span>
+                        </div>
+                        <div className="mt-2 grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                          {dishes.map((dish) => {
+                            const checked = selectedDishIds.includes(dish.id);
+                            return (
+                              <label
+                                key={dish.id}
+                                className={`flex items-start gap-2.5 rounded-[10px] border px-3 py-2 text-[13px] cursor-pointer ${
+                                  checked
+                                    ? 'border-[#0071e3] bg-[#0071e3]/[0.05] font-medium text-[#1d1d1f]'
+                                    : 'border-[#e8e8ed] bg-[#fafafc] text-[#333333]'
+                                }`}
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  onChange={() => handleToggleDish(dish.id)}
+                                  className="mt-0.5 h-4 w-4 shrink-0 accent-[#0071e3]"
+                                />
+                                <span className="break-words leading-[1.35]">
+                                  {dish.name}
+                                </span>
+                              </label>
+                            );
+                          })}
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Optional Add-Ons Pre-selection */}
+          {business.addOns.length > 0 && (
+            <div className="border-t border-[#f0f0f0] pt-4">
+              <button
+                type="button"
+                onClick={() => setShowAddOnPicker((prev) => !prev)}
+                aria-expanded={showAddOnPicker}
+                className="flex w-full items-center justify-between text-left cursor-pointer"
+              >
+                <div>
+                  <span className="text-[14px] font-semibold text-[#1d1d1f]">
+                    Pre-select Add-Ons (optional)
+                  </span>
+                  <span className="ml-2 text-[12px] text-[#6e6e73] tabular-nums">
+                    {totalSelectedAddOns > 0
+                      ? `${totalSelectedAddOns} selected`
+                      : 'Optional extras & counters'}
+                  </span>
+                </div>
+                <ChevronDown
+                  className={`h-4 w-4 text-[#6e6e73] transition-transform ${
+                    showAddOnPicker ? 'rotate-180' : ''
+                  }`}
+                  aria-hidden="true"
+                />
+              </button>
+
+              {showAddOnPicker && (
+                <div className="mt-3 space-y-2">
+                  {business.addOns.map((item) => {
+                    if (item.type === 'unit') {
+                      const qty = unitQuantities[item.id] ?? 0;
+                      const maxQty = item.maxQuantity ?? 50;
+                      return (
+                        <div
+                          key={item.id}
+                          className={`flex items-center justify-between gap-3 rounded-[10px] border px-3 py-2 text-[13px] ${
+                            qty > 0
+                              ? 'border-[#0071e3] bg-[#0071e3]/[0.05]'
+                              : 'border-[#e8e8ed] bg-[#fafafc]'
+                          }`}
+                        >
+                          <span className="min-w-0 break-words font-medium text-[#1d1d1f]">
+                            {item.name}
+                          </span>
+                          <div className="flex shrink-0 items-center gap-1.5">
+                            <button
+                              type="button"
+                              disabled={qty <= 0}
+                              onClick={() =>
+                                handleChangeUnitQty(item.id, Math.max(0, qty - 1))
+                              }
+                              aria-label={`Remove ${item.name}`}
+                              className="flex h-[28px] w-[28px] items-center justify-center rounded-[6px] border border-[#e0e0e0] bg-white disabled:opacity-35 cursor-pointer"
+                            >
+                              <Minus className="h-3.5 w-3.5" aria-hidden="true" />
+                            </button>
+                            <span className="w-6 text-center font-semibold tabular-nums">
+                              {qty}
+                            </span>
+                            <button
+                              type="button"
+                              disabled={qty >= maxQty}
+                              onClick={() =>
+                                handleChangeUnitQty(
+                                  item.id,
+                                  Math.min(maxQty, qty + 1)
+                                )
+                              }
+                              aria-label={`Add ${item.name}`}
+                              className="flex h-[28px] w-[28px] items-center justify-center rounded-[6px] border border-[#e0e0e0] bg-white disabled:opacity-35 cursor-pointer"
+                            >
+                              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    }
+
+                    const checked = selectedAddOnIds.includes(item.id);
+                    return (
+                      <label
+                        key={item.id}
+                        className={`flex items-start gap-2.5 rounded-[10px] border px-3 py-2 text-[13px] cursor-pointer ${
+                          checked
+                            ? 'border-[#0071e3] bg-[#0071e3]/[0.05] font-medium text-[#1d1d1f]'
+                            : 'border-[#e8e8ed] bg-[#fafafc] text-[#333333]'
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => handleToggleAddOn(item.id)}
+                          className="mt-0.5 h-4 w-4 shrink-0 accent-[#0071e3]"
+                        />
+                        <span className="break-words leading-[1.35]">
+                          {item.name}
+                        </span>
+                      </label>
+                    );
+                  })}
                 </div>
               )}
             </div>
           )}
         </div>
 
-        {/* Ready-to-Send Link Card */}
+        {/* Ready-to-Send Card */}
         <div className="rounded-[18px] border border-[#e0e0e0] bg-white p-5 sm:p-6 space-y-3.5">
-          <p className="text-[13px] font-semibold text-[#1d1d1f]">
-            Ready Link for Customer
-          </p>
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[13px] font-semibold text-[#1d1d1f]">
+              Ready WhatsApp Reply
+            </p>
+            {normalizedCustomerDigits.length >= 10 && (
+              <span className="text-[12px] text-[#0066cc] tabular-nums">
+                Direct to +{normalizedCustomerDigits}
+              </span>
+            )}
+          </div>
 
-          <div className="rounded-[10px] border border-[#e8e8ed] bg-[#f5f5f7] px-3.5 py-2.5 text-[12px] text-[#333333] break-all select-all">
-            {prefilledUrl}
+          <div className="rounded-[10px] border border-[#e8e8ed] bg-[#f5f5f7] px-3.5 py-3 text-[12.5px] leading-[1.5] text-[#333333] whitespace-pre-wrap break-words">
+            {replyMessage}
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
-            <button
-              type="button"
-              onClick={() => void handleCopy()}
-              className="sa-press inline-flex h-[40px] items-center gap-1.5 rounded-full bg-[#0071e3] px-5 text-[13px] font-medium text-white hover:bg-[#0077ed] whitespace-nowrap cursor-pointer"
-            >
-              {copied ? (
-                <>
-                  <Check className="h-4 w-4" aria-hidden="true" />
-                  <span>Link Copied</span>
-                </>
-              ) : (
-                <>
-                  <Copy className="h-4 w-4" aria-hidden="true" />
-                  <span>Copy Pre-filled Link</span>
-                </>
-              )}
-            </button>
-
             <a
               href={whatsappShareHref}
               target={isMobileUa ? undefined : '_blank'}
               rel={isMobileUa ? undefined : 'noopener noreferrer'}
-              className="sa-press inline-flex h-[40px] items-center gap-1.5 rounded-full border border-[#0071e3] bg-white px-4 text-[13px] font-medium text-[#0071e3] hover:bg-[#0071e3]/[0.04] whitespace-nowrap"
+              className="sa-press inline-flex h-[40px] items-center gap-1.5 rounded-full bg-[#0071e3] px-5 text-[13px] font-medium text-white hover:bg-[#0077ed] whitespace-nowrap"
             >
               <MessageCircle className="h-4 w-4" aria-hidden="true" />
-              <span>Share on WhatsApp</span>
+              <span>
+                {normalizedCustomerDigits.length >= 10
+                  ? 'Send Directly on WhatsApp'
+                  : 'Send on WhatsApp'}
+              </span>
             </a>
+
+            <button
+              type="button"
+              onClick={() => void copyText(replyMessage, 'message')}
+              className="sa-press inline-flex h-[40px] items-center gap-1.5 rounded-full border border-[#0071e3] bg-white px-4 text-[13px] font-medium text-[#0071e3] hover:bg-[#0071e3]/[0.04] whitespace-nowrap cursor-pointer"
+            >
+              {copiedKind === 'message' ? (
+                <>
+                  <Check className="h-4 w-4" aria-hidden="true" />
+                  <span>Message Copied</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="h-4 w-4" aria-hidden="true" />
+                  <span>Copy Message + Link</span>
+                </>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => void copyText(prefilledUrl, 'link')}
+              className="sa-press inline-flex h-[40px] items-center gap-1.5 rounded-full border border-[#e0e0e0] bg-[#fafafc] px-4 text-[13px] font-medium text-[#333333] hover:bg-[#f0f0f3] whitespace-nowrap cursor-pointer"
+            >
+              {copiedKind === 'link' ? (
+                <>
+                  <Check className="h-3.5 w-3.5 text-[#0066cc]" aria-hidden="true" />
+                  <span className="text-[#0066cc]">Link Copied</span>
+                </>
+              ) : (
+                <span>Copy Link Only</span>
+              )}
+            </button>
 
             <a
               href={prefilledUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex h-[40px] items-center gap-1 px-3 text-[13px] text-[#6e6e73] hover:text-[#1d1d1f] whitespace-nowrap"
+              className="inline-flex h-[40px] items-center gap-1 px-2 text-[13px] text-[#6e6e73] hover:text-[#1d1d1f] whitespace-nowrap"
             >
               <span>Test Link</span>
               <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />

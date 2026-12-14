@@ -203,11 +203,12 @@ export function calculateEstimate(
   const exactTotal = preTaxSubtotal + taxAmount;
 
   const variance = Math.max(0.01, Math.min(0.25, config.rangeVariance));
-  const rangeLow = roundToNearest500(exactTotal * (1 - variance));
-  const rangeHigh = Math.max(
-    rangeLow + 500,
-    roundToNearest500(exactTotal * (1 + variance))
-  );
+  const rangeLow =
+    exactTotal > 0 ? roundToNearest500(exactTotal * (1 - variance)) : 0;
+  const rangeHigh =
+    exactTotal > 0
+      ? Math.max(rangeLow + 500, roundToNearest500(exactTotal * (1 + variance)))
+      : 0;
 
   return {
     enteredGuests,

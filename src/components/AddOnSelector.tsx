@@ -82,7 +82,12 @@ export function AddOnSelector({
                       >
                         {item.name}
                       </p>
-                      {config.operatingMode === 'A' && item.rate ? (
+                      {item.detail && (
+                        <p className="mt-0.5 line-clamp-2 break-words text-[12px] leading-[1.35] text-[var(--ink-secondary)]">
+                          {item.detail}
+                        </p>
+                      )}
+                      {config.operatingMode === 'A' && item.rate && item.rate > 0 ? (
                         <p className="mt-0.5 text-[12px] text-[var(--ink-secondary)] tabular-nums">
                           {formatINR(item.rate)} / {item.unitLabel ?? 'unit'}
                         </p>
@@ -158,13 +163,20 @@ export function AddOnSelector({
                           <Check className="h-3 w-3 stroke-[2.75]" />
                         )}
                       </span>
-                      <span
-                        className={`break-words text-[14px] leading-[1.35] text-[var(--ink-primary)] ${
-                          isSelected ? 'font-semibold' : 'font-normal'
-                        }`}
-                      >
-                        {item.name}
-                      </span>
+                      <div className="min-w-0 flex-1">
+                        <span
+                          className={`block break-words text-[14px] leading-[1.35] text-[var(--ink-primary)] ${
+                            isSelected ? 'font-semibold' : 'font-normal'
+                          }`}
+                        >
+                          {item.name}
+                        </span>
+                        {item.detail && (
+                          <span className="mt-0.5 block line-clamp-2 break-words text-[12px] leading-[1.35] text-[var(--ink-secondary)]">
+                            {item.detail}
+                          </span>
+                        )}
+                      </div>
                     </div>
 
                     {rightLabel && (

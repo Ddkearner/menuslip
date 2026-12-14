@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
-import { Check, ChevronDown, Search, X } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { ArrowRight, Check, ChevronDown, Search, X } from 'lucide-react';
 import { formatINR } from '../lib/calculator';
 import type {
   CatererConfig,
@@ -98,7 +98,9 @@ export function DishSelector({
   estimate,
   onToggleDish,
 }: DishSelectorProps) {
-  const [openSlotId, setOpenSlotId] = useState<string | null>(null);
+  const [openSlotId, setOpenSlotId] = useState<string | null>(
+    () => activePackage.slots[0]?.categoryId ?? null
+  );
   const [showSearch, setShowSearch] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [strictNoticeSlotId, setStrictNoticeSlotId] = useState<string | null>(null);
@@ -137,14 +139,28 @@ export function DishSelector({
     return true;
   };
 
-  const visibleSlots = activePackage.slots.filter((slot) => {
-    const slotDishes = config.dishes.filter((d) => d.categoryId === slot.categoryId);
-    return slotDishes.some((d) => {
-      if (contextDiet === 'veg') return d.diet === 'veg';
-      if (contextDiet === 'jain') return d.diet === 'veg' && d.jainAvailable;
-      return true;
-    });
-  });
+  const visibleSlots = useMemo(
+    () =>
+      activePackage.slots.filter((slot) => {
+        const slotDishes = config.dishes.filter(
+          (d) => d.categoryId === slot.categoryId
+        );
+        return slotDishes.some((d) => {
+          if (contextDiet === 'veg') return d.diet === 'veg';
+          if (contextDiet === 'jain') return d.diet === 'veg' && d.jainAvailable;
+          return true;
+        });
+      }),
+    [activePackage.slots, config.dishes, contextDiet]
+  );
+
+  // If currently open slot disappears after switching package or diet, open the first visible course
+  useEffect(() => {
+    if (openSlotId === null) return;
+    if (!visibleSlots.some((s) => s.categoryId === openSlotId)) {
+      setOpenSlotId(visibleSlots[0]?.categoryId ?? null);
+    }
+  }, [visibleSlots, openSlotId]);
 
   const slotsWithMatches = visibleSlots
     .map((slot) => ({
@@ -289,7 +305,8 @@ export function DishSelector({
                     <div className="flex items-center justify-between gap-2 px-4 py-2 text-[12px] text-[var(--ink-secondary)]">
                       <span>Choose {slot.limit}</span>
                       {config.dishBoundaryMode === 'paid-upgrade' &&
-                        config.operatingMode === 'A' && (
+                        config.operatingMode === 'A' &&
+                        slot.extraDishRate > 0 && (
                           <span className="tabular-nums">
                             Extra +{formatINR(slot.extraDishRate)}/person
                           </span>
@@ -364,18 +381,20 @@ export function DishSelector({
                                 <div className="mt-[1px] shrink-0 text-right tabular-nums">
                                   {isExtraSelected && (
                                     <span className="block text-[12px] font-medium text-[var(--accent)] whitespace-nowrap">
-                                      {config.operatingMode === 'A'
+                                      {config.operatingMode === 'A' &&
+                                      slot.extraDishRate > 0
                                         ? `+${formatINR(slot.extraDishRate)}`
                                         : 'Extra'}
                                     </span>
                                   )}
-                                  {dish.premiumUpgradePerGuest && (
-                                    <span className="block text-[12px] text-[var(--ink-secondary)] whitespace-nowrap">
-                                      {config.operatingMode === 'A'
-                                        ? `+${formatINR(dish.premiumUpgradePerGuest)}`
-                                        : 'Premium'}
-                                    </span>
-                                  )}
+                                  {dish.premiumUpgradePerGuest &&
+                                    dish.premiumUpgradePerGuest > 0 && (
+                                      <span className="block text-[12px] text-[var(--ink-secondary)] whitespace-nowrap">
+                                        {config.operatingMode === 'A'
+                                          ? `+${formatINR(dish.premiumUpgradePerGuest)}`
+                                          : 'Premium'}
+                                      </span>
+                                    )}
                                 </div>
                               )}
                             </button>
@@ -383,6 +402,52 @@ export function DishSelector({
                         );
                       })}
                     </ul>
+
+                    {showStrictReminder && (
+                      <div className="border-t border-[var(--slip-divider)] bg-[var(--accent-soft)] px-4 py-2 text-[12px] font-medium text-[var(--accent)]">
+                        Max {slot.limit} reached — uncheck 1 item to pick another.
+                      </div>
+                    )}
+
+                    {!normalizedQuery &&
+                      isSlotFull &&
+                      (() => {
+                        const currentIdx = slotsWithMatches.findIndex(
+                          (e) => e.slot.categoryId === slot.categoryId
+                        );
+                        const nextIncomplete =
+                          slotsWithMatches.find((e, idx) => {
+                            if (idx <= currentIdx) return false;
+                            const c =
+                              slotBreakdownMap.get(e.slot.categoryId)
+                                ?.selectedDishes.length ?? 0;
+                            return c < e.slot.limit;
+                          }) ??
+                          slotsWithMatches.find((e) => {
+                            if (e.slot.categoryId === slot.categoryId) return false;
+                            const c =
+                              slotBreakdownMap.get(e.slot.categoryId)
+                                ?.selectedDishes.length ?? 0;
+                            return c < e.slot.limit;
+                          });
+                        if (!nextIncomplete) return null;
+                        return (
+                          <div className="border-t border-[var(--slip-divider)] bg-[var(--slip-highlight)] px-4 py-2.5 flex justify-end">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setOpenSlotId(nextIncomplete.slot.categoryId)
+                              }
+                              className="slip-tap inline-flex items-center gap-1.5 text-[13px] font-medium text-[var(--accent)] hover:underline cursor-pointer"
+                            >
+                              <span>
+                                Next: {nextIncomplete.slot.shortLabel || nextIncomplete.slot.label}
+                              </span>
+                              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                            </button>
+                          </div>
+                        );
+                      })()}
                   </div>
                 )}
               </div>

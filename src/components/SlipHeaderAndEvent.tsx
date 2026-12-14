@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Image, Minus, Plus } from 'lucide-react';
+import { Calendar, Image, Minus, Plus } from 'lucide-react';
+import { formatEventDate } from '../lib/whatsapp';
 import type {
   CatererConfig,
   DietPreference,
@@ -11,9 +12,9 @@ interface SlipHeaderAndEventProps {
   config: CatererConfig;
   context: EventContext;
   estimate: EstimateBreakdown;
-  restoredFromShare: boolean;
   onUpdateContext: (patch: Partial<EventContext>) => void;
   onOpenPhotos: () => void;
+  onOpenEventDetails?: () => void;
 }
 
 const DIET_OPTIONS: Array<{ value: DietPreference; label: string }> = [
@@ -29,9 +30,9 @@ export function SlipHeaderAndEvent({
   config,
   context,
   estimate,
-  restoredFromShare,
   onUpdateContext,
   onOpenPhotos,
+  onOpenEventDetails,
 }: SlipHeaderAndEventProps) {
   const [guestInput, setGuestInput] = useState(String(context.guestCount));
 
@@ -40,10 +41,15 @@ export function SlipHeaderAndEvent({
   }, [context.guestCount]);
 
   const adjustGuests = (delta: number) => {
-    const next = Math.max(
-      MIN_GUESTS,
-      Math.min(MAX_GUESTS, context.guestCount + delta)
-    );
+    let next: number;
+    if (delta > 0 && context.guestCount < 5) {
+      next = 5;
+    } else if (delta < 0 && context.guestCount <= 5) {
+      next = Math.max(MIN_GUESTS, context.guestCount - 1);
+    } else {
+      next = context.guestCount + delta;
+    }
+    next = Math.max(MIN_GUESTS, Math.min(MAX_GUESTS, next));
     onUpdateContext({ guestCount: next });
   };
 
@@ -58,11 +64,13 @@ export function SlipHeaderAndEvent({
   );
 
   const availableDietOptions = DIET_OPTIONS.filter((opt) => {
-    if (opt.value === context.diet) return true;
     if (opt.value === 'veg-nonveg') return hasNonVegOrEgg;
     if (opt.value === 'jain') return hasJainDishes;
     return true;
   });
+
+  const canDecreaseGuests = context.guestCount > MIN_GUESTS;
+  const canIncreaseGuests = context.guestCount < MAX_GUESTS;
 
   return (
     <header className="space-y-3.5">
@@ -101,12 +109,6 @@ export function SlipHeaderAndEvent({
         </div>
       </div>
 
-      {restoredFromShare && (
-        <div className="mx-3.5 rounded-[8px] border border-[var(--accent)]/25 bg-[var(--accent-soft)] px-3.5 py-2 text-[13px] text-[var(--accent)]">
-          Shared menu loaded.
-        </div>
-      )}
-
       {/* Calm 2-Row Card: Guests & Diet */}
       <div className="mx-3.5 rounded-[8px] border border-[var(--slip-border)] bg-[var(--slip-surface)] px-4 py-3.5">
         <div className="flex items-center justify-between gap-3">
@@ -119,7 +121,7 @@ export function SlipHeaderAndEvent({
             </label>
             {estimate.isBelowMinGuests && (
               <p className="text-[11px] text-[var(--ink-secondary)] tabular-nums">
-                Min {estimate.minGuests} guests
+                Min {estimate.minGuests} guests billed
               </p>
             )}
           </div>
@@ -127,9 +129,10 @@ export function SlipHeaderAndEvent({
           <div className="flex items-center gap-2">
             <button
               type="button"
+              disabled={!canDecreaseGuests}
               onClick={() => adjustGuests(-5)}
-              aria-label="Decrease guests by 5"
-              className="slip-tap flex h-[36px] w-[36px] items-center justify-center rounded-[6px] border border-[var(--slip-border)] bg-[var(--slip-highlight)] text-[var(--ink-primary)] cursor-pointer"
+              aria-label="Decrease guests"
+              className="slip-tap flex h-[36px] w-[36px] items-center justify-center rounded-[6px] border border-[var(--slip-border)] bg-[var(--slip-highlight)] text-[var(--ink-primary)] cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
             >
               <Minus className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
@@ -138,6 +141,7 @@ export function SlipHeaderAndEvent({
               type="text"
               inputMode="numeric"
               pattern="[0-9]*"
+              enterKeyHint="done"
               aria-label="Number of guests"
               value={guestInput}
               onChange={(e) => {
@@ -148,6 +152,11 @@ export function SlipHeaderAndEvent({
                 if (Number.isFinite(parsed) && parsed >= MIN_GUESTS) {
                   const clamped = Math.min(MAX_GUESTS, parsed);
                   onUpdateContext({ guestCount: clamped });
+                }
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.currentTarget.blur();
                 }
               }}
               onBlur={() => {
@@ -164,9 +173,10 @@ export function SlipHeaderAndEvent({
             />
             <button
               type="button"
+              disabled={!canIncreaseGuests}
               onClick={() => adjustGuests(5)}
-              aria-label="Increase guests by 5"
-              className="slip-tap flex h-[36px] w-[36px] items-center justify-center rounded-[6px] border border-[var(--slip-border)] bg-[var(--slip-highlight)] text-[var(--ink-primary)] cursor-pointer"
+              aria-label="Increase guests"
+              className="slip-tap flex h-[36px] w-[36px] items-center justify-center rounded-[6px] border border-[var(--slip-border)] bg-[var(--slip-highlight)] text-[var(--ink-primary)] cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
             >
               <Plus className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
@@ -182,7 +192,7 @@ export function SlipHeaderAndEvent({
             <div
               role="group"
               aria-label="Dietary preference"
-              className="inline-flex rounded-[6px] bg-[var(--desk-bg)] p-0.5"
+              className="inline-flex rounded-[6px] border border-[var(--slip-border)] bg-[var(--desk-bg)] p-0.5"
             >
               {availableDietOptions.map((opt) => {
                 const active = context.diet === opt.value;
@@ -190,6 +200,7 @@ export function SlipHeaderAndEvent({
                   <button
                     key={opt.value}
                     type="button"
+                    aria-pressed={active}
                     onClick={() => onUpdateContext({ diet: opt.value })}
                     className={`slip-tap h-[32px] rounded-[5px] px-3 text-[13px] whitespace-nowrap cursor-pointer ${
                       active
@@ -208,6 +219,35 @@ export function SlipHeaderAndEvent({
             </span>
           )}
         </div>
+
+        {/* Quiet Prefilled Event Summary (only shown when date, meal, area, or occasion is filled) */}
+        {(context.eventDate ||
+          context.mealSlot ||
+          context.locality.trim() ||
+          context.eventType.trim()) && (
+          <button
+            type="button"
+            onClick={onOpenEventDetails}
+            className="mt-3 flex w-full items-center justify-between gap-2 border-t border-[var(--slip-divider)] pt-3 text-left text-[12.5px] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] cursor-pointer"
+          >
+            <span className="flex min-w-0 items-center gap-1.5 truncate">
+              <Calendar className="h-3.5 w-3.5 shrink-0 opacity-75" aria-hidden="true" />
+              <span className="truncate">
+                {[
+                  context.eventDate ? formatEventDate(context.eventDate) : '',
+                  context.mealSlot || '',
+                  context.locality.trim(),
+                  context.eventType.trim(),
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </span>
+            </span>
+            <span className="shrink-0 font-medium text-[var(--accent)]">
+              Edit
+            </span>
+          </button>
+        )}
       </div>
     </header>
   );
