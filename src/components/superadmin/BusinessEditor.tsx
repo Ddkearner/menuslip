@@ -1,4 +1,5 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { User } from 'firebase/auth';
 import {
   ArrowLeft,
   ArrowRight,
@@ -9,8 +10,16 @@ import {
   Search,
   Trash2,
   Upload,
+  UserPlus,
 } from 'lucide-react';
 import { DEFAULT_CATERER_CONFIG } from '../../data/catererConfig';
+import {
+  addBusinessManagerForAdmin,
+  formatFriendlyError,
+  isValidManagerEmail,
+  listBusinessManagersForAdmin,
+  removeBusinessManagerForAdmin,
+} from '../../lib/catererStore';
 import {
   compressGalleryImages,
   MAX_TOTAL_GALLERY_CHARS,
@@ -37,9 +46,12 @@ interface BusinessEditorProps {
   business: CatererBusiness;
   saving: boolean;
   saveFeedback: string | null;
+  isSuperadmin?: boolean;
+  currentUser?: User | null;
+  hideBackButton?: boolean;
   onSave: (biz: CatererBusiness) => Promise<boolean>;
-  onDelete: (slug: string) => void;
-  onBack: () => void;
+  onDelete?: (slug: string) => void;
+  onBack?: () => void;
   onOpenCustomerPreview: (slug: string) => void;
 }
 
@@ -65,6 +77,9 @@ export function BusinessEditor({
   business: initialBusiness,
   saving,
   saveFeedback,
+  isSuperadmin = true,
+  currentUser = null,
+  hideBackButton = false,
   onSave,
   onDelete,
   onBack,
@@ -78,7 +93,83 @@ export function BusinessEditor({
   const [dishSearch, setDishSearch] = useState('');
   const [dishCategoryFilter, setDishCategoryFilter] = useState<string>('all');
   const [copiedUrl, setCopiedUrl] = useState(false);
+  const [copiedPortalUrl, setCopiedPortalUrl] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+
+  const [managers, setManagers] = useState<string[]>([]);
+  const [loadingManagers, setLoadingManagers] = useState(false);
+  const [newManagerEmail, setNewManagerEmail] = useState('');
+  const [managerBusy, setManagerBusy] = useState(false);
+  const [managerError, setManagerError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isSuperadmin || !currentUser) return;
+    let active = true;
+    setLoadingManagers(true);
+    listBusinessManagersForAdmin(initialBusiness.slug, currentUser)
+      .then((list) => {
+        if (active) setManagers(list);
+      })
+      .catch(() => {
+        if (active) setManagers([]);
+      })
+      .finally(() => {
+        if (active) setLoadingManagers(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [isSuperadmin, currentUser, initialBusiness.slug]);
+
+  const handleAddManager = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!currentUser || !isSuperadmin) return;
+    setManagerError(null);
+    if (!isValidManagerEmail(newManagerEmail)) {
+      setManagerError('Enter a valid Google email address.');
+      return;
+    }
+    setManagerBusy(true);
+    try {
+      const added = await addBusinessManagerForAdmin(
+        business.slug,
+        newManagerEmail,
+        currentUser
+      );
+      setManagers((prev) => (prev.includes(added) ? prev : [...prev, added].sort()));
+      setNewManagerEmail('');
+    } catch (err) {
+      setManagerError(formatFriendlyError(err, 'Could not grant access.'));
+    } finally {
+      setManagerBusy(false);
+    }
+  };
+
+  const handleRemoveManager = async (email: string) => {
+    if (!currentUser || !isSuperadmin) return;
+    setManagerError(null);
+    setManagerBusy(true);
+    try {
+      await removeBusinessManagerForAdmin(business.slug, email, currentUser);
+      setManagers((prev) => prev.filter((item) => item !== email));
+    } catch (err) {
+      setManagerError(formatFriendlyError(err, 'Could not remove access.'));
+    } finally {
+      setManagerBusy(false);
+    }
+  };
+
+  const copyPortalLink = async () => {
+    try {
+      await navigator.clipboard.writeText(
+        `${window.location.origin}/${business.slug}/manage`
+      );
+      setCopiedPortalUrl(true);
+      window.setTimeout(() => setCopiedPortalUrl(false), 1800);
+    } catch {
+      // Ignore
+    }
+  };
 
   const onChange = (next: CatererBusiness) => {
     setBusiness(next);
@@ -387,14 +478,16 @@ export function BusinessEditor({
       <div className="sticky top-0 z-30 sa-frosted border-b border-black/[0.08]">
         <div className="mx-auto flex h-[48px] max-w-[1160px] items-center justify-between gap-2 px-3 sm:px-4">
           <div className="flex min-w-0 flex-1 items-center gap-2">
-            <button
-              type="button"
-              onClick={onBack}
-              aria-label="Back to businesses"
-              className="sa-press flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-full text-[#0066cc] hover:bg-black/[0.05] cursor-pointer"
-            >
-              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-            </button>
+            {!hideBackButton && onBack && (
+              <button
+                type="button"
+                onClick={onBack}
+                aria-label="Back to businesses"
+                className="sa-press flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-full text-[#0066cc] hover:bg-black/[0.05] cursor-pointer"
+              >
+                <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+              </button>
+            )}
             <span className="sa-display truncate text-[16px] font-semibold tracking-[-0.015em] text-[#1d1d1f]">
               {business.brandName || 'Untitled'}
             </span>
@@ -595,6 +688,98 @@ export function BusinessEditor({
                 </div>
               </div>
             </div>
+
+            {/* Owner & Staff Portal Access (Superadmin only) */}
+            {isSuperadmin && currentUser && (
+              <div className="mt-4 rounded-[18px] border border-[#e0e0e0] bg-white p-5 sm:p-6 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="text-[14px] font-semibold text-[#1d1d1f]">
+                      Owner &amp; Staff Portal Access
+                    </p>
+                    <p className="mt-0.5 text-[12px] text-[#7a7a7a]">
+                      Authorized Google accounts can update menus, upload photos, and build pre-filled links at /{business.slug}/manage
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={copyPortalLink}
+                    className="sa-press inline-flex h-[34px] items-center gap-1.5 rounded-full border border-[#0066cc] bg-white px-3.5 text-[12px] text-[#0066cc] whitespace-nowrap cursor-pointer"
+                  >
+                    {copiedPortalUrl ? (
+                      <>
+                        <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Portal Link Copied</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Copy Portal Link</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+
+                <form
+                  onSubmit={(e) => void handleAddManager(e)}
+                  className="flex flex-col gap-2 sm:flex-row"
+                >
+                  <input
+                    type="email"
+                    required
+                    placeholder="owner@gmail.com"
+                    value={newManagerEmail}
+                    onChange={(e) => {
+                      setNewManagerEmail(e.target.value);
+                      setManagerError(null);
+                    }}
+                    className="h-[40px] flex-1 rounded-[10px] border border-[#e0e0e0] bg-white px-3.5 text-[14px]"
+                  />
+                  <button
+                    type="submit"
+                    disabled={managerBusy}
+                    className="sa-press inline-flex h-[40px] items-center justify-center gap-1.5 rounded-full bg-[#0066cc] px-4 text-[13px] text-white whitespace-nowrap cursor-pointer disabled:opacity-60"
+                  >
+                    <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>{managerBusy ? 'Adding...' : 'Add Access'}</span>
+                  </button>
+                </form>
+
+                {managerError && (
+                  <p role="alert" className="text-[12px] text-[#b42318]">
+                    {managerError}
+                  </p>
+                )}
+
+                {loadingManagers ? (
+                  <p className="text-[12px] text-[#7a7a7a]">Loading access list...</p>
+                ) : managers.length === 0 ? (
+                  <p className="text-[12px] text-[#7a7a7a]">
+                    No owner or staff emails assigned yet.
+                  </p>
+                ) : (
+                  <ul className="divide-y divide-[#f0f0f0] rounded-[12px] border border-[#f0f0f0]">
+                    {managers.map((email) => (
+                      <li
+                        key={email}
+                        className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-[13px]"
+                      >
+                        <span className="truncate text-[#1d1d1f]">{email}</span>
+                        <button
+                          type="button"
+                          disabled={managerBusy}
+                          onClick={() => void handleRemoveManager(email)}
+                          aria-label={`Remove ${email}`}
+                          className="text-[12px] text-[#7a7a7a] hover:text-[#b42318] whitespace-nowrap cursor-pointer disabled:opacity-40"
+                        >
+                          Remove
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
 
             {/* Slip Theme Customization Card */}
             <div className="mt-4 rounded-[18px] border border-[#e0e0e0] bg-white p-5 sm:p-6 space-y-4">
@@ -1944,32 +2129,34 @@ export function BusinessEditor({
                 </button>
               </div>
 
-              {!confirmDelete ? (
-                <button
-                  type="button"
-                  onClick={() => setConfirmDelete(true)}
-                  className="text-[13px] text-[#7a7a7a] hover:text-[#1d1d1f] cursor-pointer"
-                >
-                  Delete business
-                </button>
-              ) : (
-                <div className="flex items-center gap-3 text-[13px]">
-                  <span>Delete {business.brandName}?</span>
+              {isSuperadmin && onDelete && (
+                !confirmDelete ? (
                   <button
                     type="button"
-                    onClick={() => onDelete(business.slug)}
-                    className="font-semibold underline cursor-pointer"
+                    onClick={() => setConfirmDelete(true)}
+                    className="text-[13px] text-[#7a7a7a] hover:text-[#1d1d1f] cursor-pointer"
                   >
-                    Confirm
+                    Delete business
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => setConfirmDelete(false)}
-                    className="text-[#0066cc] cursor-pointer"
-                  >
-                    Cancel
-                  </button>
-                </div>
+                ) : (
+                  <div className="flex items-center gap-3 text-[13px]">
+                    <span>Delete {business.brandName}?</span>
+                    <button
+                      type="button"
+                      onClick={() => onDelete(business.slug)}
+                      className="font-semibold underline cursor-pointer"
+                    >
+                      Confirm
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDelete(false)}
+                      className="text-[#0066cc] cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                )
               )}
             </div>
           </section>

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ChevronLeft, ChevronRight, Image, Minus, Plus, X } from 'lucide-react';
+import { Image, Minus, Plus } from 'lucide-react';
 import type {
   CatererConfig,
   DietPreference,
@@ -13,6 +13,7 @@ interface SlipHeaderAndEventProps {
   estimate: EstimateBreakdown;
   restoredFromShare: boolean;
   onUpdateContext: (patch: Partial<EventContext>) => void;
+  onOpenPhotos: () => void;
 }
 
 const DIET_OPTIONS: Array<{ value: DietPreference; label: string }> = [
@@ -30,40 +31,13 @@ export function SlipHeaderAndEvent({
   estimate,
   restoredFromShare,
   onUpdateContext,
+  onOpenPhotos,
 }: SlipHeaderAndEventProps) {
-  const [viewerIndex, setViewerIndex] = useState<number | null>(null);
-  const [imgFailed, setImgFailed] = useState(false);
   const [guestInput, setGuestInput] = useState(String(context.guestCount));
 
   useEffect(() => {
     setGuestInput(String(context.guestCount));
   }, [context.guestCount]);
-
-  useEffect(() => {
-    setImgFailed(false);
-  }, [viewerIndex]);
-
-  useEffect(() => {
-    if (viewerIndex === null) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setViewerIndex(null);
-      } else if (e.key === 'ArrowLeft' && config.gallery.length > 1) {
-        setViewerIndex(
-          (prev) =>
-            prev === null
-              ? null
-              : (prev - 1 + config.gallery.length) % config.gallery.length
-        );
-      } else if (e.key === 'ArrowRight' && config.gallery.length > 1) {
-        setViewerIndex(
-          (prev) => (prev === null ? null : (prev + 1) % config.gallery.length)
-        );
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [viewerIndex, config.gallery.length]);
 
   const adjustGuests = (delta: number) => {
     const next = Math.max(
@@ -71,16 +45,6 @@ export function SlipHeaderAndEvent({
       Math.min(MAX_GUESTS, context.guestCount + delta)
     );
     onUpdateContext({ guestCount: next });
-  };
-
-  const activePhoto =
-    viewerIndex !== null ? config.gallery[viewerIndex] ?? null : null;
-
-  const stepPhoto = (dir: -1 | 1) => {
-    if (viewerIndex === null || config.gallery.length === 0) return;
-    setViewerIndex(
-      (viewerIndex + dir + config.gallery.length) % config.gallery.length
-    );
   };
 
   return (
@@ -100,7 +64,7 @@ export function SlipHeaderAndEvent({
           {config.gallery.length > 0 && (
             <button
               type="button"
-              onClick={() => setViewerIndex(0)}
+              onClick={onOpenPhotos}
               className="slip-tap inline-flex h-[34px] items-center gap-1.5 rounded-[6px] border border-[var(--slip-border)] bg-[var(--slip-surface)] px-3 text-[13px] font-medium text-[var(--ink-primary)] whitespace-nowrap cursor-pointer"
             >
               <Image className="h-3.5 w-3.5 text-[var(--ink-secondary)]" aria-hidden="true" />
@@ -218,79 +182,6 @@ export function SlipHeaderAndEvent({
           </div>
         </div>
       </div>
-
-      {/* Clean Full-Screen Photo Viewer */}
-      {activePhoto && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={activePhoto.caption || 'Event photo'}
-          className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#1C1A18]/95 p-4"
-          onClick={() => setViewerIndex(null)}
-        >
-          <div
-            className="w-full max-w-[480px]"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="mb-3 flex items-center justify-between text-white">
-              <span className="text-[13px] text-[#E6E1D8] tabular-nums">
-                {(viewerIndex ?? 0) + 1} / {config.gallery.length}
-                {activePhoto.category ? ` · ${activePhoto.category}` : ''}
-              </span>
-              <button
-                type="button"
-                onClick={() => setViewerIndex(null)}
-                aria-label="Close photo viewer"
-                className="flex h-[36px] w-[36px] items-center justify-center rounded-[6px] border border-white/20 text-white cursor-pointer"
-              >
-                <X className="h-4 w-4" aria-hidden="true" />
-              </button>
-            </div>
-
-            <div className="relative overflow-hidden rounded-[8px] bg-[#1C1A18]">
-              {imgFailed ? (
-                <div className="flex h-[240px] w-full items-center justify-center rounded-[8px] border border-white/10 text-[13px] text-[#E6E1D8]">
-                  Photo unavailable
-                </div>
-              ) : (
-                <img
-                  src={activePhoto.src}
-                  alt={activePhoto.caption || 'Event photo'}
-                  referrerPolicy="no-referrer"
-                  onError={() => setImgFailed(true)}
-                  className="max-h-[68vh] w-full object-contain"
-                />
-              )}
-              {config.gallery.length > 1 && (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => stepPhoto(-1)}
-                    aria-label="Previous photo"
-                    className="absolute left-2 top-1/2 -translate-y-1/2 flex h-[38px] w-[38px] items-center justify-center rounded-[6px] bg-[#1C1A18]/75 text-white cursor-pointer"
-                  >
-                    <ChevronLeft className="h-5 w-5" aria-hidden="true" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => stepPhoto(1)}
-                    aria-label="Next photo"
-                    className="absolute right-2 top-1/2 -translate-y-1/2 flex h-[38px] w-[38px] items-center justify-center rounded-[6px] bg-[#1C1A18]/75 text-white cursor-pointer"
-                  >
-                    <ChevronRight className="h-5 w-5" aria-hidden="true" />
-                  </button>
-                </>
-              )}
-            </div>
-
-            {activePhoto.caption && (
-              <p className="mt-3 text-center text-[14px] text-[#E6E1D8]">
-                {activePhoto.caption}
-              </p>
-            )}
-          </div>
-        </div>
-      )}
     </header>
   );
 }

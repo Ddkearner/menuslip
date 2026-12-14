@@ -4,6 +4,7 @@ import { DishSelector } from './DishSelector';
 import { PackageSelector } from './PackageSelector';
 import { ReceiptDrawer } from './ReceiptDrawer';
 import { SlipHeaderAndEvent } from './SlipHeaderAndEvent';
+import { SlipPhotosPage } from './SlipPhotosPage';
 import { StickySlipBar } from './StickySlipBar';
 import { calculateEstimate } from '../lib/calculator';
 import { buildSlipThemeVars, resolveSlipTheme } from '../lib/themes';
@@ -45,8 +46,17 @@ export function CustomerSlipView({ business }: CustomerSlipViewProps) {
   // Always enforce the business's configured operatingMode (never overridable via URL)
   const effectiveConfig = business;
 
+  const isPhotosUrl = () => {
+    const cleanPath = window.location.pathname.replace(/\/+$/, '');
+    const params = new URLSearchParams(window.location.search);
+    return cleanPath.endsWith('/photos') || params.get('view') === 'photos';
+  };
+
   const [selection, setSelection] = useState<SelectionState>(
     initialParsed.selection
+  );
+  const [photosPageOpen, setPhotosPageOpen] = useState<boolean>(() =>
+    isPhotosUrl()
   );
   const [receiptOpen, setReceiptOpen] = useState(false);
   const [copiedState, setCopiedState] = useState<'none' | 'link' | 'text'>('none');
@@ -60,7 +70,16 @@ export function CustomerSlipView({ business }: CustomerSlipViewProps) {
       business.slug
     );
     setSelection(parsed.selection);
+    setPhotosPageOpen(isPhotosUrl());
   }, [business]);
+
+  useEffect(() => {
+    const handlePopState = () => {
+      setPhotosPageOpen(isPhotosUrl());
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
 
   const resolvedTheme = useMemo(
     () => resolveSlipTheme(business.themePreset, business.customAccent),
@@ -110,6 +129,7 @@ export function CustomerSlipView({ business }: CustomerSlipViewProps) {
   // WhatsApp in-app WebView resilience: sync state to BOTH URL hash (#s=...) and per-business localStorage
   useEffect(() => {
     persistSelectionToLocalStorage(selection, business.slug);
+    if (photosPageOpen) return;
     try {
       const nextUrl = new URL(shareUrl);
       const target = `${nextUrl.pathname}${nextUrl.search}${nextUrl.hash}`;
@@ -120,7 +140,33 @@ export function CustomerSlipView({ business }: CustomerSlipViewProps) {
     } catch {
       // Ignore history errors
     }
-  }, [selection, shareUrl, business.slug]);
+  }, [selection, shareUrl, business.slug, photosPageOpen]);
+
+  const handleOpenPhotosPage = () => {
+    const cleanPath = window.location.pathname.replace(/\/+$/, '');
+    const params = new URLSearchParams(window.location.search);
+    if (cleanPath === '/' && params.get('c')) {
+      params.set('view', 'photos');
+      window.history.pushState(null, '', `/?${params.toString()}`);
+    } else {
+      window.history.pushState(null, '', `/${business.slug}/photos`);
+    }
+    setPhotosPageOpen(true);
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  };
+
+  const handleClosePhotosPage = () => {
+    const cleanPath = window.location.pathname.replace(/\/+$/, '');
+    const params = new URLSearchParams(window.location.search);
+    if (cleanPath === '/' && params.get('c')) {
+      params.delete('view');
+      window.history.replaceState(null, '', `/?${params.toString()}`);
+    } else {
+      window.history.replaceState(null, '', `/${business.slug}`);
+    }
+    setPhotosPageOpen(false);
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  };
 
   const catererSummary = useMemo(
     () =>
@@ -289,6 +335,17 @@ export function CustomerSlipView({ business }: CustomerSlipViewProps) {
       ? ''
       : `slip-theme-${resolvedTheme.styleVariant}`;
 
+  if (photosPageOpen) {
+    return (
+      <SlipPhotosPage
+        config={effectiveConfig}
+        themeVars={themeVars}
+        variantClass={variantClass}
+        onBack={handleClosePhotosPage}
+      />
+    );
+  }
+
   if (!activePackage) {
     return (
       <div
@@ -380,6 +437,7 @@ export function CustomerSlipView({ business }: CustomerSlipViewProps) {
           estimate={estimate}
           restoredFromShare={initialParsed.restoredFromShare}
           onUpdateContext={handleUpdateContext}
+          onOpenPhotos={handleOpenPhotosPage}
         />
 
         <main>

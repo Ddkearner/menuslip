@@ -202,12 +202,45 @@
         "status",
         "createdAt"
       ]
+    },
+    "CatererManager": {
+      "title": "CatererManager",
+      "description": "Verified owner or staff Google account authorized to manage a single catering business at /<slug>/manage.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 120,
+          "pattern": "^[a-z0-9._%+\\-]+@[a-z0-9.\\-]+\\.[a-z]{2,}$",
+          "description": "Lowercased Google account email authorized for this business."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["manager"]
+        },
+        "addedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Firebase Auth UID of the superadmin who granted access."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["email", "role", "addedBy", "createdAt"]
     }
   },
   "firestore": {
     "/caterers/{catererId}": {
       "schema": { "$ref": "#/entities/CatererBusiness" },
-      "description": "Publicly readable published catering business menus; writable only by verified superadmins."
+      "description": "Publicly readable published catering business menus; writable by verified superadmins and business managers assigned to that specific business."
+    },
+    "/caterers/{catererId}/managers/{managerEmail}": {
+      "schema": { "$ref": "#/entities/CatererManager" },
+      "description": "Isolated per-business manager allowlist (PII separated from public caterer document). Managed strictly by superadmins; managers can only verify their own membership record."
     },
     "/admins/{adminUid}": {
       "schema": { "$ref": "#/entities/AdminUser" },

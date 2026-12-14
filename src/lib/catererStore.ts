@@ -683,3 +683,163 @@ export async function deleteOnboardingRequestForAdmin(
     handleFirestoreError(error, OperationType.DELETE, docPath);
   }
 }
+
+const MANAGER_EMAIL_REGEX = /^[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}$/;
+
+export function normalizeManagerEmail(raw: string): string {
+  return raw.trim().toLowerCase();
+}
+
+export function isValidManagerEmail(raw: string): boolean {
+  const clean = normalizeManagerEmail(raw);
+  return clean.length >= 5 && clean.length <= 120 && MANAGER_EMAIL_REGEX.test(clean);
+}
+
+export async function listBusinessManagersForAdmin(
+  slug: string,
+  user: User
+): Promise<string[]> {
+  if (!user.emailVerified) return [];
+  const path = `caterers/${slug}/managers`;
+  try {
+    const q = query(collection(db, path), orderBy(documentId()), limit(25));
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => d.id);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function addBusinessManagerForAdmin(
+  slug: string,
+  rawEmail: string,
+  user: User
+): Promise<string> {
+  if (!user.emailVerified) {
+    throw new Error('Verified admin sign-in required.');
+  }
+  const email = normalizeManagerEmail(rawEmail);
+  if (!isValidManagerEmail(email)) {
+    throw new Error('Enter a valid Google email address.');
+  }
+  const docPath = `caterers/${slug}/managers/${email}`;
+  try {
+    await setDoc(doc(db, 'caterers', slug, 'managers', email), {
+      email,
+      role: 'manager',
+      addedBy: user.uid,
+      createdAt: serverTimestamp(),
+    });
+    return email;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, docPath);
+  }
+}
+
+export async function removeBusinessManagerForAdmin(
+  slug: string,
+  email: string,
+  user: User
+): Promise<void> {
+  if (!user.emailVerified) {
+    throw new Error('Verified admin sign-in required.');
+  }
+  const clean = normalizeManagerEmail(email);
+  const docPath = `caterers/${slug}/managers/${clean}`;
+  try {
+    await deleteDoc(doc(db, 'caterers', slug, 'managers', clean));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, docPath);
+  }
+}
+
+export async function checkCanManageBusiness(
+  slug: string,
+  user: User | null
+): Promise<{ allowed: boolean; isSuperadmin: boolean }> {
+  if (!user || !user.emailVerified || !user.email) {
+    return { allowed: false, isSuperadmin: false };
+  }
+  const isAdminUser = await checkIsCloudAdmin(user);
+  if (isAdminUser) {
+    return { allowed: true, isSuperadmin: true };
+  }
+  const cleanEmail = normalizeManagerEmail(user.email);
+  if (!isValidManagerEmail(cleanEmail)) {
+    return { allowed: false, isSuperadmin: false };
+  }
+  try {
+    const snap = await getDoc(doc(db, 'caterers', slug, 'managers', cleanEmail));
+    return { allowed: snap.exists(), isSuperadmin: false };
+  } catch {
+    return { allowed: false, isSuperadmin: false };
+  }
+}
+
+export async function fetchBusinessForManager(
+  slug: string,
+  user: User
+): Promise<CatererBusiness | null> {
+  if (!user.emailVerified) return null;
+  const docPath = `caterers/${slug}`;
+  try {
+    const snap = await getDoc(doc(db, 'caterers', slug));
+    if (!snap.exists()) return null;
+    const data = snap.data() as CatererBusiness;
+    return { ...data, slug: snap.id, syncedToCloud: true };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, docPath);
+  }
+}
+
+export async function saveBusinessForManager(
+  biz: CatererBusiness,
+  user: User
+): Promise<CatererBusiness> {
+  if (!user.emailVerified) {
+    throw new Error('Verified Google sign-in required.');
+  }
+
+  const sanitized = sanitizeBusinessForFirestore(biz);
+  const payloadBytes = new TextEncoder().encode(JSON.stringify(sanitized)).length;
+  if (payloadBytes > MAX_FIRESTORE_DOC_BYTES) {
+    throw new Error(
+      'Document is too large (exceeds 920 KB). Remove a few gallery photos or use smaller images.'
+    );
+  }
+
+  const docPath = `caterers/${sanitized.slug}`;
+  const docRef = doc(db, 'caterers', sanitized.slug);
+
+  try {
+    await updateDoc(docRef, {
+      brandName: sanitized.brandName,
+      city: sanitized.city,
+      serviceWindowNote: sanitized.serviceWindowNote,
+      whatsappNumber: sanitized.whatsappNumber,
+      displayPhone: sanitized.displayPhone,
+      operatingMode: sanitized.operatingMode,
+      rangeVariance: sanitized.rangeVariance,
+      taxInclusive: sanitized.taxInclusive,
+      taxRate: sanitized.taxRate,
+      dishBoundaryMode: sanitized.dishBoundaryMode,
+      disclaimer: sanitized.disclaimer,
+      themePreset: sanitized.themePreset,
+      customAccent: sanitized.customAccent,
+      isPublished: sanitized.isPublished,
+      gallery: sanitized.gallery,
+      packages: sanitized.packages,
+      dishes: sanitized.dishes,
+      addOns: sanitized.addOns,
+      updatedAt: serverTimestamp(),
+    });
+
+    return {
+      ...sanitized,
+      ownerId: biz.ownerId,
+      syncedToCloud: true,
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, docPath);
+  }
+}

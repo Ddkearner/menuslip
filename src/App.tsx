@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { CustomerSlipView } from './components/CustomerSlipView';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { LandingPage } from './components/LandingPage';
+import { BusinessManagePortal } from './components/portal/BusinessManagePortal';
 import { SuperadminApp } from './components/superadmin/SuperadminApp';
 import {
   fetchCustomerBusiness,
@@ -13,27 +14,34 @@ const SECRET_SUPERADMIN_PATH = '/12452084';
 
 function parseRoute(pathname: string, search: string): {
   isSuperadmin: boolean;
+  isManagePortal: boolean;
   businessSlug: string | null;
 } {
   const normalizedPath = pathname.replace(/\/+$/, '') || '/';
   if (normalizedPath === SECRET_SUPERADMIN_PATH) {
-    return { isSuperadmin: true, businessSlug: null };
+    return { isSuperadmin: true, isManagePortal: false, businessSlug: null };
   }
 
   const params = new URLSearchParams(search);
   const querySlug = params.get('c')?.trim() || null;
   if (querySlug) {
-    return { isSuperadmin: false, businessSlug: querySlug };
+    return {
+      isSuperadmin: false,
+      isManagePortal: params.get('manage') === '1',
+      businessSlug: querySlug,
+    };
   }
 
   if (normalizedPath !== '/') {
-    const seg = normalizedPath.slice(1).split('/')[0];
+    const segments = normalizedPath.slice(1).split('/').filter(Boolean);
+    const seg = segments[0];
     if (seg) {
-      return { isSuperadmin: false, businessSlug: seg };
+      const isManagePortal = segments[1] === 'manage';
+      return { isSuperadmin: false, isManagePortal, businessSlug: seg };
     }
   }
 
-  return { isSuperadmin: false, businessSlug: null };
+  return { isSuperadmin: false, isManagePortal: false, businessSlug: null };
 }
 
 export default function App() {
@@ -44,7 +52,7 @@ export default function App() {
     getDefaultBusiness()
   );
   const [loadingCustomer, setLoadingCustomer] = useState(
-    !route.isSuperadmin && Boolean(route.businessSlug)
+    !route.isSuperadmin && !route.isManagePortal && Boolean(route.businessSlug)
   );
   const [notFound, setNotFound] = useState(false);
 
@@ -60,6 +68,14 @@ export default function App() {
     if (route.isSuperadmin) {
       document.title = 'Menuslip Superadmin';
       document.documentElement.style.backgroundColor = '#f5f5f7';
+      return;
+    }
+
+    if (route.isManagePortal && route.businessSlug) {
+      document.title = 'Business Portal — Menuslip';
+      document.documentElement.style.backgroundColor = '#f5f5f7';
+      setLoadingCustomer(false);
+      setNotFound(false);
       return;
     }
 
@@ -96,7 +112,7 @@ export default function App() {
     return () => {
       active = false;
     };
-  }, [route.isSuperadmin, route.businessSlug]);
+  }, [route.isSuperadmin, route.isManagePortal, route.businessSlug]);
 
   const handleNavigateToCustomerSlip = (slug: string) => {
     const targetPath = `/${slug}`;
@@ -111,13 +127,18 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'auto' });
   };
 
-  const isLanding = !route.isSuperadmin && !route.businessSlug;
+  const isLanding = !route.isSuperadmin && !route.isManagePortal && !route.businessSlug;
 
   return (
     <ErrorBoundary>
       {route.isSuperadmin ? (
         <SuperadminApp
           onNavigateToCustomerSlip={handleNavigateToCustomerSlip}
+        />
+      ) : route.isManagePortal && route.businessSlug ? (
+        <BusinessManagePortal
+          slug={route.businessSlug}
+          onOpenCustomerSlip={handleNavigateToCustomerSlip}
         />
       ) : isLanding ? (
         <LandingPage />

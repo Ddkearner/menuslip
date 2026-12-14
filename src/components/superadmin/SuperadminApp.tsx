@@ -476,6 +476,8 @@ export function SuperadminApp({
           business={editingBusiness}
           saving={saving}
           saveFeedback={saveFeedback}
+          isSuperadmin={true}
+          currentUser={user}
           onSave={handleSaveBusiness}
           onDelete={handleDeleteBusiness}
           onBack={() => setEditingSlug(null)}

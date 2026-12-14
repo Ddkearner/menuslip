@@ -282,6 +282,11 @@ export function buildShareableUrl(
   const url = new URL(window.location.href);
   const existingQuerySlug = url.searchParams.get('c');
   url.search = '';
+  if (url.pathname.replace(/\/+$/, '').endsWith('/photos')) {
+    url.pathname =
+      url.pathname.replace(/\/photos\/?$/, '') ||
+      (businessSlug ? `/${businessSlug}` : '/');
+  }
   if (url.pathname === '/' && (existingQuerySlug || businessSlug)) {
     url.searchParams.set('c', existingQuerySlug || businessSlug || '');
   }
