@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { formatINR, resolveGuestSlab } from '../lib/calculator';
+import { getSlipStrings } from '../lib/slipI18n';
 import type { CatererConfig, DietPreference } from '../types/menuslip';
 
 interface PackageSelectorProps {
@@ -17,6 +18,7 @@ export function PackageSelector({
   contextDiet,
   onSelectPackage,
 }: PackageSelectorProps) {
+  const strings = getSlipStrings(config.slipLanguage);
   const [showDetails, setShowDetails] = useState(false);
 
   const activePackage =
@@ -42,7 +44,7 @@ export function PackageSelector({
           id="pkg-heading"
           className="text-[13px] font-medium text-[var(--ink-secondary)]"
         >
-          Package
+          {strings.packageHeading}
         </h2>
         {hasDetailsContent && (
           <button
@@ -143,8 +145,21 @@ export function PackageSelector({
               )}
 
               <p className="mt-1 text-[12px] text-[var(--ink-secondary)] tabular-nums">
-                {totalDishes} {totalDishes === 1 ? 'dish' : 'dishes'}
+                {totalDishes} {totalDishes === 1 ? 'dish' : strings.dishesUnit}
+                {pkg.fixedItems && pkg.fixedItems.length > 0
+                  ? ` + ${pkg.fixedItems.length} fixed`
+                  : ''}
               </p>
+
+              {config.operatingMode === 'A' &&
+                config.allowSplitDietGuests &&
+                contextDiet === 'veg-nonveg' &&
+                pkg.nonVegRateAddOn &&
+                pkg.nonVegRateAddOn > 0 && (
+                  <p className="mt-0.5 text-[11px] text-[var(--ink-secondary)] tabular-nums">
+                    Non-Veg +{formatINR(pkg.nonVegRateAddOn)}{strings.perPlate}
+                  </p>
+                )}
             </button>
           );
         })}

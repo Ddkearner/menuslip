@@ -6,18 +6,15 @@ export type DietPreference = 'veg' | 'veg-nonveg' | 'jain';
 
 export type DishDiet = 'veg' | 'non-veg' | 'egg';
 
-export type GalleryCategory =
-  | 'Buffet Setup'
-  | 'Live Counters'
-  | 'Crockery Quality'
-  | 'Past Events';
+export type CatalogType = 'packages' | 'bulk' | 'hybrid';
+
+export type SlipLanguage = 'en' | 'hi' | 'hinglish';
+
+export type OrderMode = 'packages' | 'bulk';
 
 export interface GalleryPhoto {
   id: string;
-  category: GalleryCategory;
   src: string;
-  caption: string;
-  guestsContext: string;
 }
 
 export interface GuestSlab {
@@ -46,6 +43,8 @@ export interface PackageDefinition {
   slots: SlotRule[];
   inclusions: string[];
   exclusions: string[];
+  fixedItems?: string[];
+  nonVegRateAddOn?: number;
 }
 
 export interface DishItem {
@@ -55,6 +54,20 @@ export interface DishItem {
   diet: DishDiet;
   jainAvailable: boolean;
   premiumUpgradePerGuest?: number;
+  note?: string;
+}
+
+export interface BulkCatalogItem {
+  id: string;
+  category: string;
+  name: string;
+  diet: DishDiet;
+  jainAvailable: boolean;
+  unitLabel: string;
+  rate: number;
+  minQty?: number;
+  step?: number;
+  servesHint?: string;
   note?: string;
 }
 
@@ -100,6 +113,11 @@ export interface CatererConfig {
   disclaimer: string;
   themePreset?: ThemePresetId;
   customAccent?: string;
+  catalogType?: CatalogType;
+  allowSplitDietGuests?: boolean;
+  allowMultiSession?: boolean;
+  slipLanguage?: SlipLanguage;
+  bulkItems?: BulkCatalogItem[];
   gallery: GalleryPhoto[];
   galleryCount?: number;
   packages: PackageDefinition[];
@@ -126,6 +144,14 @@ export interface OnboardingRequest {
 
 export type MealSlot = '' | 'Breakfast' | 'Lunch' | 'Hi-Tea' | 'Dinner';
 
+export interface EventSession {
+  id: string;
+  label: string;
+  date: string;
+  mealSlot?: MealSlot;
+  guests: number;
+}
+
 export interface EventContext {
   eventType: string;
   eventDate: string;
@@ -134,12 +160,17 @@ export interface EventContext {
   notes?: string;
   guestCount: number;
   diet: DietPreference;
+  vegGuests?: number;
+  nonVegGuests?: number;
+  extraSessions?: EventSession[];
 }
 
 export interface SelectionState {
   context: EventContext;
   packageId: string;
+  orderMode?: OrderMode;
   selectedDishIds: string[];
+  bulkQuantities?: Record<string, number>;
   selectedAddOnIds: string[];
   unitAddOnQuantities: Record<string, number>;
 }
@@ -156,11 +187,25 @@ export interface SlotBreakdown {
   premiumSurchargePerGuest: number;
 }
 
+export interface SelectedBulkLine {
+  item: BulkCatalogItem;
+  quantity: number;
+  subtotal: number;
+}
+
 export interface EstimateBreakdown {
   enteredGuests: number;
   minGuests: number;
   effectiveGuests: number;
   isBelowMinGuests: boolean;
+  isSplitDiet?: boolean;
+  vegGuests?: number;
+  nonVegGuests?: number;
+  nonVegPlateRate?: number;
+  bulkOrderMode?: boolean;
+  bulkSubtotal?: number;
+  selectedBulkItems?: SelectedBulkLine[];
+  totalBulkCount?: number;
   baseRatePerGuest: number;
   activeSlabLabel: string;
   extraDishPerGuest: number;

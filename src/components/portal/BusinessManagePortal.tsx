@@ -4,11 +4,8 @@ import {
   Check,
   Copy,
   ExternalLink,
-  Image,
-  Link2,
   Lock,
   LogOut,
-  SlidersHorizontal,
   X,
 } from 'lucide-react';
 import {
@@ -19,16 +16,13 @@ import {
 } from '../../lib/catererStore';
 import { auth, googleProvider } from '../../lib/firebaseAuth';
 import type { CatererBusiness } from '../../types/menuslip';
-import { BusinessEditor, type EditorStep } from '../superadmin/BusinessEditor';
+import { BusinessEditor } from '../superadmin/BusinessEditor';
 import { MenuslipLogo } from '../MenuslipLogo';
-import { StaffPrefillBuilder } from './StaffPrefillBuilder';
 
 interface BusinessManagePortalProps {
   slug: string;
   onOpenCustomerSlip: (slug: string) => void;
 }
-
-type PortalTab = 'prefill' | 'editor' | 'photos';
 
 export function BusinessManagePortal({
   slug,
@@ -43,13 +37,6 @@ export function BusinessManagePortal({
 
   const [business, setBusiness] = useState<CatererBusiness | null>(null);
   const [loadingBusiness, setLoadingBusiness] = useState(false);
-  const [activeTab, setActiveTab] = useState<PortalTab>('prefill');
-  const [editorStepRequest, setEditorStepRequest] = useState<{
-    step: EditorStep;
-    nonce: number;
-  }>({ step: 1, nonce: 0 });
-  const [editorDirty, setEditorDirty] = useState(false);
-  const [pendingTab, setPendingTab] = useState<PortalTab | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveFeedback, setSaveFeedback] = useState<string | null>(null);
   const [copiedMainLink, setCopiedMainLink] = useState(false);
@@ -188,22 +175,6 @@ export function BusinessManagePortal({
     }
   };
 
-  const isEditorVisible = activeTab === 'editor' || activeTab === 'photos';
-
-  const switchTab = (next: PortalTab) => {
-    if (next === 'prefill' && isEditorVisible && editorDirty) {
-      setPendingTab('prefill');
-      return;
-    }
-    setPendingTab(null);
-    setActiveTab(next);
-    if (next === 'photos') {
-      setEditorStepRequest((prev) => ({ step: 6, nonce: prev.nonce + 1 }));
-    } else if (next === 'editor' && activeTab === 'photos') {
-      setEditorStepRequest((prev) => ({ step: 1, nonce: prev.nonce + 1 }));
-    }
-  };
-
   if (!authReady || checkingAccess || !authorized) {
     return (
       <div className="superadmin-theme min-h-screen bg-[#f5f5f7] text-[#1d1d1f] flex flex-col">
@@ -333,82 +304,6 @@ export function BusinessManagePortal({
         </div>
       </header>
 
-      {/* Portal Mode Switcher: 3 direct tasks (Pre-fill, Menu & Prices, Photos) */}
-      <div className="border-b border-black/[0.08] bg-white">
-        <div className="mx-auto flex h-[48px] max-w-[1160px] items-center gap-1.5 overflow-x-auto no-scrollbar px-4">
-          <button
-            type="button"
-            onClick={() => switchTab('prefill')}
-            className={`inline-flex h-[34px] shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[13px] whitespace-nowrap cursor-pointer transition-colors ${
-              activeTab === 'prefill'
-                ? 'bg-[#1d1d1f] font-medium text-white'
-                : 'text-[#6e6e73] hover:bg-[#f5f5f7] hover:text-[#1d1d1f]'
-            }`}
-          >
-            <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Pre-fill Link</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => switchTab('editor')}
-            className={`inline-flex h-[34px] shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[13px] whitespace-nowrap cursor-pointer transition-colors ${
-              activeTab === 'editor'
-                ? 'bg-[#1d1d1f] font-medium text-white'
-                : 'text-[#6e6e73] hover:bg-[#f5f5f7] hover:text-[#1d1d1f]'
-            }`}
-          >
-            <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Menu &amp; Prices{editorDirty && activeTab !== 'photos' ? '*' : ''}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => switchTab('photos')}
-            className={`inline-flex h-[34px] shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[13px] whitespace-nowrap cursor-pointer transition-colors ${
-              activeTab === 'photos'
-                ? 'bg-[#1d1d1f] font-medium text-white'
-                : 'text-[#6e6e73] hover:bg-[#f5f5f7] hover:text-[#1d1d1f]'
-            }`}
-          >
-            <Image className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Photos{editorDirty && activeTab === 'photos' ? '*' : ''}</span>
-          </button>
-        </div>
-
-        {pendingTab && (
-          <div
-            role="alert"
-            className="border-t border-[#f5d0a9] bg-[#fff8eb] px-4 py-2.5"
-          >
-            <div className="mx-auto flex max-w-[1160px] flex-wrap items-center justify-between gap-2 text-[13px] text-[#7c4a03]">
-              <span>You have unsaved menu or photo changes. Discard them?</span>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setPendingTab(null)}
-                  className="h-[30px] rounded-full border border-[#e0c49f] bg-white px-3 text-[12px] font-medium text-[#1d1d1f] cursor-pointer"
-                >
-                  Stay
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const target = pendingTab;
-                    setPendingTab(null);
-                    setEditorDirty(false);
-                    setActiveTab(target);
-                  }}
-                  className="h-[30px] rounded-full bg-[#b42318] px-3 text-[12px] font-medium text-white cursor-pointer"
-                >
-                  Discard &amp; Switch
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
-      </div>
-
       {error && (
         <div
           role="alert"
@@ -430,8 +325,6 @@ export function BusinessManagePortal({
         <div className="flex min-h-[50vh] items-center justify-center px-4 text-[14px] text-[#6e6e73]">
           {loadingBusiness ? 'Loading business...' : 'Business unavailable.'}
         </div>
-      ) : activeTab === 'prefill' ? (
-        <StaffPrefillBuilder business={business} />
       ) : (
         <BusinessEditor
           key={business.slug}
@@ -439,13 +332,9 @@ export function BusinessManagePortal({
           saving={saving}
           saveFeedback={saveFeedback}
           isSuperadmin={false}
+          portalMode={true}
           hideBackButton={true}
           compactHeader={true}
-          requestedStep={editorStepRequest}
-          onStepChange={(nextStep) => {
-            setActiveTab(nextStep === 6 ? 'photos' : 'editor');
-          }}
-          onDirtyChange={setEditorDirty}
           onSave={handleSave}
           onOpenCustomerPreview={onOpenCustomerSlip}
         />

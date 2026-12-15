@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Check, ChevronDown, Minus, Plus } from 'lucide-react';
 import { formatINR } from '../lib/calculator';
+import { getSlipStrings } from '../lib/slipI18n';
 import type { CatererConfig } from '../types/menuslip';
 
 interface AddOnSelectorProps {
@@ -18,6 +19,7 @@ export function AddOnSelector({
   onToggleAddOn,
   onChangeUnitQuantity,
 }: AddOnSelectorProps) {
+  const strings = getSlipStrings(config.slipLanguage);
   const [expanded, setExpanded] = useState(false);
 
   if (config.addOns.length === 0) return null;
@@ -40,7 +42,7 @@ export function AddOnSelector({
             id="addons-heading"
             className="text-[15px] font-medium text-[var(--ink-primary)]"
           >
-            Add-Ons
+            {strings.addOnsHeading}
           </span>
           <div className="flex items-center gap-2 shrink-0">
             <span

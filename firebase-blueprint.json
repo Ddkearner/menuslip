@@ -102,6 +102,28 @@
           "type": "array",
           "description": "Bounded list (max 30) of flat, per-guest, unit, and quote add-ons."
         },
+        "catalogType": {
+          "type": "string",
+          "enum": ["packages", "bulk", "hybrid"],
+          "description": "Optional business model: per-plate packages, bulk/by-kg/boxes, or hybrid (both)."
+        },
+        "allowSplitDietGuests": {
+          "type": "boolean",
+          "description": "Optional flag enabling split Veg + Non-Veg guest counts on mixed-diet menus."
+        },
+        "allowMultiSession": {
+          "type": "boolean",
+          "description": "Optional flag allowing families to attach multiple functions/meals (e.g. Mehendi, Wedding) to one inquiry."
+        },
+        "slipLanguage": {
+          "type": "string",
+          "enum": ["en", "hi", "hinglish"],
+          "description": "Optional customer-facing slip UI language."
+        },
+        "bulkItems": {
+          "type": "array",
+          "description": "Optional bounded list (max 120) of bulk/by-kg/meal-box/tray items."
+        },
         "ownerId": {
           "type": "string",
           "minLength": 1,

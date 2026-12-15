@@ -1,7 +1,9 @@
 import type {
   CatererConfig,
   DietPreference,
+  EventSession,
   MealSlot,
+  OrderMode,
   SelectionState,
 } from '../types/menuslip';
 
@@ -13,7 +15,10 @@ function getStorageKey(slug: string): string {
 
 interface EncodedCompactState {
   p: string; // packageId
+  om?: OrderMode; // orderMode ('packages' | 'bulk')
   g: number; // guestCount
+  vg?: number; // vegGuests
+  nvg?: number; // nonVegGuests
   d: DietPreference; // diet
   e?: string; // eventType
   dt?: string; // eventDate
@@ -21,8 +26,10 @@ interface EncodedCompactState {
   l?: string; // locality
   n?: string; // notes
   ds: string[]; // dishIds
+  bk?: Record<string, number>; // bulkQuantities
   a?: string[]; // addOnIds
   u?: Record<string, number>; // unit quantities
+  es?: EventSession[]; // extraSessions
 }
 
 function normalizeMealSlot(raw: unknown): MealSlot {
@@ -55,11 +62,18 @@ function fromBase64Url(token: string): string {
   return new TextDecoder().decode(bytes);
 }
 
-export function getDefaultDietForConfig(config: CatererConfig): DietPreference {
-  const hasNonVegOrEgg = config.dishes.some(
+export function configHasNonVegOrEgg(config: CatererConfig): boolean {
+  const inDishes = config.dishes.some(
     (d) => d.diet === 'non-veg' || d.diet === 'egg'
   );
-  return hasNonVegOrEgg ? 'veg-nonveg' : 'veg';
+  if (inDishes) return true;
+  return (config.bulkItems ?? []).some(
+    (b) => b.diet === 'non-veg' || b.diet === 'egg'
+  );
+}
+
+export function getDefaultDietForConfig(config: CatererConfig): DietPreference {
+  return configHasNonVegOrEgg(config) ? 'veg-nonveg' : 'veg';
 }
 
 export function getDefaultSelection(config: CatererConfig): SelectionState {
@@ -75,9 +89,12 @@ export function getDefaultSelection(config: CatererConfig): SelectionState {
       notes: '',
       guestCount: Math.max(50, defaultPkg?.minGuests ?? 50),
       diet: getDefaultDietForConfig(config),
+      extraSessions: [],
     },
     packageId: defaultPkg?.id ?? '',
+    orderMode: config.catalogType === 'bulk' ? 'bulk' : 'packages',
     selectedDishIds: [],
+    bulkQuantities: {},
     selectedAddOnIds: [],
     unitAddOnQuantities: {},
   };
@@ -94,11 +111,10 @@ function decodeTokenToSelection(
       ? (parsed.p as string)
       : fallback.packageId;
     const dishMap = new Map(config.dishes.map((d) => [d.id, d]));
+    const validBulkMap = new Map((config.bulkItems ?? []).map((b) => [b.id, b]));
     const validAddOnSet = new Set(config.addOns.map((a) => a.id));
 
-    const hasNonVegOrEgg = config.dishes.some(
-      (d) => d.diet === 'non-veg' || d.diet === 'egg'
-    );
+    const hasNonVegOrEgg = configHasNonVegOrEgg(config);
     let diet: DietPreference =
       parsed.d === 'veg' || parsed.d === 'veg-nonveg' || parsed.d === 'jain'
         ? parsed.d
@@ -117,6 +133,69 @@ function decodeTokenToSelection(
         })
       : [];
 
+    const bulkQuantities =
+      parsed.bk && typeof parsed.bk === 'object'
+        ? Object.fromEntries(
+            Object.entries(parsed.bk).filter(([k, v]) => {
+              const item = validBulkMap.get(k);
+              if (!item || typeof v !== 'number' || !Number.isFinite(v) || v <= 0) {
+                return false;
+              }
+              if (diet === 'veg' && item.diet !== 'veg') return false;
+              if (diet === 'jain' && (item.diet !== 'veg' || !item.jainAvailable)) {
+                return false;
+              }
+              return true;
+            })
+          )
+        : {};
+
+    let orderMode: OrderMode = fallback.orderMode ?? 'packages';
+    if (config.catalogType === 'bulk') {
+      orderMode = 'bulk';
+    } else if (config.catalogType === 'hybrid') {
+      orderMode = parsed.om === 'bulk' ? 'bulk' : 'packages';
+    } else {
+      orderMode = 'packages';
+    }
+
+    const validSplit =
+      Boolean(config.allowSplitDietGuests) &&
+      diet === 'veg-nonveg' &&
+      (typeof parsed.vg === 'number' || typeof parsed.nvg === 'number');
+    const vegGuests = validSplit
+      ? Math.max(0, Math.min(2000, Math.round(parsed.vg ?? 0)))
+      : undefined;
+    const nonVegGuests = validSplit
+      ? Math.max(0, Math.min(2000, Math.round(parsed.nvg ?? 0)))
+      : undefined;
+
+    const guestCount = validSplit
+      ? Math.max(1, (vegGuests ?? 0) + (nonVegGuests ?? 0))
+      : typeof parsed.g === 'number' && Number.isFinite(parsed.g) && parsed.g >= 1
+        ? Math.min(2000, Math.round(parsed.g))
+        : fallback.context.guestCount;
+
+    const extraSessions: EventSession[] =
+      config.allowMultiSession && Array.isArray(parsed.es)
+        ? parsed.es
+            .slice(0, 5)
+            .filter(
+              (s): s is EventSession =>
+                Boolean(s && typeof s === 'object' && typeof s.label === 'string')
+            )
+            .map((s, idx) => ({
+              id: typeof s.id === 'string' && s.id ? s.id.slice(0, 24) : `sess-${idx + 1}`,
+              label: s.label.trim().slice(0, 40),
+              date: typeof s.date === 'string' ? s.date.slice(0, 20) : '',
+              mealSlot: normalizeMealSlot(s.mealSlot),
+              guests:
+                typeof s.guests === 'number' && Number.isFinite(s.guests) && s.guests >= 1
+                  ? Math.min(2000, Math.round(s.guests))
+                  : 50,
+            }))
+        : [];
+
     return {
       context: {
         eventType: typeof parsed.e === 'string' ? parsed.e.slice(0, 80) : '',
@@ -124,14 +203,15 @@ function decodeTokenToSelection(
         mealSlot: normalizeMealSlot(parsed.m),
         locality: typeof parsed.l === 'string' ? parsed.l.slice(0, 100) : '',
         notes: typeof parsed.n === 'string' ? parsed.n.slice(0, 240) : '',
-        guestCount:
-          typeof parsed.g === 'number' && Number.isFinite(parsed.g) && parsed.g >= 1
-            ? Math.min(2000, Math.round(parsed.g))
-            : fallback.context.guestCount,
+        guestCount,
         diet,
+        ...(validSplit ? { vegGuests, nonVegGuests } : {}),
+        ...(extraSessions.length > 0 ? { extraSessions } : {}),
       },
       packageId: validPkg,
+      orderMode,
       selectedDishIds,
+      bulkQuantities,
       selectedAddOnIds: Array.isArray(parsed.a)
         ? parsed.a.filter((id) => validAddOnSet.has(id))
         : [],
@@ -156,16 +236,32 @@ export function encodeSelectionToken(selection: SelectionState): string {
     d: selection.context.diet,
     ds: selection.selectedDishIds,
   };
+  if (selection.orderMode === 'bulk') payload.om = 'bulk';
+  if (
+    selection.context.diet === 'veg-nonveg' &&
+    (selection.context.vegGuests !== undefined ||
+      selection.context.nonVegGuests !== undefined)
+  ) {
+    payload.vg = Math.max(0, Math.round(selection.context.vegGuests ?? 0));
+    payload.nvg = Math.max(0, Math.round(selection.context.nonVegGuests ?? 0));
+  }
   if (selection.context.eventType.trim()) payload.e = selection.context.eventType.trim();
   if (selection.context.eventDate.trim()) payload.dt = selection.context.eventDate.trim();
   if (selection.context.mealSlot) payload.m = selection.context.mealSlot;
   if (selection.context.locality.trim()) payload.l = selection.context.locality.trim();
   if (selection.context.notes?.trim()) payload.n = selection.context.notes.trim().slice(0, 240);
+  const activeBulk = Object.fromEntries(
+    Object.entries(selection.bulkQuantities ?? {}).filter(([, qty]) => qty > 0)
+  );
+  if (Object.keys(activeBulk).length > 0) payload.bk = activeBulk;
   if (selection.selectedAddOnIds.length > 0) payload.a = selection.selectedAddOnIds;
   const activeUnits = Object.fromEntries(
     Object.entries(selection.unitAddOnQuantities).filter(([, qty]) => qty > 0)
   );
   if (Object.keys(activeUnits).length > 0) payload.u = activeUnits;
+  if (selection.context.extraSessions && selection.context.extraSessions.length > 0) {
+    payload.es = selection.context.extraSessions.slice(0, 5);
+  }
 
   return toBase64Url(JSON.stringify(payload));
 }
@@ -212,9 +308,12 @@ export function parseInitialStateFromUrl(
     }
   }
 
-  // 2. Sales staff pre-fill params (?pax=50&diet=veg&date=...&meal=...&area=...&notes=...&pkg=gold)
+  // 2. Sales staff pre-fill params (?pax=50&diet=veg&date=...&meal=...&area=...&notes=...&pkg=gold&vg=30&nvg=20&mode=bulk)
   const hasStaffPrefill =
     params.has('pax') ||
+    params.has('vg') ||
+    params.has('nvg') ||
+    params.has('mode') ||
     params.has('diet') ||
     params.has('date') ||
     params.has('meal') ||
@@ -247,6 +346,9 @@ export function parseInitialStateFromUrl(
   }
 
   const paxParam = params.get('pax');
+  const vgParam = params.get('vg');
+  const nvgParam = params.get('nvg');
+  const modeParam = params.get('mode')?.toLowerCase();
   const dietParam = params.get('diet')?.toLowerCase();
   const dateParam = params.get('date');
   const mealParam = params.get('meal');
@@ -263,9 +365,7 @@ export function parseInitialStateFromUrl(
     }
   }
 
-  const hasNonVegOrEgg = config.dishes.some(
-    (d) => d.diet === 'non-veg' || d.diet === 'egg'
-  );
+  const hasNonVegOrEgg = configHasNonVegOrEgg(config);
   let diet: DietPreference = fallback.context.diet;
   if (dietParam === 'veg' || dietParam === 'pure-veg') {
     diet = 'veg';
@@ -278,6 +378,27 @@ export function parseInitialStateFromUrl(
     diet = 'veg-nonveg';
   }
 
+  let vegGuests: number | undefined;
+  let nonVegGuests: number | undefined;
+  if (
+    config.allowSplitDietGuests &&
+    diet === 'veg-nonveg' &&
+    (vgParam !== null || nvgParam !== null)
+  ) {
+    const vgNum = Number.parseInt(vgParam ?? '0', 10);
+    const nvgNum = Number.parseInt(nvgParam ?? '0', 10);
+    vegGuests = Number.isFinite(vgNum) ? Math.max(0, Math.min(2000, vgNum)) : 0;
+    nonVegGuests = Number.isFinite(nvgNum) ? Math.max(0, Math.min(2000, nvgNum)) : 0;
+    guestCount = Math.max(1, vegGuests + nonVegGuests);
+  }
+
+  let orderMode: OrderMode = fallback.orderMode ?? 'packages';
+  if (config.catalogType === 'bulk') {
+    orderMode = 'bulk';
+  } else if (config.catalogType === 'hybrid' && modeParam === 'bulk') {
+    orderMode = 'bulk';
+  }
+
   let packageId = fallback.packageId;
   if (pkgParam && config.packages.some((p) => p.id === pkgParam)) {
     packageId = pkgParam;
@@ -287,7 +408,9 @@ export function parseInitialStateFromUrl(
     selection: {
       ...fallback,
       packageId,
+      orderMode,
       selectedDishIds: [],
+      bulkQuantities: {},
       context: {
         eventType: eventParam ? eventParam.slice(0, 80) : '',
         eventDate: dateParam ? dateParam.slice(0, 20) : '',
@@ -296,6 +419,8 @@ export function parseInitialStateFromUrl(
         notes: notesParam ? notesParam.slice(0, 240) : '',
         guestCount,
         diet,
+        ...(vegGuests !== undefined ? { vegGuests, nonVegGuests } : {}),
+        extraSessions: [],
       },
     },
     consumedUrlParams: true,

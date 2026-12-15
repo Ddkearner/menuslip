@@ -1,14 +1,16 @@
 import type {
   AddOnItem,
   AddOnType,
+  BulkCatalogItem,
+  CatalogType,
   CatererBusiness,
   DishDiet,
   DishItem,
-  GalleryCategory,
   GalleryPhoto,
   GuestSlab,
   OperatingMode,
   PackageDefinition,
+  SlipLanguage,
   SlotRule,
   ThemePresetId,
 } from '../types/menuslip';
@@ -33,13 +35,6 @@ const VALID_THEMES = new Set<ThemePresetId>([
   'slate',
   'saffron',
   'obsidian',
-]);
-
-const VALID_GALLERY_CATEGORIES = new Set<GalleryCategory>([
-  'Buffet Setup',
-  'Live Counters',
-  'Crockery Quality',
-  'Past Events',
 ]);
 
 const VALID_ADDON_TYPES = new Set<AddOnType>([
@@ -313,10 +308,7 @@ export const SAMPLE_BUSINESS_JSON = {
   gallery: [
     {
       id: 'gal-1',
-      category: 'Buffet Setup',
       src: '/src/assets/images/buffet_chafing_setup_1797249132531.jpg',
-      caption: 'Brass chafing setup with ivory table linen',
-      guestsContext: '80 guests · Indoor banquet',
     },
   ],
 };
@@ -545,6 +537,8 @@ export function parseBusinessJson(
       }
       seenPkgIds.add(id);
       const slots = normalizeSlots(obj.slots);
+      const fixedItems = normalizeStringList(obj.fixedItems);
+      const nonVegAddOnNum = Math.max(0, Math.round(asNumber(obj.nonVegRateAddOn, 0)));
       parsedPackages.push({
         id,
         name,
@@ -555,6 +549,8 @@ export function parseBusinessJson(
         slots: slots.length > 0 ? slots : base.packages[0]?.slots ?? [],
         inclusions: normalizeStringList(obj.inclusions),
         exclusions: normalizeStringList(obj.exclusions),
+        ...(fixedItems.length > 0 ? { fixedItems } : {}),
+        ...(nonVegAddOnNum > 0 ? { nonVegRateAddOn: nonVegAddOnNum } : {}),
       });
     });
     if (parsedPackages.length > 0) {
@@ -651,22 +647,24 @@ export function parseBusinessJson(
     addOns = parsedAddOns;
   }
 
-  // Gallery (strict URL protocol allowlist)
+  // Gallery (photo-only, strict URL protocol allowlist)
   const rawGallery = root.gallery;
   let gallery: GalleryPhoto[] = base.gallery;
   if (Array.isArray(rawGallery)) {
     const parsedGallery: GalleryPhoto[] = [];
     const seenGalleryIds = new Set<string>();
     rawGallery.slice(0, 12).forEach((entry, idx) => {
-      const obj = asRecord(entry);
-      if (!obj) return;
-      const src = asString(obj.src ?? obj.url, '');
+      let src = '';
+      let baseId = `gal-${idx + 1}`;
+      if (typeof entry === 'string') {
+        src = entry.trim();
+      } else {
+        const obj = asRecord(entry);
+        if (!obj) return;
+        src = asString(obj.src ?? obj.url, '');
+        baseId = asString(obj.id, `gal-${idx + 1}`);
+      }
       if (!src || !isSafeImageSrc(src)) return;
-      const rawCat = asString(obj.category, 'Buffet Setup') as GalleryCategory;
-      const category: GalleryCategory = VALID_GALLERY_CATEGORIES.has(rawCat)
-        ? rawCat
-        : 'Buffet Setup';
-      const baseId = asString(obj.id, `gal-${idx + 1}`);
       let id = baseId;
       let suffix = 2;
       while (seenGalleryIds.has(id)) {
@@ -674,16 +672,67 @@ export function parseBusinessJson(
         suffix += 1;
       }
       seenGalleryIds.add(id);
-      parsedGallery.push({
-        id,
-        category,
-        src,
-        caption: asString(obj.caption, 'Event setup photo').slice(0, 140),
-        guestsContext: asString(obj.guestsContext, '60 guests').slice(0, 80),
-      });
+      parsedGallery.push({ id, src });
     });
     gallery = parsedGallery;
   }
+
+  // Bulk / Box / By-KG items
+  const rawBulk = root.bulkItems ?? root.bulkMenu;
+  let bulkItems: BulkCatalogItem[] = base.bulkItems ?? [];
+  if (Array.isArray(rawBulk)) {
+    const parsedBulk: BulkCatalogItem[] = [];
+    const seenBulkIds = new Set<string>();
+    rawBulk.slice(0, 120).forEach((entry, idx) => {
+      const obj = asRecord(entry);
+      if (!obj) return;
+      const name = asString(obj.name, '').slice(0, 80);
+      if (!name) return;
+      const baseId =
+        asString(obj.id) || `bulk-${idx + 1}-${slugifyBrandName(name).slice(0, 20)}`;
+      let id = baseId;
+      let suffix = 2;
+      while (seenBulkIds.has(id)) {
+        id = `${baseId}-${suffix}`;
+        suffix += 1;
+      }
+      seenBulkIds.add(id);
+      const diet = normalizeDiet(obj.diet);
+      const servesHint = asString(obj.servesHint, '').slice(0, 60);
+      const note = asString(obj.note ?? obj.description, '').slice(0, 120);
+      parsedBulk.push({
+        id,
+        category: asString(obj.category, 'Specials').slice(0, 48),
+        name,
+        diet,
+        jainAvailable:
+          typeof obj.jainAvailable === 'boolean' ? obj.jainAvailable : diet === 'veg',
+        unitLabel: asString(obj.unitLabel ?? obj.unit, 'kg').slice(0, 24),
+        rate: Math.max(0, Math.round(asNumber(obj.rate ?? obj.price, 0))),
+        minQty: Math.max(0.25, asNumber(obj.minQty, 1)),
+        step: Math.max(0.25, asNumber(obj.step, 1)),
+        ...(servesHint ? { servesHint } : {}),
+        ...(note ? { note } : {}),
+      });
+    });
+    bulkItems = parsedBulk;
+  }
+
+  const rawCatalogType = asString(root.catalogType).toLowerCase();
+  const catalogType: CatalogType =
+    rawCatalogType === 'bulk' || rawCatalogType === 'hybrid'
+      ? rawCatalogType
+      : rawCatalogType === 'packages'
+        ? 'packages'
+        : base.catalogType ?? 'packages';
+
+  const rawLang = asString(root.slipLanguage).toLowerCase();
+  const slipLanguage: SlipLanguage =
+    rawLang === 'hi' || rawLang === 'hinglish'
+      ? rawLang
+      : rawLang === 'en'
+        ? 'en'
+        : base.slipLanguage ?? 'en';
 
   const business: CatererBusiness = {
     ...base,
@@ -710,6 +759,17 @@ export function parseBusinessJson(
     disclaimer: asString(root.disclaimer, base.disclaimer).slice(0, 300),
     themePreset,
     customAccent,
+    catalogType,
+    allowSplitDietGuests:
+      typeof root.allowSplitDietGuests === 'boolean'
+        ? root.allowSplitDietGuests
+        : Boolean(base.allowSplitDietGuests),
+    allowMultiSession:
+      typeof root.allowMultiSession === 'boolean'
+        ? root.allowMultiSession
+        : Boolean(base.allowMultiSession),
+    slipLanguage,
+    bulkItems,
     isPublished:
       typeof root.isPublished === 'boolean' ? root.isPublished : true,
     packages,

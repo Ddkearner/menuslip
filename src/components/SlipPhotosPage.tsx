@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useState, type CSSProperties } from 'react';
 import {
   ArrowLeft,
   ChevronLeft,
@@ -31,7 +31,6 @@ export function SlipPhotosPage({
   const [photos, setPhotos] = useState<GalleryPhoto[]>(config.gallery);
   const [loading, setLoading] = useState<boolean>(needsLazyLoad);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [selectedCategory, setSelectedCategory] = useState<string>('All');
   const [failedIds, setFailedIds] = useState<Record<string, boolean>>({});
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
 
@@ -64,26 +63,6 @@ export function SlipPhotosPage({
     }
   }, [config.gallery, config.galleryCount, loadLazyGallery]);
 
-  const categories = useMemo(() => {
-    const unique: string[] = [];
-    for (const photo of photos) {
-      if (photo.category && !unique.includes(photo.category)) {
-        unique.push(photo.category);
-      }
-    }
-    return unique;
-  }, [photos]);
-
-  const visiblePhotos = useMemo(() => {
-    if (selectedCategory === 'All') return photos;
-    return photos.filter((p) => p.category === selectedCategory);
-  }, [photos, selectedCategory]);
-
-  // Reset lightbox when switching categories
-  useEffect(() => {
-    setLightboxIndex(null);
-  }, [selectedCategory]);
-
   // Keyboard navigation & scroll lock when lightbox is open
   useEffect(() => {
     if (lightboxIndex === null) return;
@@ -95,13 +74,11 @@ export function SlipPhotosPage({
         setLightboxIndex(null);
       } else if (e.key === 'ArrowRight') {
         setLightboxIndex((prev) =>
-          prev === null ? null : (prev + 1) % visiblePhotos.length
+          prev === null ? null : (prev + 1) % photos.length
         );
       } else if (e.key === 'ArrowLeft') {
         setLightboxIndex((prev) =>
-          prev === null
-            ? null
-            : (prev - 1 + visiblePhotos.length) % visiblePhotos.length
+          prev === null ? null : (prev - 1 + photos.length) % photos.length
         );
       }
     };
@@ -110,15 +87,16 @@ export function SlipPhotosPage({
       document.body.style.overflow = prevOverflow;
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [lightboxIndex, visiblePhotos.length]);
+  }, [lightboxIndex, photos.length]);
 
   const activeLightboxPhoto =
-    lightboxIndex !== null ? visiblePhotos[lightboxIndex] ?? null : null;
+    lightboxIndex !== null ? photos[lightboxIndex] ?? null : null;
 
   const hasCallablePhone =
     (config.displayPhone ?? '').replace(/[^\d+]/g, '').length >= 6;
 
   const skeletonCount = Math.min(6, Math.max(2, config.galleryCount ?? 4));
+  const photoCount = loading ? config.galleryCount ?? 0 : photos.length;
 
   return (
     <div
@@ -163,63 +141,22 @@ export function SlipPhotosPage({
             Photos
           </h2>
           <span className="text-[13px] text-[var(--ink-secondary)] tabular-nums">
-            {loading
-              ? `${config.galleryCount ?? 0} ${
-                  (config.galleryCount ?? 0) === 1 ? 'photo' : 'photos'
-                }`
-              : `${visiblePhotos.length} ${
-                  visiblePhotos.length === 1 ? 'photo' : 'photos'
-                }`}
+            {photoCount} {photoCount === 1 ? 'photo' : 'photos'}
             {config.city ? ` · ${config.city}` : ''}
           </span>
         </div>
 
-        {/* Category Filter Tabs (only when multiple categories exist) */}
-        {!loading && categories.length > 1 && (
-          <div
-            role="tablist"
-            aria-label="Filter photos by category"
-            className="mt-4 flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1"
-          >
-            {['All', ...categories].map((cat) => {
-              const active = selectedCategory === cat;
-              return (
-                <button
-                  key={cat}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => setSelectedCategory(cat)}
-                  className={`slip-tap h-[36px] shrink-0 rounded-[6px] px-3.5 text-[13px] whitespace-nowrap cursor-pointer transition-colors ${
-                    active
-                      ? 'bg-[var(--accent)] font-medium text-[var(--accent-ink)]'
-                      : 'border border-[var(--slip-border)] bg-[var(--slip-surface)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
-                  }`}
-                >
-                  {cat}
-                </button>
-              );
-            })}
-          </div>
-        )}
-
-        {/* Loading Skeleton, Error Retry, Empty State, or Photo Grid */}
+        {/* Loading Skeleton, Error Retry, Empty State, or Pure Photo Grid */}
         {loading ? (
           <div
             aria-label="Loading photos"
-            className="mt-5 grid grid-cols-1 gap-6 sm:grid-cols-2"
+            className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4"
           >
             {Array.from({ length: skeletonCount }).map((_, idx) => (
               <div
                 key={idx}
-                className="overflow-hidden rounded-[8px] border border-[var(--slip-border)] bg-[var(--slip-surface)] animate-pulse"
-              >
-                <div className="aspect-[4/3] w-full bg-[var(--slip-highlight)]" />
-                <div className="space-y-2 px-4 py-3">
-                  <div className="h-3.5 w-3/4 rounded bg-[var(--slip-highlight)]" />
-                  <div className="h-3 w-1/2 rounded bg-[var(--slip-highlight)]" />
-                </div>
-              </div>
+                className="aspect-[4/3] overflow-hidden rounded-[8px] border border-[var(--slip-border)] bg-[var(--slip-highlight)] animate-pulse"
+              />
             ))}
           </div>
         ) : errorMessage ? (
@@ -236,69 +173,44 @@ export function SlipPhotosPage({
               <span>Retry</span>
             </button>
           </div>
-        ) : visiblePhotos.length === 0 ? (
+        ) : photos.length === 0 ? (
           <div className="mt-8 rounded-[8px] border border-[var(--slip-border)] bg-[var(--slip-surface)] px-6 py-12 text-center">
             <p className="text-[14px] text-[var(--ink-secondary)]">
               No photos available yet.
             </p>
           </div>
         ) : (
-          <div className="mt-5 grid grid-cols-1 gap-6 sm:grid-cols-2">
-            {visiblePhotos.map((photo, idx) => {
+          <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
+            {photos.map((photo, idx) => {
               const failed = Boolean(failedIds[photo.id]);
               return (
-                <figure
+                <button
                   key={photo.id}
-                  className="overflow-hidden rounded-[8px] border border-[var(--slip-border)] bg-[var(--slip-surface)]"
+                  type="button"
+                  disabled={failed}
+                  onClick={() => setLightboxIndex(idx)}
+                  aria-label={`View photo ${idx + 1} full screen`}
+                  className="group relative block aspect-[4/3] w-full overflow-hidden rounded-[8px] border border-[var(--slip-border)] bg-[var(--slip-highlight)] cursor-zoom-in disabled:cursor-default"
                 >
-                  <button
-                    type="button"
-                    disabled={failed}
-                    onClick={() => setLightboxIndex(idx)}
-                    aria-label={
-                      photo.caption
-                        ? `View full photo: ${photo.caption}`
-                        : `View photo ${idx + 1} full screen`
-                    }
-                    className="group relative block aspect-[4/3] w-full overflow-hidden bg-[var(--slip-highlight)] cursor-zoom-in disabled:cursor-default"
-                  >
-                    {failed ? (
-                      <div className="flex h-full w-full flex-col items-center justify-center gap-2 text-[var(--ink-secondary)]">
-                        <ImageOff className="h-5 w-5 opacity-60" aria-hidden="true" />
-                        <span className="text-[12px]">Photo unavailable</span>
-                      </div>
-                    ) : (
-                      <img
-                        src={photo.src}
-                        alt={photo.caption || `${config.brandName} setup`}
-                        loading="lazy"
-                        decoding="async"
-                        referrerPolicy="no-referrer"
-                        onError={() =>
-                          setFailedIds((prev) => ({ ...prev, [photo.id]: true }))
-                        }
-                        className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
-                      />
-                    )}
-                  </button>
-
-                  {(photo.caption || photo.category || photo.guestsContext) && (
-                    <figcaption className="px-4 py-3">
-                      {photo.caption && (
-                        <p className="text-[14px] font-medium leading-[1.4] text-[var(--ink-primary)]">
-                          {photo.caption}
-                        </p>
-                      )}
-                      {(photo.category || photo.guestsContext) && (
-                        <p className="mt-1 text-[12px] text-[var(--ink-secondary)]">
-                          {[photo.category, photo.guestsContext]
-                            .filter(Boolean)
-                            .join(' · ')}
-                        </p>
-                      )}
-                    </figcaption>
+                  {failed ? (
+                    <div className="flex h-full w-full flex-col items-center justify-center gap-1.5 text-[var(--ink-secondary)]">
+                      <ImageOff className="h-5 w-5 opacity-60" aria-hidden="true" />
+                      <span className="text-[12px]">Photo unavailable</span>
+                    </div>
+                  ) : (
+                    <img
+                      src={photo.src}
+                      alt={`${config.brandName} photo ${idx + 1}`}
+                      loading="lazy"
+                      decoding="async"
+                      referrerPolicy="no-referrer"
+                      onError={() =>
+                        setFailedIds((prev) => ({ ...prev, [photo.id]: true }))
+                      }
+                      className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                    />
                   )}
-                </figure>
+                </button>
               );
             })}
           </div>
@@ -317,7 +229,7 @@ export function SlipPhotosPage({
         </div>
       </main>
 
-      {/* Full-Screen Photo Lightbox */}
+      {/* Full-Screen Photo-Only Lightbox */}
       {activeLightboxPhoto && lightboxIndex !== null && (
         <div
           role="dialog"
@@ -331,7 +243,7 @@ export function SlipPhotosPage({
             onClick={(e) => e.stopPropagation()}
           >
             <span className="text-[13px] text-white/75 tabular-nums">
-              {lightboxIndex + 1} / {visiblePhotos.length}
+              {lightboxIndex + 1} / {photos.length}
             </span>
             <button
               type="button"
@@ -344,16 +256,15 @@ export function SlipPhotosPage({
           </div>
 
           <div
-            className="relative flex flex-1 items-center justify-center px-3 py-2"
+            className="relative flex flex-1 items-center justify-center px-3 pb-[calc(1.5rem+env(safe-area-inset-bottom))]"
             onClick={(e) => e.stopPropagation()}
           >
-            {visiblePhotos.length > 1 && (
+            {photos.length > 1 && (
               <button
                 type="button"
                 onClick={() =>
                   setLightboxIndex(
-                    (lightboxIndex - 1 + visiblePhotos.length) %
-                      visiblePhotos.length
+                    (lightboxIndex - 1 + photos.length) % photos.length
                   )
                 }
                 aria-label="Previous photo"
@@ -365,16 +276,16 @@ export function SlipPhotosPage({
 
             <img
               src={activeLightboxPhoto.src}
-              alt={activeLightboxPhoto.caption || `${config.brandName} setup`}
+              alt={`${config.brandName} photo ${lightboxIndex + 1}`}
               referrerPolicy="no-referrer"
-              className="max-h-[75vh] max-w-full rounded-[6px] object-contain"
+              className="max-h-[82vh] max-w-full rounded-[6px] object-contain"
             />
 
-            {visiblePhotos.length > 1 && (
+            {photos.length > 1 && (
               <button
                 type="button"
                 onClick={() =>
-                  setLightboxIndex((lightboxIndex + 1) % visiblePhotos.length)
+                  setLightboxIndex((lightboxIndex + 1) % photos.length)
                 }
                 aria-label="Next photo"
                 className="absolute right-3 z-10 flex h-[42px] w-[42px] items-center justify-center rounded-full bg-black/55 text-white hover:bg-black/80 cursor-pointer"
@@ -383,32 +294,6 @@ export function SlipPhotosPage({
               </button>
             )}
           </div>
-
-          {(activeLightboxPhoto.caption ||
-            activeLightboxPhoto.category ||
-            activeLightboxPhoto.guestsContext) && (
-            <div
-              className="mx-auto w-full max-w-[680px] px-5 pt-2 pb-[calc(1.25rem+env(safe-area-inset-bottom))] text-center"
-              onClick={(e) => e.stopPropagation()}
-            >
-              {activeLightboxPhoto.caption && (
-                <p className="text-[14px] font-medium leading-[1.4] text-white">
-                  {activeLightboxPhoto.caption}
-                </p>
-              )}
-              {(activeLightboxPhoto.category ||
-                activeLightboxPhoto.guestsContext) && (
-                <p className="mt-1 text-[12px] text-white/70">
-                  {[
-                    activeLightboxPhoto.category,
-                    activeLightboxPhoto.guestsContext,
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')}
-                </p>
-              )}
-            </div>
-          )}
         </div>
       )}
     </div>

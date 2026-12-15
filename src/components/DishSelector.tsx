@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowRight, Check, ChevronDown, Search, X } from 'lucide-react';
 import { formatINR } from '../lib/calculator';
+import { getSlipStrings } from '../lib/slipI18n';
 import type {
   CatererConfig,
   DietPreference,
@@ -98,6 +99,7 @@ export function DishSelector({
   estimate,
   onToggleDish,
 }: DishSelectorProps) {
+  const strings = getSlipStrings(config.slipLanguage);
   const [openSlotId, setOpenSlotId] = useState<string | null>(
     () => activePackage.slots[0]?.categoryId ?? null
   );
@@ -190,7 +192,7 @@ export function DishSelector({
           id="dish-heading"
           className="text-[13px] font-medium text-[var(--ink-secondary)]"
         >
-          Select Menu
+          {strings.selectMenuHeading}
         </h2>
 
         <button
@@ -220,10 +222,22 @@ export function DishSelector({
             autoFocus
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search dish name..."
+            placeholder={strings.searchDishes}
             aria-label="Search dish name"
             className="h-[40px] w-full rounded-[6px] border border-[var(--slip-border)] bg-[var(--slip-surface)] px-3.5 text-[14px] text-[var(--ink-primary)] placeholder:text-[var(--ink-secondary)]/70"
           />
+        </div>
+      )}
+
+      {/* Always Included Fixed Items (Banana Leaf / Sadhya / Thali staples) */}
+      {activePackage.fixedItems && activePackage.fixedItems.length > 0 && (
+        <div className="mb-2.5 rounded-[8px] border border-[var(--slip-border)] bg-[var(--slip-highlight)] px-3.5 py-2.5">
+          <p className="text-[11.5px] font-semibold text-[var(--accent)]">
+            {strings.alwaysIncluded} ({activePackage.fixedItems.length})
+          </p>
+          <p className="mt-1 text-[13px] leading-[1.45] text-[var(--ink-primary)]">
+            {activePackage.fixedItems.join(' · ')}
+          </p>
         </div>
       )}
 

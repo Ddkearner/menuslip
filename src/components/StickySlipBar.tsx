@@ -1,5 +1,6 @@
 import { ChevronRight } from 'lucide-react';
 import { formatINR } from '../lib/calculator';
+import { getSlipStrings } from '../lib/slipI18n';
 import type {
   CatererConfig,
   EstimateBreakdown,
@@ -8,7 +9,7 @@ import type {
 
 interface StickySlipBarProps {
   config: CatererConfig;
-  activePackage: PackageDefinition;
+  activePackage?: PackageDefinition;
   estimate: EstimateBreakdown;
   onOpenReceipt: () => void;
 }
@@ -19,15 +20,19 @@ export function StickySlipBar({
   estimate,
   onOpenReceipt,
 }: StickySlipBarProps) {
-  const dishProgress =
-    estimate.totalAllowedDishes > 0
-      ? `${estimate.totalSelectedDishes}/${estimate.totalAllowedDishes} dishes`
+  const strings = getSlipStrings(config.slipLanguage);
+  const dishProgress = estimate.bulkOrderMode
+    ? `${estimate.totalBulkCount ?? 0} ${
+        (estimate.totalBulkCount ?? 0) === 1 ? 'item' : strings.itemsUnit
+      }`
+    : estimate.totalAllowedDishes > 0
+      ? `${estimate.totalSelectedDishes}/${estimate.totalAllowedDishes} ${strings.dishesUnit}`
       : `${estimate.totalSelectedDishes} ${
-          estimate.totalSelectedDishes === 1 ? 'dish' : 'dishes'
+          estimate.totalSelectedDishes === 1 ? 'dish' : strings.dishesUnit
         }`;
   const guestLabel = estimate.enteredGuests === 1 ? 'guest' : 'guests';
   const perGuestEffective =
-    estimate.effectiveGuests > 0 && estimate.exactTotal > 0
+    !estimate.bulkOrderMode && estimate.effectiveGuests > 0 && estimate.exactTotal > 0
       ? Math.round(estimate.exactTotal / estimate.effectiveGuests)
       : 0;
 
@@ -41,10 +46,21 @@ export function StickySlipBar({
             className="min-w-0 flex-1 text-left cursor-pointer"
           >
             <p className="truncate text-[12px] text-[var(--ink-secondary)] tabular-nums">
-              {dishProgress} · {estimate.enteredGuests} {guestLabel}
-              {estimate.isBelowMinGuests && config.operatingMode !== 'B'
-                ? ` (min ${estimate.minGuests})`
-                : ''}
+              {dishProgress}
+              {!estimate.bulkOrderMode ? (
+                <>
+                  {' '}
+                  ·{' '}
+                  {estimate.isSplitDiet
+                    ? `${estimate.vegGuests ?? 0}V + ${estimate.nonVegGuests ?? 0}NV`
+                    : `${estimate.enteredGuests} ${guestLabel}`}
+                  {estimate.isBelowMinGuests && config.operatingMode !== 'B'
+                    ? ` (min ${estimate.minGuests})`
+                    : ''}
+                </>
+              ) : (
+                <> · {estimate.enteredGuests} {guestLabel}</>
+              )}
             </p>
 
             {config.operatingMode === 'A' && (
@@ -60,7 +76,11 @@ export function StickySlipBar({
                     </span>
                   </>
                 ) : (
-                  <span className="text-[14px] font-medium">Custom quote</span>
+                  <span className="text-[14px] font-medium">
+                    {estimate.bulkOrderMode
+                      ? 'Add items to estimate'
+                      : strings.customQuoteLabel}
+                  </span>
                 )}
               </p>
             )}
@@ -69,13 +89,17 @@ export function StickySlipBar({
               <p className="mt-0.5 truncate text-[13.5px] min-[380px]:text-[15px] font-semibold tabular-nums text-[var(--ink-primary)]">
                 {estimate.rangeHigh > 0
                   ? `${formatINR(estimate.rangeLow)} – ${formatINR(estimate.rangeHigh)}`
-                  : 'Custom quote'}
+                  : estimate.bulkOrderMode
+                    ? 'Add items to estimate'
+                    : strings.customQuoteLabel}
               </p>
             )}
 
             {config.operatingMode === 'B' && (
               <p className="mt-0.5 truncate text-[15px] font-semibold text-[var(--ink-primary)]">
-                {activePackage.name}
+                {estimate.bulkOrderMode
+                  ? strings.bulkBoxesTab
+                  : activePackage?.name ?? strings.customQuoteLabel}
               </p>
             )}
           </button>
@@ -85,7 +109,7 @@ export function StickySlipBar({
             onClick={onOpenReceipt}
             className="slip-tap inline-flex h-[42px] shrink-0 items-center gap-1 rounded-[6px] bg-[var(--accent)] px-3.5 sm:px-4 text-[14px] font-medium text-[var(--accent-ink)] whitespace-nowrap cursor-pointer"
           >
-            <span className="hidden min-[380px]:inline">Review &amp; Send</span>
+            <span className="hidden min-[380px]:inline">{strings.reviewAndSend}</span>
             <span className="min-[380px]:hidden">Review</span>
             <ChevronRight className="h-4 w-4" aria-hidden="true" />
           </button>

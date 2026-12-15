@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { User } from 'firebase/auth';
 import {
   ArrowLeft,
@@ -10,10 +10,8 @@ import {
   Plus,
   Search,
   Trash2,
-  Upload,
   UserPlus,
 } from 'lucide-react';
-import { DEFAULT_CATERER_CONFIG } from '../../data/catererConfig';
 import {
   addBusinessManagerForAdmin,
   fetchBusinessGallery,
@@ -22,35 +20,35 @@ import {
   listBusinessManagersForAdmin,
   removeBusinessManagerForAdmin,
 } from '../../lib/catererStore';
-import {
-  compressGalleryImages,
-  MAX_TOTAL_GALLERY_CHARS,
-} from '../../lib/imageUpload';
 import { resolveSlipTheme, SLIP_THEMES } from '../../lib/themes';
 import type {
   AddOnItem,
   AddOnType,
+  BulkCatalogItem,
+  CatalogType,
   CatererBusiness,
   DishDiet,
   DishItem,
-  GalleryCategory,
-  GalleryPhoto,
   OperatingMode,
   PackageDefinition,
+  SlipLanguage,
 } from '../../types/menuslip';
+import { StaffPrefillBuilder } from '../portal/StaffPrefillBuilder';
+import { GalleryEditorSection } from './GalleryEditorSection';
 
 const MAX_PACKAGES = 8;
 const MAX_DISHES = 150;
+const MAX_BULK_ITEMS = 120;
 const MAX_ADDONS = 30;
-const MAX_GALLERY = 12;
 
-export type EditorStep = 1 | 2 | 3 | 4 | 5 | 6;
+export type EditorStep = 1 | 2 | 3 | 4 | 5 | 6 | 7;
 
 interface BusinessEditorProps {
   business: CatererBusiness;
   saving: boolean;
   saveFeedback: string | null;
   isSuperadmin?: boolean;
+  portalMode?: boolean;
   currentUser?: User | null;
   hideBackButton?: boolean;
   compactHeader?: boolean;
@@ -63,8 +61,8 @@ interface BusinessEditorProps {
   onOpenCustomerPreview: (slug: string) => void;
 }
 
-const STEPS: Array<{ id: EditorStep; label: string }> = [
-  { id: 1, label: 'Identity' },
+const ADMIN_STEPS: Array<{ id: EditorStep; label: string; secondary?: boolean }> = [
+  { id: 1, label: 'Business Info' },
   { id: 2, label: 'Pricing' },
   { id: 3, label: 'Packages' },
   { id: 4, label: 'Dishes' },
@@ -72,18 +70,12 @@ const STEPS: Array<{ id: EditorStep; label: string }> = [
   { id: 6, label: 'Gallery' },
 ];
 
-const GALLERY_CATEGORIES: GalleryCategory[] = [
-  'Buffet Setup',
-  'Live Counters',
-  'Crockery Quality',
-  'Past Events',
-];
-
 export function BusinessEditor({
   business: initialBusiness,
   saving,
   saveFeedback,
   isSuperadmin = true,
+  portalMode = false,
   currentUser = null,
   hideBackButton = false,
   compactHeader = false,
@@ -100,9 +92,14 @@ export function BusinessEditor({
   const [confirmDiscardBack, setConfirmDiscardBack] = useState(false);
   const [confirmUnpublish, setConfirmUnpublish] = useState(false);
   const [editingDishId, setEditingDishId] = useState<string | null>(null);
+  const [editingBulkId, setEditingBulkId] = useState<string | null>(null);
   const [editingAddOnId, setEditingAddOnId] = useState<string | null>(null);
-  const [failedPhotoIds, setFailedPhotoIds] = useState<Record<string, boolean>>({});
-  const [step, setStepState] = useState<EditorStep>(requestedStep?.step ?? 1);
+  const [menuSubTab, setMenuSubTab] = useState<'dishes' | 'bulk'>(() =>
+    initialBusiness.catalogType === 'bulk' ? 'bulk' : 'dishes'
+  );
+  const [step, setStepState] = useState<EditorStep>(
+    requestedStep?.step ?? (portalMode ? 6 : 1)
+  );
   const [activePkgIndex, setActivePkgIndex] = useState(0);
 
   const setStep = (next: EditorStep | ((prev: EditorStep) => EditorStep)) => {
@@ -307,39 +304,57 @@ export function BusinessEditor({
   const [newDishPremium, setNewDishPremium] = useState('');
   const [newDishNote, setNewDishNote] = useState('');
 
+  const [newBulkName, setNewBulkName] = useState('');
+  const [newBulkCategory, setNewBulkCategory] = useState('Biryani & Pulao');
+  const [newBulkDiet, setNewBulkDiet] = useState<DishDiet>('veg');
+  const [newBulkJain, setNewBulkJain] = useState(true);
+  const [newBulkUnit, setNewBulkUnit] = useState('kg');
+  const [newBulkRate, setNewBulkRate] = useState('');
+  const [newBulkMinQty, setNewBulkMinQty] = useState('1');
+  const [newBulkStep, setNewBulkStep] = useState('0.5');
+  const [newBulkServes, setNewBulkServes] = useState('');
+  const [newBulkNote, setNewBulkNote] = useState('');
+
   const [newAddOnType, setNewAddOnType] = useState<AddOnType>('flat');
   const [newAddOnName, setNewAddOnName] = useState('');
   const [newAddOnDetail, setNewAddOnDetail] = useState('');
   const [newAddOnRate, setNewAddOnRate] = useState('');
   const [newAddOnUnitLabel, setNewAddOnUnitLabel] = useState('unit');
 
-  const [newPhotoSrc, setNewPhotoSrc] = useState(
-    DEFAULT_CATERER_CONFIG.gallery[0]?.src ?? ''
-  );
-  const [newPhotoCategory, setNewPhotoCategory] =
-    useState<GalleryCategory>('Buffet Setup');
-  const [newPhotoContext, setNewPhotoContext] = useState('60 guests');
-  const [uploadingPhotos, setUploadingPhotos] = useState(false);
-  const [uploadNotice, setUploadNotice] = useState<string | null>(null);
-  const [dragActive, setDragActive] = useState(false);
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
-
-  const approxGalleryKb = useMemo(() => {
-    try {
-      return Math.round(
-        new Blob([JSON.stringify({ photos: business.gallery })]).size / 1024
-      );
-    } catch {
-      return Math.round(
-        JSON.stringify({ photos: business.gallery }).length / 1024
-      );
-    }
-  }, [business.gallery]);
-
   const resolvedTheme = useMemo(
     () => resolveSlipTheme(business.themePreset, business.customAccent),
     [business.themePreset, business.customAccent]
   );
+
+  const visibleSteps = useMemo(() => {
+    const dishLabel =
+      business.catalogType === 'bulk'
+        ? 'Bulk Menu'
+        : business.catalogType === 'hybrid'
+          ? 'Menu & Bulk'
+          : 'Dishes';
+
+    if (portalMode) {
+      const primary: Array<{ id: EditorStep; label: string; secondary?: boolean }> = [
+        { id: 6, label: 'Gallery' },
+        ...(business.catalogType !== 'bulk'
+          ? [{ id: 3 as EditorStep, label: 'Packages' }]
+          : []),
+        { id: 4, label: dishLabel },
+        { id: 5, label: 'Add-Ons' },
+      ];
+      const secondary: Array<{ id: EditorStep; label: string; secondary?: boolean }> = [
+        { id: 2, label: 'Pricing', secondary: true },
+        { id: 1, label: 'Business Info', secondary: true },
+        { id: 7, label: 'Quick Link', secondary: true },
+      ];
+      return [...primary, ...secondary];
+    }
+
+    return ADMIN_STEPS.map((s) =>
+      s.id === 4 ? { ...s, label: dishLabel } : s
+    );
+  }, [portalMode, business.catalogType]);
 
   const allCategoryOptions = useMemo(() => {
     const map = new Map<string, string>();
@@ -480,6 +495,35 @@ export function BusinessEditor({
     setNewDishNote('');
   };
 
+  const handleAddBulkItem = (e: React.FormEvent) => {
+    e.preventDefault();
+    const existing = business.bulkItems ?? [];
+    if (existing.length >= MAX_BULK_ITEMS) return;
+    const trimmed = newBulkName.trim();
+    if (!trimmed) return;
+    const rateNum = Number.parseInt(newBulkRate, 10);
+    const minNum = Number.parseFloat(newBulkMinQty);
+    const stepNum = Number.parseFloat(newBulkStep);
+    const item: BulkCatalogItem = {
+      id: `bulk-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
+      category: newBulkCategory.trim() || 'Specials',
+      name: trimmed,
+      diet: newBulkDiet,
+      jainAvailable: newBulkDiet === 'veg' ? newBulkJain : false,
+      unitLabel: newBulkUnit.trim() || 'kg',
+      rate: Number.isFinite(rateNum) && rateNum >= 0 ? rateNum : 0,
+      minQty: Number.isFinite(minNum) && minNum > 0 ? minNum : 1,
+      step: Number.isFinite(stepNum) && stepNum > 0 ? stepNum : 1,
+      ...(newBulkServes.trim() ? { servesHint: newBulkServes.trim() } : {}),
+      ...(newBulkNote.trim() ? { note: newBulkNote.trim() } : {}),
+    };
+    onChange({ ...business, bulkItems: [item, ...existing] });
+    setNewBulkName('');
+    setNewBulkRate('');
+    setNewBulkServes('');
+    setNewBulkNote('');
+  };
+
   const handleAddAddOn = (e: React.FormEvent) => {
     e.preventDefault();
     if (business.addOns.length >= MAX_ADDONS) return;
@@ -502,79 +546,6 @@ export function BusinessEditor({
     setNewAddOnName('');
     setNewAddOnDetail('');
     setNewAddOnRate('');
-  };
-
-  const handleUploadFiles = async (files: FileList | File[] | null) => {
-    if (!files || files.length === 0) return;
-    const remaining = Math.max(0, MAX_GALLERY - business.gallery.length);
-    if (remaining === 0) {
-      setUploadNotice(`Max ${MAX_GALLERY} photos reached`);
-      window.setTimeout(() => setUploadNotice(null), 2400);
-      return;
-    }
-
-    const existingGalleryChars = business.gallery.reduce(
-      (sum, g) => sum + (g.src.startsWith('data:') ? g.src.length : 0),
-      0
-    );
-
-    if (existingGalleryChars >= MAX_TOTAL_GALLERY_CHARS) {
-      setUploadNotice('Photo storage budget reached. Remove a photo to add more.');
-      window.setTimeout(() => setUploadNotice(null), 3200);
-      return;
-    }
-
-    setUploadingPhotos(true);
-    setUploadNotice(null);
-    try {
-      const { images, skippedForBudget } = await compressGalleryImages(
-        files,
-        remaining,
-        existingGalleryChars
-      );
-      if (images.length === 0) {
-        setUploadNotice(
-          skippedForBudget > 0
-            ? 'Skipped — gallery storage limit reached. Remove a photo first.'
-            : 'No valid images selected'
-        );
-      } else {
-        const added: GalleryPhoto[] = images.map((img, i) => ({
-          id: `gal-${Date.now().toString(36)}-${i}`,
-          category: newPhotoCategory,
-          src: img.src,
-          caption: img.caption,
-          guestsContext: newPhotoContext.trim() || 'Event setup',
-        }));
-        onChange({ ...business, gallery: [...business.gallery, ...added] });
-        setUploadNotice(
-          skippedForBudget > 0
-            ? `Added ${added.length} photo${added.length === 1 ? '' : 's'} (${skippedForBudget} skipped for 1 MB cloud limit)`
-            : `Added ${added.length} ${added.length === 1 ? 'photo' : 'photos'}`
-        );
-      }
-      window.setTimeout(() => setUploadNotice(null), 3200);
-    } finally {
-      setUploadingPhotos(false);
-      if (fileInputRef.current) {
-        fileInputRef.current.value = '';
-      }
-    }
-  };
-
-  const handleAddSamplePhoto = () => {
-    if (!newPhotoSrc.trim() || business.gallery.length >= MAX_GALLERY) return;
-    const preset = DEFAULT_CATERER_CONFIG.gallery.find(
-      (g) => g.src === newPhotoSrc
-    );
-    const photo: GalleryPhoto = {
-      id: `gal-${Date.now().toString(36)}`,
-      category: newPhotoCategory,
-      src: newPhotoSrc.trim(),
-      caption: preset?.caption ?? 'Event setup',
-      guestsContext: newPhotoContext.trim() || 'Event setup',
-    };
-    onChange({ ...business, gallery: [...business.gallery, photo] });
   };
 
   const filteredDishes = business.dishes.filter((d) => {
@@ -651,33 +622,44 @@ export function BusinessEditor({
           className={`${compactHeader ? '' : 'border-t border-black/[0.06]'} bg-white/95`}
         >
           <div className="mx-auto flex max-w-[1160px] items-center justify-between gap-2 px-3 sm:px-4">
-            <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto no-scrollbar">
-              {STEPS.map((s) => {
+            <div className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto no-scrollbar">
+              {visibleSteps.map((s, idx) => {
                 const active = step === s.id;
+                const prevWasPrimary =
+                  idx > 0 && !visibleSteps[idx - 1]?.secondary && Boolean(s.secondary);
                 return (
-                  <button
-                    key={s.id}
-                    type="button"
-                    onClick={() => setStep(s.id)}
-                    className={`relative h-[42px] shrink-0 px-3 text-[13px] whitespace-nowrap cursor-pointer transition-colors ${
-                      active
-                        ? 'font-semibold text-[#0066cc]'
-                        : 'font-normal text-[#7a7a7a] hover:text-[#1d1d1f]'
-                    }`}
-                  >
-                    {s.label}
-                    {active && (
+                  <div key={s.id} className="flex shrink-0 items-center">
+                    {prevWasPrimary && (
                       <span
                         aria-hidden="true"
-                        className="absolute inset-x-2 bottom-0 h-[2px] rounded-full bg-[#0071e3]"
+                        className="mx-1.5 h-4 w-px shrink-0 bg-black/10"
                       />
                     )}
-                  </button>
+                    <button
+                      type="button"
+                      onClick={() => setStep(s.id)}
+                      className={`relative h-[44px] shrink-0 px-3 text-[13px] whitespace-nowrap cursor-pointer transition-colors ${
+                        active
+                          ? 'font-semibold text-[#0066cc]'
+                          : s.secondary
+                            ? 'font-normal text-[#86868b] hover:text-[#1d1d1f]'
+                            : 'font-medium text-[#4a4a4f] hover:text-[#1d1d1f]'
+                      }`}
+                    >
+                      {s.label}
+                      {active && (
+                        <span
+                          aria-hidden="true"
+                          className="absolute inset-x-2 bottom-0 h-[2px] rounded-full bg-[#0071e3]"
+                        />
+                      )}
+                    </button>
+                  </div>
                 );
               })}
             </div>
 
-            {compactHeader && (
+            {compactHeader && (step !== 7 || isDirty) && (
               <button
                 type="button"
                 disabled={saving || loadingGallery || Boolean(galleryLoadError)}
@@ -872,6 +854,39 @@ export function BusinessEditor({
                   }
                   className="mt-1.5 w-full rounded-[10px] border border-[#e0e0e0] bg-white p-3 text-[14px]"
                 />
+              </div>
+
+              <div>
+                <span className="block text-[13px] font-semibold text-[#1d1d1f]">
+                  Customer Slip Language
+                </span>
+                <div className="mt-1.5 grid grid-cols-3 gap-2">
+                  {(
+                    [
+                      { id: 'en' as SlipLanguage, label: 'English' },
+                      { id: 'hinglish' as SlipLanguage, label: 'Hinglish' },
+                      { id: 'hi' as SlipLanguage, label: 'हिन्दी (Hindi)' },
+                    ]
+                  ).map((lang) => {
+                    const active = (business.slipLanguage ?? 'en') === lang.id;
+                    return (
+                      <button
+                        key={lang.id}
+                        type="button"
+                        onClick={() =>
+                          onChange({ ...business, slipLanguage: lang.id })
+                        }
+                        className={`sa-press h-[38px] rounded-[10px] text-[13px] cursor-pointer ${
+                          active
+                            ? 'border-2 border-[#0071e3] bg-white font-semibold text-[#1d1d1f]'
+                            : 'border border-[#e0e0e0] bg-[#fafafc] text-[#333333]'
+                        }`}
+                      >
+                        {lang.label}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#f0f0f0] pt-4">
@@ -1240,10 +1255,114 @@ export function BusinessEditor({
         </section>
       )}
 
-      {/* STEP 2: Pricing */}
+      {/* STEP 2: Pricing & Catering Model */}
       {step === 2 && (
         <section className="py-5 sm:py-7">
           <div className="mx-auto max-w-[820px] px-4 space-y-4">
+            {/* Catering Business Model */}
+            <div className="rounded-[18px] border border-[#e0e0e0] bg-white p-5 space-y-3">
+              <div>
+                <p className="text-[14px] font-semibold text-[#1d1d1f]">
+                  Catering Business Model
+                </p>
+                <p className="mt-0.5 text-[12px] text-[#7a7a7a]">
+                  Choose how customers pick items on your slip.
+                </p>
+              </div>
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                {(
+                  [
+                    {
+                      type: 'packages' as CatalogType,
+                      title: 'Per-Plate Packages',
+                      desc: 'Buffets, weddings, thali & banana leaf menus',
+                    },
+                    {
+                      type: 'bulk' as CatalogType,
+                      title: 'Bulk / KG / Boxes',
+                      desc: 'Biryani by kg, trays, halwai & meal boxes',
+                    },
+                    {
+                      type: 'hybrid' as CatalogType,
+                      title: 'Hybrid (Both)',
+                      desc: 'Customers switch between packages & bulk',
+                    },
+                  ]
+                ).map((opt) => {
+                  const selected = (business.catalogType ?? 'packages') === opt.type;
+                  return (
+                    <button
+                      key={opt.type}
+                      type="button"
+                      onClick={() => {
+                        onChange({ ...business, catalogType: opt.type });
+                        if (opt.type === 'bulk') setMenuSubTab('bulk');
+                        if (opt.type === 'packages') setMenuSubTab('dishes');
+                      }}
+                      className={`rounded-[14px] p-3.5 text-left cursor-pointer transition-colors ${
+                        selected
+                          ? 'border-2 border-[#0071e3] bg-white'
+                          : 'border border-[#e0e0e0] bg-[#fafafc]'
+                      }`}
+                    >
+                      <p className="text-[14px] font-semibold text-[#1d1d1f]">
+                        {opt.title}
+                      </p>
+                      <p className="mt-1 text-[12px] leading-[1.35] text-[#6e6e73]">
+                        {opt.desc}
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="grid grid-cols-1 gap-2.5 border-t border-[#f0f0f0] pt-3.5 sm:grid-cols-2">
+                <label className="flex items-start gap-2.5 rounded-[12px] border border-[#ececef] bg-[#fafafc] p-3 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(business.allowSplitDietGuests)}
+                    onChange={(e) =>
+                      onChange({
+                        ...business,
+                        allowSplitDietGuests: e.target.checked,
+                      })
+                    }
+                    className="mt-0.5 h-4 w-4 shrink-0 accent-[#0066cc]"
+                  />
+                  <span>
+                    <span className="block text-[13px] font-semibold text-[#1d1d1f]">
+                      Split Veg / Non-Veg Guest Count
+                    </span>
+                    <span className="block text-[11.5px] text-[#6e6e73]">
+                      Let families enter e.g. 60 Veg + 40 Non-Veg plates separately.
+                    </span>
+                  </span>
+                </label>
+
+                <label className="flex items-start gap-2.5 rounded-[12px] border border-[#ececef] bg-[#fafafc] p-3 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(business.allowMultiSession)}
+                    onChange={(e) =>
+                      onChange({
+                        ...business,
+                        allowMultiSession: e.target.checked,
+                      })
+                    }
+                    className="mt-0.5 h-4 w-4 shrink-0 accent-[#0066cc]"
+                  />
+                  <span>
+                    <span className="block text-[13px] font-semibold text-[#1d1d1f]">
+                      Multi-Function Events (Weddings)
+                    </span>
+                    <span className="block text-[11.5px] text-[#6e6e73]">
+                      Allow adding Mehendi, Sangeet, or Reception sessions in one slip.
+                    </span>
+                  </span>
+                </label>
+              </div>
+            </div>
+
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               {(
                 [
@@ -1521,6 +1640,30 @@ export function BusinessEditor({
                         className="mt-1 h-[38px] w-full rounded-[9px] border border-[#e0e0e0] px-3 text-[14px]"
                       />
                     </div>
+                    {business.allowSplitDietGuests && (
+                      <div className="col-span-2">
+                        <label className="block text-[12px] text-[#7a7a7a]">
+                          Non-Veg Plate Add-On (+₹/plate, optional)
+                        </label>
+                        <input
+                          type="number"
+                          min={0}
+                          placeholder="e.g. 200 (0 = same rate as Veg)"
+                          value={activePkg.nonVegRateAddOn ?? ''}
+                          onChange={(e) => {
+                            const parsed = Number.parseInt(e.target.value, 10);
+                            updatePackage(activePkgIndex, (p) => ({
+                              ...p,
+                              nonVegRateAddOn:
+                                Number.isFinite(parsed) && parsed > 0
+                                  ? parsed
+                                  : undefined,
+                            }));
+                          }}
+                          className="mt-1 h-[38px] w-full rounded-[9px] border border-[#e0e0e0] px-3 text-[14px] tabular-nums"
+                        />
+                      </div>
+                    )}
                   </div>
                 </div>
 
@@ -1643,8 +1786,39 @@ export function BusinessEditor({
                   </div>
                 </div>
 
-                {/* Inclusions & Exclusions */}
+                {/* Fixed Staples, Inclusions & Exclusions */}
                 <div className="rounded-[18px] border border-[#e0e0e0] bg-white p-5 space-y-3">
+                  <div>
+                    <label className="block text-[12px] font-semibold text-[#1d1d1f]">
+                      Always-Included Food Items (optional, 1 per line)
+                    </label>
+                    <p className="mt-0.5 text-[11px] text-[#7a7a7a]">
+                      Great for Banana Leaf / Sadhya / Thali staples (e.g. Rice, Sambar, Rasam, Papad, Pickle, Curd)
+                    </p>
+                    <textarea
+                      rows={3}
+                      placeholder={'Steamed Rice\nSambar\nRasam\nPapad & Pickle'}
+                      value={(activePkg.fixedItems ?? []).join('\n')}
+                      onChange={(e) =>
+                        updatePackage(activePkgIndex, (p) => ({
+                          ...p,
+                          fixedItems: e.target.value.split('\n'),
+                        }))
+                      }
+                      onBlur={() =>
+                        updatePackage(activePkgIndex, (p) => {
+                          const cleaned = (p.fixedItems ?? [])
+                            .map((l) => l.trim())
+                            .filter(Boolean);
+                          return {
+                            ...p,
+                            fixedItems: cleaned.length > 0 ? cleaned : undefined,
+                          };
+                        })
+                      }
+                      className="mt-1 w-full rounded-[9px] border border-[#e0e0e0] p-2.5 text-[13px]"
+                    />
+                  </div>
                   <div>
                     <label className="block text-[12px] font-semibold text-[#1d1d1f]">
                       Inclusions (1 per line)
@@ -1856,10 +2030,334 @@ export function BusinessEditor({
         </section>
       )}
 
-      {/* STEP 4: Dishes */}
+      {/* STEP 4: Dishes & Bulk/Box Catalog */}
       {step === 4 && (
         <section className="py-5 sm:py-7">
           <div className="mx-auto max-w-[1160px] px-4 space-y-4">
+            {business.catalogType === 'hybrid' && (
+              <div className="inline-flex rounded-full border border-[#e0e0e0] bg-white p-1">
+                <button
+                  type="button"
+                  onClick={() => setMenuSubTab('dishes')}
+                  className={`h-[34px] rounded-full px-4 text-[13px] cursor-pointer ${
+                    menuSubTab === 'dishes'
+                      ? 'bg-[#1d1d1f] font-medium text-white'
+                      : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                  }`}
+                >
+                  Per-Plate Dishes ({business.dishes.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMenuSubTab('bulk')}
+                  className={`h-[34px] rounded-full px-4 text-[13px] cursor-pointer ${
+                    menuSubTab === 'bulk'
+                      ? 'bg-[#1d1d1f] font-medium text-white'
+                      : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                  }`}
+                >
+                  Bulk / KG / Boxes ({(business.bulkItems ?? []).length})
+                </button>
+              </div>
+            )}
+
+            {(business.catalogType === 'bulk' ||
+              (business.catalogType === 'hybrid' && menuSubTab === 'bulk')) ? (
+              <>
+                <form
+                  onSubmit={handleAddBulkItem}
+                  className="rounded-[18px] border border-[#e0e0e0] bg-white p-4 space-y-3"
+                >
+                  <p className="text-[13px] font-semibold text-[#1d1d1f]">
+                    Add Bulk / By-KG / Meal Box Item ({(business.bulkItems ?? []).length}/{MAX_BULK_ITEMS})
+                  </p>
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-12">
+                    <input
+                      type="text"
+                      required
+                      maxLength={80}
+                      placeholder="Item name (e.g. Chicken Dum Biryani, Executive Veg Meal Box)"
+                      value={newBulkName}
+                      onChange={(e) => setNewBulkName(e.target.value)}
+                      className="sm:col-span-4 h-[40px] rounded-[10px] border border-[#e0e0e0] px-3 text-[14px]"
+                    />
+                    <input
+                      type="text"
+                      maxLength={48}
+                      placeholder="Category (e.g. Biryani, Boxes, Sweets)"
+                      value={newBulkCategory}
+                      onChange={(e) => setNewBulkCategory(e.target.value)}
+                      className="sm:col-span-3 h-[40px] rounded-[10px] border border-[#e0e0e0] px-3 text-[13px]"
+                    />
+                    <select
+                      value={newBulkDiet}
+                      onChange={(e) => setNewBulkDiet(e.target.value as DishDiet)}
+                      className="sm:col-span-2 h-[40px] rounded-[10px] border border-[#e0e0e0] bg-white px-2.5 text-[13px]"
+                    >
+                      <option value="veg">Veg</option>
+                      <option value="non-veg">Non-Veg</option>
+                      <option value="egg">Egg</option>
+                    </select>
+                    <input
+                      type="number"
+                      required
+                      min={0}
+                      placeholder="₹ Rate"
+                      value={newBulkRate}
+                      onChange={(e) => setNewBulkRate(e.target.value)}
+                      className="sm:col-span-3 h-[40px] rounded-[10px] border border-[#e0e0e0] px-3 text-[14px] tabular-nums"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-12">
+                    <input
+                      type="text"
+                      maxLength={24}
+                      placeholder="Unit (kg, box, tray, pc)"
+                      value={newBulkUnit}
+                      onChange={(e) => setNewBulkUnit(e.target.value)}
+                      className="sm:col-span-2 h-[38px] rounded-[10px] border border-[#e0e0e0] px-3 text-[13px]"
+                    />
+                    <input
+                      type="number"
+                      step="0.25"
+                      min="0.25"
+                      placeholder="Min qty"
+                      value={newBulkMinQty}
+                      onChange={(e) => setNewBulkMinQty(e.target.value)}
+                      className="sm:col-span-2 h-[38px] rounded-[10px] border border-[#e0e0e0] px-3 text-[13px] tabular-nums"
+                    />
+                    <input
+                      type="number"
+                      step="0.25"
+                      min="0.25"
+                      placeholder="Step (e.g. 0.5 or 5)"
+                      value={newBulkStep}
+                      onChange={(e) => setNewBulkStep(e.target.value)}
+                      className="sm:col-span-2 h-[38px] rounded-[10px] border border-[#e0e0e0] px-3 text-[13px] tabular-nums"
+                    />
+                    <input
+                      type="text"
+                      maxLength={60}
+                      placeholder="Serves hint (e.g. Serves 6–8)"
+                      value={newBulkServes}
+                      onChange={(e) => setNewBulkServes(e.target.value)}
+                      className="col-span-2 sm:col-span-3 h-[38px] rounded-[10px] border border-[#e0e0e0] px-3 text-[13px]"
+                    />
+                    <input
+                      type="text"
+                      maxLength={120}
+                      placeholder="Note (optional)"
+                      value={newBulkNote}
+                      onChange={(e) => setNewBulkNote(e.target.value)}
+                      className="col-span-2 sm:col-span-3 h-[38px] rounded-[10px] border border-[#e0e0e0] px-3 text-[13px]"
+                    />
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2.5">
+                    {newBulkDiet === 'veg' ? (
+                      <label className="inline-flex items-center gap-1.5 text-[13px] text-[#333333] cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={newBulkJain}
+                          onChange={(e) => setNewBulkJain(e.target.checked)}
+                          className="h-4 w-4 accent-[#0066cc]"
+                        />
+                        <span>Jain available</span>
+                      </label>
+                    ) : (
+                      <span />
+                    )}
+                    <button
+                      type="submit"
+                      disabled={(business.bulkItems ?? []).length >= MAX_BULK_ITEMS}
+                      className="sa-press inline-flex h-[38px] items-center gap-1 rounded-full bg-[#0066cc] px-4 text-[13px] text-white whitespace-nowrap cursor-pointer disabled:opacity-45"
+                    >
+                      <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Add Item</span>
+                    </button>
+                  </div>
+                </form>
+
+                <div className="overflow-hidden rounded-[18px] border border-[#e0e0e0] bg-white">
+                  {(business.bulkItems ?? []).length === 0 ? (
+                    <div className="px-4 py-8 text-center text-[13px] text-[#7a7a7a]">
+                      No bulk or meal-box items yet. Add items above (e.g. Biryani by kg, Curries by tray, Corporate Meal Boxes).
+                    </div>
+                  ) : (
+                    <ul className="divide-y divide-[#f0f0f0]">
+                      {(business.bulkItems ?? []).map((item) => {
+                        const isEditing = editingBulkId === item.id;
+                        const updateThisBulk = (patch: Partial<BulkCatalogItem>) => {
+                          onChange({
+                            ...business,
+                            bulkItems: (business.bulkItems ?? []).map((b) =>
+                              b.id === item.id ? { ...b, ...patch } : b
+                            ),
+                          });
+                        };
+
+                        if (isEditing) {
+                          return (
+                            <li key={item.id} className="bg-[#fafafc] p-3.5 space-y-2.5">
+                              <div className="grid grid-cols-1 gap-2 sm:grid-cols-12">
+                                <input
+                                  type="text"
+                                  maxLength={80}
+                                  value={item.name}
+                                  onChange={(e) =>
+                                    updateThisBulk({ name: e.target.value })
+                                  }
+                                  className="sm:col-span-4 h-[38px] rounded-[9px] border border-[#e0e0e0] bg-white px-3 text-[14px]"
+                                />
+                                <input
+                                  type="text"
+                                  maxLength={48}
+                                  value={item.category}
+                                  onChange={(e) =>
+                                    updateThisBulk({ category: e.target.value })
+                                  }
+                                  className="sm:col-span-3 h-[38px] rounded-[9px] border border-[#e0e0e0] bg-white px-3 text-[13px]"
+                                />
+                                <input
+                                  type="text"
+                                  maxLength={24}
+                                  value={item.unitLabel}
+                                  onChange={(e) =>
+                                    updateThisBulk({ unitLabel: e.target.value })
+                                  }
+                                  className="sm:col-span-2 h-[38px] rounded-[9px] border border-[#e0e0e0] bg-white px-2.5 text-[13px]"
+                                />
+                                <input
+                                  type="number"
+                                  min={0}
+                                  value={item.rate}
+                                  onChange={(e) =>
+                                    updateThisBulk({
+                                      rate: Math.max(
+                                        0,
+                                        Number.parseInt(e.target.value, 10) || 0
+                                      ),
+                                    })
+                                  }
+                                  className="sm:col-span-3 h-[38px] rounded-[9px] border border-[#e0e0e0] bg-white px-3 text-[14px] tabular-nums"
+                                />
+                              </div>
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <input
+                                    type="number"
+                                    step="0.25"
+                                    min="0.25"
+                                    aria-label="Min qty"
+                                    placeholder="Min"
+                                    value={item.minQty ?? 1}
+                                    onChange={(e) =>
+                                      updateThisBulk({
+                                        minQty: Math.max(
+                                          0.25,
+                                          Number.parseFloat(e.target.value) || 1
+                                        ),
+                                      })
+                                    }
+                                    className="h-[34px] w-[76px] rounded-[8px] border border-[#e0e0e0] bg-white px-2 text-[13px] tabular-nums"
+                                  />
+                                  <input
+                                    type="number"
+                                    step="0.25"
+                                    min="0.25"
+                                    aria-label="Step"
+                                    placeholder="Step"
+                                    value={item.step ?? 1}
+                                    onChange={(e) =>
+                                      updateThisBulk({
+                                        step: Math.max(
+                                          0.25,
+                                          Number.parseFloat(e.target.value) || 1
+                                        ),
+                                      })
+                                    }
+                                    className="h-[34px] w-[76px] rounded-[8px] border border-[#e0e0e0] bg-white px-2 text-[13px] tabular-nums"
+                                  />
+                                  <input
+                                    type="text"
+                                    maxLength={60}
+                                    placeholder="Serves hint"
+                                    value={item.servesHint ?? ''}
+                                    onChange={(e) =>
+                                      updateThisBulk({
+                                        servesHint: e.target.value || undefined,
+                                      })
+                                    }
+                                    className="h-[34px] w-[160px] rounded-[8px] border border-[#e0e0e0] bg-white px-2.5 text-[13px]"
+                                  />
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingBulkId(null)}
+                                  className="sa-press inline-flex h-[34px] items-center gap-1 rounded-full bg-[#1d1d1f] px-3.5 text-[12px] font-medium text-white cursor-pointer"
+                                >
+                                  <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                                  <span>Done</span>
+                                </button>
+                              </div>
+                            </li>
+                          );
+                        }
+
+                        return (
+                          <li
+                            key={item.id}
+                            className="flex items-center justify-between gap-3 px-4 py-2.5"
+                          >
+                            <div className="min-w-0 flex-1">
+                              <p className="truncate text-[14px] font-semibold text-[#1d1d1f]">
+                                {item.name}
+                              </p>
+                              <p className="truncate text-[12px] text-[#7a7a7a] tabular-nums">
+                                {item.category} · ₹{item.rate}/{item.unitLabel}
+                                {item.minQty && item.minQty > 1
+                                  ? ` · min ${item.minQty} ${item.unitLabel}`
+                                  : ''}
+                                {item.servesHint ? ` · ${item.servesHint}` : ''}
+                                {' · '}
+                                <span className="capitalize">{item.diet}</span>
+                              </p>
+                            </div>
+                            <div className="flex shrink-0 items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => setEditingBulkId(item.id)}
+                                aria-label={`Edit ${item.name}`}
+                                className="flex h-[34px] w-[34px] items-center justify-center rounded-full text-[#7a7a7a] hover:bg-[#f5f5f7] hover:text-[#0066cc] cursor-pointer"
+                              >
+                                <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  onChange({
+                                    ...business,
+                                    bulkItems: (business.bulkItems ?? []).filter(
+                                      (b) => b.id !== item.id
+                                    ),
+                                  })
+                                }
+                                aria-label={`Delete ${item.name}`}
+                                className="flex h-[34px] w-[34px] items-center justify-center rounded-full text-[#7a7a7a] hover:bg-[#f5f5f7] hover:text-[#b42318] cursor-pointer"
+                              >
+                                <Trash2 className="h-4 w-4" aria-hidden="true" />
+                              </button>
+                            </div>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                </div>
+              </>
+            ) : (
+              <>
             <form
               onSubmit={handleAddDish}
               className="rounded-[18px] border border-[#e0e0e0] bg-white p-4 space-y-3"
@@ -2159,6 +2657,8 @@ export function BusinessEditor({
                 })}
               </ul>
             </div>
+              </>
+            )}
           </div>
         </section>
       )}
@@ -2401,340 +2901,104 @@ export function BusinessEditor({
         </section>
       )}
 
-      {/* STEP 6: Gallery & Publish */}
+      {/* STEP 6: Clean Photo-Only Gallery */}
       {step === 6 && (
         <>
-          <section className="bg-[#272729] py-6 text-white sm:py-8">
-            <div className="mx-auto max-w-[1160px] px-4 space-y-5">
-              {/* Multi-Photo Upload Panel */}
-              <div className="rounded-[16px] bg-[#2a2a2c] p-4 space-y-3">
-                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                  <select
-                    aria-label="Upload category"
-                    value={newPhotoCategory}
-                    onChange={(e) =>
-                      setNewPhotoCategory(e.target.value as GalleryCategory)
-                    }
-                    className="h-[40px] rounded-[10px] border border-white/15 bg-[#252527] px-3 text-[13px] text-white"
-                  >
-                    {GALLERY_CATEGORIES.map((c) => (
-                      <option key={c} value={c}>
-                        {c}
-                      </option>
-                    ))}
-                  </select>
-                  <input
-                    type="text"
-                    placeholder="Guests context (e.g. 80 guests)"
-                    value={newPhotoContext}
-                    onChange={(e) => setNewPhotoContext(e.target.value)}
-                    className="h-[40px] rounded-[10px] border border-white/15 bg-[#252527] px-3 text-[13px] text-white placeholder:text-[#cccccc]/60"
-                  />
-                </div>
+          <GalleryEditorSection
+            photos={business.gallery}
+            loadingGallery={loadingGallery}
+            galleryLoadError={galleryLoadError}
+            onRetryHydrateGallery={() => void retryHydrateGallery()}
+            onChangePhotos={(nextPhotos) =>
+              onChange({
+                ...business,
+                gallery: nextPhotos,
+                galleryCount: nextPhotos.length,
+              })
+            }
+          />
 
-                {/* Multi-file Drop / Tap Upload Zone */}
-                <div
-                  onDragOver={(e) => {
-                    e.preventDefault();
-                    setDragActive(true);
-                  }}
-                  onDragLeave={() => setDragActive(false)}
-                  onDrop={(e) => {
-                    e.preventDefault();
-                    setDragActive(false);
-                    void handleUploadFiles(e.dataTransfer.files);
-                  }}
-                  className={`flex flex-col items-center justify-center rounded-[12px] border border-dashed px-4 py-6 text-center transition-colors ${
-                    dragActive
-                      ? 'border-[#2997ff] bg-[#2997ff]/10'
-                      : 'border-white/20 bg-[#252527]'
-                  }`}
-                >
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept="image/*"
-                    multiple
-                    disabled={uploadingPhotos || business.gallery.length >= 12}
-                    onChange={(e) => void handleUploadFiles(e.target.files)}
-                    className="sr-only"
-                    id="gallery-multi-upload"
-                  />
-                  <label
-                    htmlFor="gallery-multi-upload"
-                    className={`sa-press inline-flex h-[40px] items-center gap-2 rounded-full px-5 text-[13px] text-white whitespace-nowrap ${
-                      business.gallery.length >= 12
-                        ? 'bg-white/15 text-[#cccccc] cursor-not-allowed'
-                        : 'bg-[#0066cc] cursor-pointer'
-                    }`}
-                  >
-                    <Upload className="h-4 w-4" aria-hidden="true" />
-                    <span>
-                      {uploadingPhotos
-                        ? 'Uploading...'
-                        : business.gallery.length >= 12
-                        ? 'Limit Reached (12/12)'
-                        : 'Upload Multiple Photos'}
-                    </span>
-                  </label>
-                  <p className="mt-2 text-[12px] text-[#cccccc] tabular-nums">
-                    {loadingGallery
-                      ? 'Loading existing gallery photos...'
-                      : uploadNotice ??
-                        `${business.gallery.length} / ${MAX_GALLERY} photos · Select or drop multiple images`}
-                  </p>
-                  {galleryLoadError && (
-                    <div className="mt-2 flex flex-wrap items-center justify-center gap-2 text-[12px] text-[#ff7b72]">
-                      <span>{galleryLoadError}</span>
-                      <button
-                        type="button"
-                        onClick={() => void retryHydrateGallery()}
-                        className="rounded-full border border-white/25 px-3 py-0.5 text-[11px] text-white cursor-pointer"
-                      >
-                        Retry
-                      </button>
-                    </div>
-                  )}
-                  <p
-                    className={`mt-1 text-[11px] tabular-nums ${
-                      approxGalleryKb > 850 ? 'text-[#ff7b72] font-medium' : 'text-[#9e9ea4]'
-                    }`}
-                  >
-                    Gallery storage: ~{approxGalleryKb} KB / 900 KB (loaded lazily on Photos page)
-                  </p>
-                </div>
-
-                {/* Secondary Sample Picker */}
-                {business.gallery.length < MAX_GALLERY && (
-                  <div className="flex items-center gap-2 border-t border-white/10 pt-3">
-                    <select
-                      aria-label="Sample setup photo"
-                      value={newPhotoSrc}
-                      onChange={(e) => setNewPhotoSrc(e.target.value)}
-                      className="h-[36px] min-w-0 flex-1 rounded-[9px] border border-white/15 bg-[#252527] px-2.5 text-[12px] text-[#cccccc]"
-                    >
-                      {DEFAULT_CATERER_CONFIG.gallery.map((preset) => (
-                        <option key={preset.id} value={preset.src}>
-                          Sample: {preset.category} — {preset.caption.slice(0, 32)}
-                        </option>
-                      ))}
-                    </select>
-                    <button
-                      type="button"
-                      onClick={handleAddSamplePhoto}
-                      className="sa-press inline-flex h-[36px] shrink-0 items-center gap-1 rounded-full border border-white/20 px-3.5 text-[12px] text-white whitespace-nowrap cursor-pointer"
-                    >
-                      <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Sample</span>
-                    </button>
-                  </div>
-                )}
-              </div>
-
-              {/* Gallery Grid with Inline Caption & Category Edit */}
-              {business.gallery.length > 0 && (
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                  {business.gallery.map((photo) => (
-                    <div key={photo.id} className="space-y-2">
-                      <div className="relative aspect-[4/3] overflow-hidden rounded-[8px] bg-[#252527] sa-photo-shadow">
-                        {failedPhotoIds[photo.id] ? (
-                          <div className="flex h-full w-full items-center justify-center text-[12px] text-[#9e9ea4]">
-                            Photo unavailable
-                          </div>
-                        ) : (
-                          <img
-                            src={photo.src}
-                            alt={photo.caption}
-                            referrerPolicy="no-referrer"
-                            onError={() =>
-                              setFailedPhotoIds((prev) => ({
-                                ...prev,
-                                [photo.id]: true,
-                              }))
-                            }
-                            className="h-full w-full object-cover"
-                          />
-                        )}
-                        <button
-                          type="button"
-                          onClick={() =>
-                            onChange({
-                              ...business,
-                              gallery: business.gallery.filter(
-                                (g) => g.id !== photo.id
-                              ),
-                            })
-                          }
-                          aria-label={`Remove ${photo.caption}`}
-                          className="sa-press absolute right-2.5 top-2.5 flex h-[34px] w-[34px] items-center justify-center rounded-full bg-[#d2d2d7]/85 text-[#1d1d1f] cursor-pointer"
-                        >
-                          <Trash2 className="h-4 w-4" aria-hidden="true" />
-                        </button>
-                      </div>
-
-                      <input
-                        type="text"
-                        aria-label="Photo caption"
-                        value={photo.caption}
-                        onChange={(e) =>
-                          onChange({
-                            ...business,
-                            gallery: business.gallery.map((g) =>
-                              g.id === photo.id
-                                ? { ...g, caption: e.target.value }
-                                : g
-                            ),
-                          })
-                        }
-                        className="h-[34px] w-full rounded-[8px] border border-white/15 bg-[#252527] px-2.5 text-[13px] text-white"
-                      />
-
-                      <div className="grid grid-cols-2 gap-2">
-                        <select
-                          aria-label="Photo category"
-                          value={photo.category}
-                          onChange={(e) =>
-                            onChange({
-                              ...business,
-                              gallery: business.gallery.map((g) =>
-                                g.id === photo.id
-                                  ? {
-                                      ...g,
-                                      category: e.target.value as GalleryCategory,
-                                    }
-                                  : g
-                              ),
-                            })
-                          }
-                          className="h-[32px] rounded-[8px] border border-white/15 bg-[#252527] px-2 text-[12px] text-[#cccccc]"
-                        >
-                          {GALLERY_CATEGORIES.map((c) => (
-                            <option key={c} value={c}>
-                              {c}
-                            </option>
-                          ))}
-                        </select>
-                        <input
-                          type="text"
-                          aria-label="Guests context"
-                          value={photo.guestsContext}
-                          onChange={(e) =>
-                            onChange({
-                              ...business,
-                              gallery: business.gallery.map((g) =>
-                                g.id === photo.id
-                                  ? { ...g, guestsContext: e.target.value }
-                                  : g
-                              ),
-                            })
-                          }
-                          className="h-[32px] rounded-[8px] border border-white/15 bg-[#252527] px-2 text-[12px] text-[#cccccc]"
-                        />
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </section>
-
-          <section className="bg-white py-7">
-            <div className="mx-auto flex max-w-[820px] flex-col items-center gap-4 px-4 text-center">
-              <div className="flex flex-wrap items-center justify-center gap-2.5">
+          {isSuperadmin && onDelete && (
+            <div className="mx-auto max-w-[960px] px-4 pb-8 pt-2 text-center">
+              {!confirmDelete ? (
                 <button
                   type="button"
-                  disabled={saving || loadingGallery || Boolean(galleryLoadError)}
-                  onClick={() => void handleSave()}
-                  className="sa-press inline-flex h-[40px] items-center justify-center rounded-full bg-[#0066cc] px-6 text-[14px] text-white cursor-pointer disabled:opacity-60"
+                  onClick={() => setConfirmDelete(true)}
+                  className="text-[13px] text-[#7a7a7a] hover:text-[#b42318] cursor-pointer"
                 >
-                  {saving ? 'Saving...' : loadingGallery ? 'Loading...' : 'Save & Publish'}
+                  Delete business
                 </button>
-                <button
-                  type="button"
-                  onClick={() => onOpenCustomerPreview(business.slug)}
-                  className="sa-press inline-flex h-[40px] items-center gap-1.5 rounded-full border border-[#0066cc] bg-white px-5 text-[14px] text-[#0066cc] cursor-pointer"
-                >
-                  <span>Open Slip</span>
-                  <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-                </button>
-              </div>
-
-              {isSuperadmin && onDelete && (
-                !confirmDelete ? (
+              ) : (
+                <div className="inline-flex items-center gap-3 rounded-full border border-[#ffd2d2] bg-[#fff5f5] px-4 py-2 text-[13px] text-[#b42318]">
+                  <span>Delete {business.brandName}?</span>
                   <button
                     type="button"
-                    onClick={() => setConfirmDelete(true)}
-                    className="text-[13px] text-[#7a7a7a] hover:text-[#1d1d1f] cursor-pointer"
+                    onClick={() => onDelete(business.slug)}
+                    className="font-semibold underline cursor-pointer"
                   >
-                    Delete business
+                    Confirm
                   </button>
-                ) : (
-                  <div className="flex items-center gap-3 text-[13px]">
-                    <span>Delete {business.brandName}?</span>
-                    <button
-                      type="button"
-                      onClick={() => onDelete(business.slug)}
-                      className="font-semibold underline cursor-pointer"
-                    >
-                      Confirm
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setConfirmDelete(false)}
-                      className="text-[#0066cc] cursor-pointer"
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                )
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDelete(false)}
+                    className="text-[#1d1d1f] cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                </div>
               )}
             </div>
-          </section>
+          )}
         </>
       )}
 
-      {/* Compact Bottom Stepper */}
-      <div className="border-t border-[#e0e0e0] bg-white py-3">
-        <div className="mx-auto flex max-w-[1160px] items-center justify-between px-4">
-          <button
-            type="button"
-            disabled={step === 1}
-            onClick={() =>
-              setStep((prev) => Math.max(1, prev - 1) as EditorStep)
-            }
-            className="sa-press inline-flex h-[36px] items-center gap-1 rounded-full border border-[#e0e0e0] bg-white px-4 text-[13px] text-[#1d1d1f] disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Prev</span>
-          </button>
+      {/* STEP 7: Secondary Quick Link Builder (Manager Portal) */}
+      {step === 7 && portalMode && <StaffPrefillBuilder business={business} />}
 
-          <span className="text-[12px] tabular-nums text-[#7a7a7a]">
-            {step} / 6
-          </span>
-
-          {step < 6 ? (
+      {/* Compact Bottom Stepper (Superadmin setup flow only) */}
+      {!portalMode && (
+        <div className="border-t border-[#e0e0e0] bg-white py-3">
+          <div className="mx-auto flex max-w-[1160px] items-center justify-between px-4">
             <button
               type="button"
+              disabled={step === 1}
               onClick={() =>
-                setStep((prev) => Math.min(6, prev + 1) as EditorStep)
+                setStep((prev) => Math.max(1, prev - 1) as EditorStep)
               }
-              className="sa-press inline-flex h-[36px] items-center gap-1 rounded-full bg-[#0066cc] px-4 text-[13px] text-white cursor-pointer"
+              className="sa-press inline-flex h-[36px] items-center gap-1 rounded-full border border-[#e0e0e0] bg-white px-4 text-[13px] text-[#1d1d1f] disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
             >
-              <span>Next</span>
-              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Prev</span>
             </button>
-          ) : (
-            <button
-              type="button"
-              disabled={saving || loadingGallery || Boolean(galleryLoadError)}
-              onClick={() => void handleSave()}
-              className="sa-press inline-flex h-[36px] items-center rounded-full bg-[#0066cc] px-5 text-[13px] text-white cursor-pointer disabled:opacity-60"
-            >
-              {saving ? 'Saving...' : loadingGallery ? 'Loading...' : 'Save'}
-            </button>
-          )}
+
+            <span className="text-[12px] tabular-nums text-[#7a7a7a]">
+              {step} / 6
+            </span>
+
+            {step < 6 ? (
+              <button
+                type="button"
+                onClick={() =>
+                  setStep((prev) => Math.min(6, prev + 1) as EditorStep)
+                }
+                className="sa-press inline-flex h-[36px] items-center gap-1 rounded-full bg-[#0066cc] px-4 text-[13px] text-white cursor-pointer"
+              >
+                <span>Next</span>
+                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={saving || loadingGallery || Boolean(galleryLoadError)}
+                onClick={() => void handleSave()}
+                className="sa-press inline-flex h-[36px] items-center rounded-full bg-[#0066cc] px-5 text-[13px] text-white cursor-pointer disabled:opacity-60"
+              >
+                {saving ? 'Saving...' : loadingGallery ? 'Loading...' : 'Save'}
+              </button>
+            )}
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Floating Unsaved Changes Bar so non-technical owners never forget to save */}
       {isDirty && !galleryLoadError && (

@@ -70,7 +70,8 @@ service cloud.firestore {
           'displayPhone', 'operatingMode', 'rangeVariance', 'taxInclusive',
           'taxRate', 'dishBoundaryMode', 'disclaimer', 'themePreset',
           'customAccent', 'isPublished', 'gallery', 'galleryCount', 'packages', 'dishes',
-          'addOns', 'ownerId', 'createdAt', 'updatedAt'
+          'addOns', 'catalogType', 'allowSplitDietGuests', 'allowMultiSession',
+          'slipLanguage', 'bulkItems', 'ownerId', 'createdAt', 'updatedAt'
         ]) &&
         isValidSlug(data.slug) &&
         data.slug == catererId &&
@@ -93,6 +94,11 @@ service cloud.firestore {
         isBoundedMapList(data.packages, 8) &&
         isBoundedMapList(data.dishes, 150) &&
         isBoundedMapList(data.addOns, 30) &&
+        (!('catalogType' in data) || data.catalogType in ['packages', 'bulk', 'hybrid']) &&
+        (!('allowSplitDietGuests' in data) || data.allowSplitDietGuests is bool) &&
+        (!('allowMultiSession' in data) || data.allowMultiSession is bool) &&
+        (!('slipLanguage' in data) || data.slipLanguage in ['en', 'hi', 'hinglish']) &&
+        (!('bulkItems' in data) || isBoundedMapList(data.bulkItems, 120)) &&
         data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
@@ -172,7 +178,8 @@ service cloud.firestore {
           'displayPhone', 'operatingMode', 'rangeVariance', 'taxInclusive',
           'taxRate', 'dishBoundaryMode', 'disclaimer', 'themePreset',
           'customAccent', 'isPublished', 'gallery', 'galleryCount', 'packages', 'dishes',
-          'addOns', 'updatedAt'
+          'addOns', 'catalogType', 'allowSplitDietGuests', 'allowMultiSession',
+          'slipLanguage', 'bulkItems', 'updatedAt'
         ]) &&
         (isAdmin() || isBusinessManager(catererId));
 

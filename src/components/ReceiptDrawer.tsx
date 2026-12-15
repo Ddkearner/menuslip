@@ -1,10 +1,12 @@
 import { useEffect } from 'react';
-import { Check, Copy, Share2, X } from 'lucide-react';
-import { formatINR } from '../lib/calculator';
+import { Check, Copy, Plus, Share2, Trash2, X } from 'lucide-react';
+import { formatINR, formatQty } from '../lib/calculator';
+import { getSlipStrings } from '../lib/slipI18n';
 import type {
   CatererConfig,
   EstimateBreakdown,
   EventContext,
+  EventSession,
   MealSlot,
   PackageDefinition,
 } from '../types/menuslip';
@@ -19,7 +21,7 @@ const MEAL_SLOTS: Exclude<MealSlot, ''>[] = [
 interface ReceiptDrawerProps {
   open: boolean;
   config: CatererConfig;
-  activePackage: PackageDefinition;
+  activePackage?: PackageDefinition;
   context: EventContext;
   estimate: EstimateBreakdown;
   catererWhatsAppHref: string;
@@ -62,6 +64,7 @@ export function ReceiptDrawer({
 
   if (!open) return null;
 
+  const strings = getSlipStrings(config.slipLanguage);
   const isMobileUa =
     typeof navigator !== 'undefined' &&
     /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
@@ -69,9 +72,7 @@ export function ReceiptDrawer({
   const waRel = isMobileUa ? undefined : 'noopener noreferrer';
   const todayIso = getTodayIsoLocal();
 
-  const foodTotal =
-    estimate.effectiveGuests *
-    (estimate.baseRatePerGuest + estimate.totalDishSurchargePerGuest);
+  const foodTotal = estimate.foodSubtotal;
   const addOnsTotal =
     estimate.fixedFeeSubtotal +
     estimate.perGuestAddOnSubtotal +
@@ -91,11 +92,34 @@ export function ReceiptDrawer({
     ...estimate.quoteRequiredAddOns.map((q) => `${q.name} (Quote)`),
   ];
 
+  const extraSessions = context.extraSessions ?? [];
+  const handleAddSession = () => {
+    if (extraSessions.length >= 5) return;
+    const next: EventSession = {
+      id: `sess-${Date.now().toString(36)}`,
+      label: '',
+      date: context.eventDate || '',
+      mealSlot: '',
+      guests: context.guestCount || 50,
+    };
+    onUpdateContext({ extraSessions: [...extraSessions, next] });
+  };
+  const handleUpdateSession = (id: string, patch: Partial<EventSession>) => {
+    onUpdateContext({
+      extraSessions: extraSessions.map((s) => (s.id === id ? { ...s, ...patch } : s)),
+    });
+  };
+  const handleRemoveSession = (id: string) => {
+    onUpdateContext({
+      extraSessions: extraSessions.filter((s) => s.id !== id),
+    });
+  };
+
   return (
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Your Selection"
+      aria-label={strings.reviewSlipTitle}
       className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center sm:p-4"
       onClick={onClose}
     >
@@ -107,10 +131,16 @@ export function ReceiptDrawer({
         <div className="flex items-center justify-between gap-3 border-b border-[var(--slip-border)] px-4 py-3.5">
           <div className="min-w-0">
             <h2 className="text-[16px] font-semibold text-[var(--ink-primary)]">
-              Your Selection
+              {strings.reviewSlipTitle}
             </h2>
             <p className="truncate text-[13px] text-[var(--ink-secondary)] tabular-nums">
-              {activePackage.name} · {estimate.enteredGuests} {enteredGuestLabel}
+              {estimate.bulkOrderMode
+                ? `${strings.bulkBoxesTab} · ${estimate.totalBulkCount ?? 0} ${strings.itemsUnit}`
+                : `${activePackage?.name ?? 'Menu'} · ${
+                    estimate.isSplitDiet
+                      ? `${estimate.vegGuests ?? 0} Veg + ${estimate.nonVegGuests ?? 0} Non-Veg`
+                      : `${estimate.enteredGuests} ${enteredGuestLabel}`
+                  }`}
             </p>
           </div>
 
@@ -213,6 +243,102 @@ export function ReceiptDrawer({
               />
             </div>
 
+            {/* Optional Multi-Function / Multi-Meal Sessions (Wedding & Multi-Day Caterers) */}
+            {config.allowMultiSession && (
+              <div className="rounded-[6px] border border-[var(--slip-border)] bg-[var(--slip-highlight)]/60 p-3 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[12px] font-medium text-[var(--ink-primary)]">
+                    {strings.additionalFunctions}
+                  </span>
+                  {extraSessions.length < 5 && (
+                    <button
+                      type="button"
+                      onClick={handleAddSession}
+                      className="inline-flex items-center gap-1 text-[12px] font-medium text-[var(--accent)] hover:underline cursor-pointer"
+                    >
+                      <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>{strings.addAnotherFunction}</span>
+                    </button>
+                  )}
+                </div>
+
+                {extraSessions.length > 0 && (
+                  <div className="space-y-2">
+                    {extraSessions.map((sess) => (
+                      <div
+                        key={sess.id}
+                        className="rounded-[6px] border border-[var(--slip-border)] bg-[var(--slip-surface)] p-2.5 space-y-2"
+                      >
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="text"
+                            maxLength={40}
+                            placeholder="e.g. Mehendi, Sangeet, Reception"
+                            value={sess.label}
+                            onChange={(e) =>
+                              handleUpdateSession(sess.id, { label: e.target.value })
+                            }
+                            className="h-[34px] flex-1 rounded-[5px] border border-[var(--slip-border)] bg-[var(--slip-surface)] px-2.5 text-[12.5px] text-[var(--ink-primary)]"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveSession(sess.id)}
+                            aria-label="Remove function"
+                            className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-[5px] border border-[var(--slip-border)] text-[var(--ink-secondary)] hover:text-[#9E2A2B] cursor-pointer"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          </button>
+                        </div>
+                        <div className="grid grid-cols-3 gap-1.5">
+                          <input
+                            type="date"
+                            min={todayIso}
+                            value={sess.date}
+                            onChange={(e) =>
+                              handleUpdateSession(sess.id, { date: e.target.value })
+                            }
+                            className="h-[32px] rounded-[5px] border border-[var(--slip-border)] bg-[var(--slip-surface)] px-1.5 text-[11.5px] tabular-nums text-[var(--ink-primary)]"
+                          />
+                          <select
+                            value={sess.mealSlot ?? ''}
+                            onChange={(e) =>
+                              handleUpdateSession(sess.id, {
+                                mealSlot: e.target.value as MealSlot,
+                              })
+                            }
+                            className="h-[32px] rounded-[5px] border border-[var(--slip-border)] bg-[var(--slip-surface)] px-1.5 text-[11.5px] text-[var(--ink-primary)]"
+                          >
+                            <option value="">Meal</option>
+                            {MEAL_SLOTS.map((m) => (
+                              <option key={m} value={m}>
+                                {m}
+                              </option>
+                            ))}
+                          </select>
+                          <input
+                            type="number"
+                            min={1}
+                            max={2000}
+                            placeholder="Guests"
+                            value={sess.guests}
+                            onChange={(e) =>
+                              handleUpdateSession(sess.id, {
+                                guests: Math.max(
+                                  1,
+                                  Math.min(2000, Number.parseInt(e.target.value, 10) || 1)
+                                ),
+                              })
+                            }
+                            className="h-[32px] rounded-[5px] border border-[var(--slip-border)] bg-[var(--slip-surface)] px-2 text-[12px] tabular-nums text-[var(--ink-primary)]"
+                          />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
             <div>
               <label
                 htmlFor="review-notes"
@@ -232,44 +358,105 @@ export function ReceiptDrawer({
             </div>
           </div>
 
-          {estimate.totalSelectedDishes === 0 && (
-            <div className="flex items-center justify-between gap-2 rounded-[6px] border border-[var(--accent)]/25 bg-[var(--accent-soft)] px-3 py-2.5 text-[12.5px] leading-[1.4] text-[var(--accent)]">
-              <span>
-                No dishes picked yet — send an inquiry or pick dishes first.
-              </span>
-              <button
-                type="button"
-                onClick={onClose}
-                className="shrink-0 font-semibold underline underline-offset-2 cursor-pointer"
-              >
-                Pick dishes
-              </button>
-            </div>
-          )}
-
-          {/* Clean Dish Summary */}
-          <div className="divide-y divide-[var(--slip-divider)] border-y border-[var(--slip-divider)] text-[13px]">
-            {estimate.slotBreakdowns.map((slot) => (
-              <div key={slot.categoryId} className="py-2.5">
-                <p className="font-medium text-[var(--ink-primary)]">
-                  {slot.shortLabel ?? slot.label}{' '}
-                  <span className="font-normal text-[var(--ink-secondary)] tabular-nums">
-                    ({slot.selectedDishes.length}/{slot.limit})
+          {estimate.bulkOrderMode ? (
+            <>
+              {(estimate.selectedBulkItems?.length ?? 0) === 0 ? (
+                <div className="flex items-center justify-between gap-2 rounded-[6px] border border-[var(--accent)]/25 bg-[var(--accent-soft)] px-3 py-2.5 text-[12.5px] leading-[1.4] text-[var(--accent)]">
+                  <span>
+                    No items picked yet — send an inquiry or pick items first.
                   </span>
-                </p>
-                <p className="mt-0.5 text-[var(--ink-secondary)]">
-                  {slot.selectedDishes.length > 0
-                    ? slot.selectedDishes.map((d) => d.name).join(', ')
-                    : 'Not selected'}
-                </p>
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    className="shrink-0 font-semibold underline underline-offset-2 cursor-pointer"
+                  >
+                    Pick items
+                  </button>
+                </div>
+              ) : (
+                <div className="divide-y divide-[var(--slip-divider)] border-y border-[var(--slip-divider)] text-[13px]">
+                  {(estimate.selectedBulkItems ?? []).map((entry) => (
+                    <div
+                      key={entry.item.id}
+                      className="flex items-center justify-between gap-2 py-2.5"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <p className="font-medium text-[var(--ink-primary)]">
+                          {entry.item.name}
+                        </p>
+                        <p className="text-[12px] text-[var(--ink-secondary)] tabular-nums">
+                          {formatQty(entry.quantity)} {entry.item.unitLabel}
+                          {config.operatingMode === 'A' && entry.item.rate > 0
+                            ? ` × ${formatINR(entry.item.rate)}`
+                            : ''}
+                        </p>
+                      </div>
+                      {config.operatingMode === 'A' && entry.subtotal > 0 && (
+                        <span className="shrink-0 font-medium tabular-nums text-[var(--ink-primary)]">
+                          {formatINR(entry.subtotal)}
+                        </span>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </>
+          ) : (
+            <>
+              {estimate.totalSelectedDishes === 0 && (
+                <div className="flex items-center justify-between gap-2 rounded-[6px] border border-[var(--accent)]/25 bg-[var(--accent-soft)] px-3 py-2.5 text-[12.5px] leading-[1.4] text-[var(--accent)]">
+                  <span>
+                    No dishes picked yet — send an inquiry or pick dishes first.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    className="shrink-0 font-semibold underline underline-offset-2 cursor-pointer"
+                  >
+                    Pick dishes
+                  </button>
+                </div>
+              )}
+
+              {/* Always Included Fixed Items */}
+              {activePackage?.fixedItems && activePackage.fixedItems.length > 0 && (
+                <div className="rounded-[6px] border border-[var(--slip-border)] bg-[var(--slip-highlight)] px-3 py-2.5 text-[12.5px]">
+                  <p className="font-medium text-[var(--accent)]">
+                    {strings.alwaysIncluded}
+                  </p>
+                  <p className="mt-0.5 text-[var(--ink-secondary)]">
+                    {activePackage.fixedItems.join(', ')}
+                  </p>
+                </div>
+              )}
+
+              {/* Clean Dish Summary */}
+              <div className="divide-y divide-[var(--slip-divider)] border-y border-[var(--slip-divider)] text-[13px]">
+                {estimate.slotBreakdowns.map((slot) => (
+                  <div key={slot.categoryId} className="py-2.5">
+                    <p className="font-medium text-[var(--ink-primary)]">
+                      {slot.shortLabel ?? slot.label}{' '}
+                      <span className="font-normal text-[var(--ink-secondary)] tabular-nums">
+                        ({slot.selectedDishes.length}/{slot.limit})
+                      </span>
+                    </p>
+                    <p className="mt-0.5 text-[var(--ink-secondary)]">
+                      {slot.selectedDishes.length > 0
+                        ? slot.selectedDishes.map((d) => d.name).join(', ')
+                        : 'Not selected'}
+                    </p>
+                  </div>
+                ))}
               </div>
-            ))}
-          </div>
+            </>
+          )}
 
           {/* Selected Add-Ons */}
           {selectedAddOnNames.length > 0 && (
             <div className="text-[13px]">
-              <p className="font-medium text-[var(--ink-primary)]">Add-Ons</p>
+              <p className="font-medium text-[var(--ink-primary)]">
+                {strings.addOnsHeading}
+              </p>
               <p className="mt-0.5 text-[var(--ink-secondary)]">
                 {selectedAddOnNames.join(', ')}
               </p>
@@ -281,22 +468,38 @@ export function ReceiptDrawer({
             <div className="space-y-1.5 border-t border-[var(--slip-border)] pt-3.5 text-[14px] tabular-nums">
               <div className="flex justify-between gap-2 text-[var(--ink-secondary)]">
                 <span>
-                  Food ({estimate.effectiveGuests} {effectiveGuestLabel}
-                  {estimate.isBelowMinGuests ? ' min.' : ''})
+                  {estimate.bulkOrderMode
+                    ? `Items (${estimate.totalBulkCount ?? 0})`
+                    : estimate.isSplitDiet
+                      ? `Food (${estimate.vegGuests ?? 0} Veg + ${estimate.nonVegGuests ?? 0} Non-Veg${
+                          estimate.isBelowMinGuests ? ` · min ${estimate.minGuests}` : ''
+                        })`
+                      : `Food (${estimate.effectiveGuests} ${effectiveGuestLabel}${
+                          estimate.isBelowMinGuests ? ' min.' : ''
+                        })`}
                 </span>
                 <span className="shrink-0 text-[var(--ink-primary)]">
                   {formatINR(foodTotal)}
                 </span>
               </div>
 
-              {estimate.isBelowMinGuests && (
+              {estimate.isSplitDiet &&
+                estimate.nonVegPlateRate &&
+                estimate.nonVegPlateRate > estimate.baseRatePerGuest && (
+                  <p className="text-[12px] text-[var(--ink-secondary)]">
+                    Veg {formatINR(estimate.baseRatePerGuest)}/plate · Non-Veg{' '}
+                    {formatINR(estimate.nonVegPlateRate)}/plate
+                  </p>
+                )}
+
+              {!estimate.bulkOrderMode && estimate.isBelowMinGuests && activePackage && (
                 <p className="text-[12px] text-[var(--ink-secondary)]">
                   Minimum billing for {activePackage.name} is {estimate.minGuests}{' '}
                   {estimate.minGuests === 1 ? 'guest' : 'guests'}.
                 </p>
               )}
 
-              {estimate.totalDishSurchargePerGuest > 0 && (
+              {!estimate.bulkOrderMode && estimate.totalDishSurchargePerGuest > 0 && (
                 <p className="text-[12px] text-[var(--ink-secondary)]">
                   Includes +{formatINR(estimate.totalDishSurchargePerGuest)}/person
                   for extra or premium dishes.
@@ -305,7 +508,7 @@ export function ReceiptDrawer({
 
               {addOnsTotal > 0 && (
                 <div className="flex justify-between text-[var(--ink-secondary)]">
-                  <span>Add-ons</span>
+                  <span>{strings.addOnsHeading}</span>
                   <span className="text-[var(--ink-primary)]">
                     {formatINR(addOnsTotal)}
                   </span>
@@ -323,7 +526,7 @@ export function ReceiptDrawer({
 
               <div className="flex justify-between border-t border-[var(--slip-divider)] pt-2 text-[16px] font-semibold text-[var(--ink-primary)]">
                 <span>
-                  Estimated Total
+                  {strings.estimateLabel}
                   {estimate.taxInclusive ? (
                     <span className="ml-1.5 text-[11px] font-normal text-[var(--ink-secondary)]">
                       (incl. GST)
@@ -344,8 +547,8 @@ export function ReceiptDrawer({
           {config.operatingMode === 'C' && estimate.rangeHigh > 0 && (
             <div className="rounded-[6px] border border-[var(--slip-border)] bg-[var(--slip-highlight)] px-3.5 py-3 tabular-nums">
               <p className="text-[12px] text-[var(--ink-secondary)]">
-                Approximate Total
-                {estimate.isBelowMinGuests
+                {strings.estimatedRangeLabel}
+                {!estimate.bulkOrderMode && estimate.isBelowMinGuests
                   ? ` (min. ${estimate.minGuests} guests)`
                   : ''}
               </p>
@@ -374,7 +577,7 @@ export function ReceiptDrawer({
               rel={waRel}
               className="slip-tap flex h-[46px] w-full items-center justify-center rounded-[6px] bg-[var(--accent)] px-4 text-[15px] font-medium text-[var(--accent-ink)]"
             >
-              Send on WhatsApp
+              {strings.sendOnWhatsApp}
             </a>
           ) : (
             <button
@@ -382,7 +585,7 @@ export function ReceiptDrawer({
               onClick={onCopyShareLink}
               className="slip-tap flex h-[46px] w-full items-center justify-center rounded-[6px] bg-[var(--accent)] px-4 text-[15px] font-medium text-[var(--accent-ink)] cursor-pointer"
             >
-              {copiedState === 'link' ? 'Selection Link Copied' : 'Copy Selection Link'}
+              {copiedState === 'link' ? strings.copied : strings.copyLink}
             </button>
           )}
 
@@ -394,7 +597,7 @@ export function ReceiptDrawer({
               className="slip-tap flex h-[40px] items-center justify-center gap-1.5 rounded-[6px] border border-[var(--slip-border)] bg-[var(--slip-surface)] px-3 text-[13px] font-medium text-[var(--ink-primary)]"
             >
               <Share2 className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Share with Family</span>
+              <span>{strings.shareWithFamily}</span>
             </a>
 
             <button
@@ -405,12 +608,12 @@ export function ReceiptDrawer({
               {copiedState === 'link' ? (
                 <>
                   <Check className="h-3.5 w-3.5 text-[var(--accent)]" aria-hidden="true" />
-                  <span className="text-[var(--accent)]">Copied</span>
+                  <span className="text-[var(--accent)]">{strings.copied}</span>
                 </>
               ) : (
                 <>
                   <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Copy Link</span>
+                  <span>{strings.copyLink}</span>
                 </>
               )}
             </button>

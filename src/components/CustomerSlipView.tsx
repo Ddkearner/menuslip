@@ -1,11 +1,12 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { AddOnSelector } from './AddOnSelector';
+import { BulkItemSelector } from './BulkItemSelector';
 import { DishSelector } from './DishSelector';
 import { PackageSelector } from './PackageSelector';
 import { ReceiptDrawer } from './ReceiptDrawer';
 import { SlipHeaderAndEvent } from './SlipHeaderAndEvent';
 import { StickySlipBar } from './StickySlipBar';
-import { calculateEstimate } from '../lib/calculator';
+import { calculateEstimate, isBulkOrderActive } from '../lib/calculator';
 import { ensureThemeFontLoaded } from '../lib/themeFonts';
 import { buildSlipThemeVars, resolveSlipTheme } from '../lib/themes';
 
@@ -13,6 +14,7 @@ const SlipPhotosPage = lazy(() => import('./SlipPhotosPage'));
 import {
   buildShareableUrl,
   clearPersistedSelection,
+  configHasNonVegOrEgg,
   getCleanSlipUrlTarget,
   getDefaultDietForConfig,
   getDefaultSelection,
@@ -28,6 +30,7 @@ import type {
   CatererBusiness,
   DishItem,
   EventContext,
+  OrderMode,
   SelectionState,
 } from '../types/menuslip';
 
@@ -132,26 +135,39 @@ export function CustomerSlipView({
         ? prev.packageId
         : (business.packages[0]?.id ?? '');
       const validDishSet = new Set(business.dishes.map((d) => d.id));
+      const validBulkSet = new Set((business.bulkItems ?? []).map((b) => b.id));
       const validAddOnSet = new Set(business.addOns.map((a) => a.id));
       const nextDishes = prev.selectedDishIds.filter((id) => validDishSet.has(id));
+      const nextBulk = Object.fromEntries(
+        Object.entries(prev.bulkQuantities ?? {}).filter(
+          ([k, v]) => validBulkSet.has(k) && v > 0
+        )
+      );
       const nextAddOns = prev.selectedAddOnIds.filter((id) => validAddOnSet.has(id));
       const nextUnits = Object.fromEntries(
         Object.entries(prev.unitAddOnQuantities).filter(
           ([k, v]) => validAddOnSet.has(k) && v > 0
         )
       );
-      const hasNonVegOrEgg = business.dishes.some(
-        (d) => d.diet === 'non-veg' || d.diet === 'egg'
-      );
+      const hasNonVegOrEgg = configHasNonVegOrEgg(business);
       const nextDiet =
         !hasNonVegOrEgg && prev.context.diet === 'veg-nonveg'
           ? getDefaultDietForConfig(business)
           : prev.context.diet;
+      const nextOrderMode: OrderMode =
+        business.catalogType === 'bulk'
+          ? 'bulk'
+          : business.catalogType === 'hybrid'
+            ? prev.orderMode ?? 'packages'
+            : 'packages';
 
       const changed =
         validPkg !== prev.packageId ||
+        nextOrderMode !== (prev.orderMode ?? 'packages') ||
         nextDiet !== prev.context.diet ||
         nextDishes.length !== prev.selectedDishIds.length ||
+        Object.keys(nextBulk).length !==
+          Object.keys(prev.bulkQuantities ?? {}).length ||
         nextAddOns.length !== prev.selectedAddOnIds.length ||
         Object.keys(nextUnits).length !==
           Object.keys(prev.unitAddOnQuantities).length;
@@ -160,8 +176,10 @@ export function CustomerSlipView({
       return {
         ...prev,
         packageId: validPkg,
+        orderMode: nextOrderMode,
         context: { ...prev.context, diet: nextDiet },
         selectedDishIds: nextDishes,
+        bulkQuantities: nextBulk,
         selectedAddOnIds: nextAddOns,
         unitAddOnQuantities: nextUnits,
       };
@@ -402,6 +420,25 @@ export function CustomerSlipView({
     });
   };
 
+  const handleChangeOrderMode = (mode: OrderMode) => {
+    setSelection((prev) => ({
+      ...prev,
+      orderMode: mode,
+    }));
+  };
+
+  const handleChangeBulkQuantity = (itemId: string, nextQty: number) => {
+    setSelection((prev) => {
+      const updated = { ...(prev.bulkQuantities ?? {}) };
+      if (nextQty <= 0) {
+        delete updated[itemId];
+      } else {
+        updated[itemId] = nextQty;
+      }
+      return { ...prev, bulkQuantities: updated };
+    });
+  };
+
   const handleChangeUnitQuantity = (id: string, nextQty: number) => {
     setSelection((prev) => {
       const updated = { ...prev.unitAddOnQuantities };
@@ -426,6 +463,7 @@ export function CustomerSlipView({
     setSelection({
       ...defaults,
       selectedDishIds: [],
+      bulkQuantities: {},
       selectedAddOnIds: [],
       unitAddOnQuantities: {},
     });
@@ -484,7 +522,10 @@ export function CustomerSlipView({
     );
   }
 
-  if (!activePackage) {
+  const bulkModeActive = isBulkOrderActive(effectiveConfig, selection);
+  const currentOrderMode: OrderMode = bulkModeActive ? 'bulk' : 'packages';
+
+  if (!bulkModeActive && !activePackage) {
     return (
       <div
         style={themeVars}
@@ -572,8 +613,10 @@ export function CustomerSlipView({
         <SlipHeaderAndEvent
           config={effectiveConfig}
           context={selection.context}
+          orderMode={currentOrderMode}
           estimate={estimate}
           onUpdateContext={handleUpdateContext}
+          onChangeOrderMode={handleChangeOrderMode}
           onOpenPhotos={handleOpenPhotosPage}
           onOpenEventDetails={() => setReceiptOpen(true)}
         />
@@ -585,22 +628,35 @@ export function CustomerSlipView({
         )}
 
         <main>
-          <PackageSelector
-            config={effectiveConfig}
-            selectedPackageId={selection.packageId}
-            guestCount={selection.context.guestCount}
-            contextDiet={selection.context.diet}
-            onSelectPackage={handleSelectPackage}
-          />
+          {bulkModeActive ? (
+            <BulkItemSelector
+              config={effectiveConfig}
+              contextDiet={selection.context.diet}
+              bulkQuantities={selection.bulkQuantities ?? {}}
+              onChangeBulkQuantity={handleChangeBulkQuantity}
+            />
+          ) : (
+            activePackage && (
+              <>
+                <PackageSelector
+                  config={effectiveConfig}
+                  selectedPackageId={selection.packageId}
+                  guestCount={selection.context.guestCount}
+                  contextDiet={selection.context.diet}
+                  onSelectPackage={handleSelectPackage}
+                />
 
-          <DishSelector
-            config={effectiveConfig}
-            activePackage={activePackage}
-            contextDiet={selection.context.diet}
-            selectedDishIds={selection.selectedDishIds}
-            estimate={estimate}
-            onToggleDish={handleToggleDish}
-          />
+                <DishSelector
+                  config={effectiveConfig}
+                  activePackage={activePackage}
+                  contextDiet={selection.context.diet}
+                  selectedDishIds={selection.selectedDishIds}
+                  estimate={estimate}
+                  onToggleDish={handleToggleDish}
+                />
+              </>
+            )
+          )}
 
           <AddOnSelector
             config={effectiveConfig}

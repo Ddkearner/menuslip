@@ -1,8 +1,3 @@
-export interface CompressedImageResult {
-  src: string;
-  caption: string;
-}
-
 export const MAX_SINGLE_PHOTO_CHARS = 72_000;
 export const MAX_TOTAL_GALLERY_CHARS = 720_000;
 
@@ -12,13 +7,6 @@ const COMPRESSION_PASSES: Array<{ maxDim: number; quality: number }> = [
   { maxDim: 460, quality: 0.48 },
   { maxDim: 380, quality: 0.42 },
 ];
-
-function cleanCaptionFromFileName(fileName: string): string {
-  const withoutExt = fileName.replace(/\.[^.]+$/, '');
-  const spaced = withoutExt.replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim();
-  if (!spaced) return 'Event setup';
-  return spaced.charAt(0).toUpperCase() + spaced.slice(1, 80);
-}
 
 function readFileAsImage(file: File): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
@@ -61,7 +49,7 @@ function renderToJpegDataUrl(
   return canvas.toDataURL('image/jpeg', quality);
 }
 
-async function compressSingleImage(file: File): Promise<CompressedImageResult> {
+async function compressSingleImage(file: File): Promise<string> {
   const img = await readFileAsImage(file);
   let dataUrl = '';
 
@@ -72,14 +60,11 @@ async function compressSingleImage(file: File): Promise<CompressedImageResult> {
     }
   }
 
-  return {
-    src: dataUrl,
-    caption: cleanCaptionFromFileName(file.name),
-  };
+  return dataUrl;
 }
 
 export interface CompressBatchOutput {
-  images: CompressedImageResult[];
+  images: string[];
   skippedForBudget: number;
 }
 
@@ -92,23 +77,72 @@ export async function compressGalleryImages(
     .filter((f) => f.type.startsWith('image/'))
     .slice(0, Math.max(0, maxCount));
 
-  const images: CompressedImageResult[] = [];
+  const images: string[] = [];
   let runningChars = existingGalleryChars;
   let skippedForBudget = 0;
 
   for (const file of list) {
     try {
-      const compressed = await compressSingleImage(file);
-      if (runningChars + compressed.src.length > MAX_TOTAL_GALLERY_CHARS) {
+      const src = await compressSingleImage(file);
+      if (runningChars + src.length > MAX_TOTAL_GALLERY_CHARS) {
         skippedForBudget += 1;
         continue;
       }
-      runningChars += compressed.src.length;
-      images.push(compressed);
+      runningChars += src.length;
+      images.push(src);
     } catch {
       // Skip unreadable files without breaking the batch
     }
   }
 
   return { images, skippedForBudget };
+}
+
+/**
+ * Normalizes pasted or dropped photo links into clean, safe image URLs.
+ * Supports direct https/http links, local /assets paths, and common Google Drive / Dropbox share links.
+ */
+export function normalizeImageLink(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+
+  if (trimmed.startsWith('/src/assets/') || trimmed.startsWith('/assets/')) {
+    return trimmed;
+  }
+
+  let candidate = trimmed;
+  if (/^www\./i.test(candidate)) {
+    candidate = `https://${candidate}`;
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(candidate);
+  } catch {
+    return null;
+  }
+
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+    return null;
+  }
+
+  // Convert Google Drive share URLs into direct image URLs
+  const host = parsed.hostname.toLowerCase();
+  if (host === 'drive.google.com') {
+    const fileMatch = parsed.pathname.match(/\/file\/d\/([a-zA-Z0-9_-]+)/);
+    const idParam = parsed.searchParams.get('id');
+    const driveId = fileMatch?.[1] ?? idParam;
+    if (driveId) {
+      return `https://lh3.googleusercontent.com/d/${driveId}`;
+    }
+  }
+
+  // Convert Dropbox share URLs to direct raw image URLs
+  if (host === 'www.dropbox.com' || host === 'dropbox.com') {
+    parsed.searchParams.delete('dl');
+    parsed.searchParams.set('raw', '1');
+    return parsed.toString();
+  }
+
+  return parsed.toString();
 }

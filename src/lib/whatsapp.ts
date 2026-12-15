@@ -4,7 +4,8 @@ import type {
   EstimateBreakdown,
   SelectionState,
 } from '../types/menuslip';
-import { formatINR } from './calculator';
+import { formatINR, formatQty } from './calculator';
+import { configHasNonVegOrEgg } from './urlState';
 
 const MAX_WHATSAPP_ENCODED_LEN = 1850;
 
@@ -62,16 +63,24 @@ export function buildStructuredSummary(
   lines.push(
     `- Area: ${selection.context.locality.trim() || 'To be confirmed'}`
   );
-  lines.push(
-    `- Guests: ${estimate.enteredGuests} pax${
-      estimate.isBelowMinGuests
-        ? ` (Minimum billing: ${estimate.minGuests} pax)`
-        : ''
-    }`
-  );
-  const hasNonVegOrEgg = config.dishes.some(
-    (d) => d.diet === 'non-veg' || d.diet === 'egg'
-  );
+  if (estimate.isSplitDiet) {
+    lines.push(
+      `- Guests: ${estimate.enteredGuests} pax (${estimate.vegGuests ?? 0} Veg + ${estimate.nonVegGuests ?? 0} Non-Veg)${
+        estimate.isBelowMinGuests
+          ? ` [Min billing: ${estimate.minGuests} pax]`
+          : ''
+      }`
+    );
+  } else {
+    lines.push(
+      `- Guests: ${estimate.enteredGuests} pax${
+        !estimate.bulkOrderMode && estimate.isBelowMinGuests
+          ? ` (Minimum billing: ${estimate.minGuests} pax)`
+          : ''
+      }`
+    );
+  }
+  const hasNonVegOrEgg = configHasNonVegOrEgg(config);
   const effectiveDiet: DietPreference =
     !hasNonVegOrEgg && selection.context.diet === 'veg-nonveg'
       ? 'veg'
@@ -80,42 +89,81 @@ export function buildStructuredSummary(
   if (selection.context.notes?.trim()) {
     lines.push(`- Notes: ${selection.context.notes.trim()}`);
   }
+
+  // Optional multi-function wedding/event sessions
+  const extraSessions = (selection.context.extraSessions ?? []).filter((s) =>
+    s.label.trim()
+  );
+  if (extraSessions.length > 0) {
+    lines.push('');
+    lines.push('*Additional Functions / Meals*');
+    for (const s of extraSessions) {
+      const sDate = s.date ? formatEventDate(s.date) : 'Date TBD';
+      const sMeal = s.mealSlot ? ` (${s.mealSlot})` : '';
+      lines.push(`- ${s.label.trim()}: ${sDate}${sMeal} — ${s.guests} pax`);
+    }
+  }
   lines.push('');
 
-  // 2. Selected Package
-  if (pkg) {
-    lines.push(`*Package:* ${pkg.name} (${pkg.serviceDuration} service)`);
+  // 2 & 3. Either Bulk/By-KG/Box Order OR Per-Plate Package & Dishes
+  if (estimate.bulkOrderMode) {
+    lines.push('*Order Type:* Bulk / By-KG / Boxes');
     lines.push('');
-  }
-
-  // 3. Category-wise Dish List
-  lines.push('*Selected Dishes*');
-  for (const slot of estimate.slotBreakdowns) {
-    const openSlots = Math.max(0, slot.limit - slot.selectedDishes.length);
-    const statusNote =
-      slot.extraCount > 0
-        ? `${slot.selectedDishes.length}/${slot.limit} (+${slot.extraCount} extra)`
-        : openSlots > 0
-        ? `${slot.selectedDishes.length}/${slot.limit} — ${openSlots} open, decide on call`
-        : `${slot.selectedDishes.length}/${slot.limit}`;
-
-    lines.push(`${slot.label} (${statusNote}):`);
-
-    if (slot.selectedDishes.length === 0) {
-      lines.push('  - Open (decide on call)');
+    lines.push('*Selected Items*');
+    const items = estimate.selectedBulkItems ?? [];
+    if (items.length === 0) {
+      lines.push('- Open (decide on call)');
     } else {
-      for (const dish of slot.selectedDishes) {
+      for (const entry of items) {
         const tags: string[] = [];
-        if (dish.diet === 'non-veg') tags.push('Non-Veg');
-        if (dish.diet === 'egg') tags.push('Egg');
-        if (selection.context.diet === 'jain' && dish.jainAvailable) tags.push('Jain');
-        if (dish.premiumUpgradePerGuest && config.operatingMode === 'A') {
-          tags.push(`+${formatINR(dish.premiumUpgradePerGuest)}/pax`);
-        } else if (dish.premiumUpgradePerGuest) {
-          tags.push('Premium');
+        if (entry.item.diet === 'non-veg') tags.push('Non-Veg');
+        if (entry.item.diet === 'egg') tags.push('Egg');
+        if (selection.context.diet === 'jain' && entry.item.jainAvailable) tags.push('Jain');
+        const tagStr = tags.length > 0 ? ` [${tags.join(', ')}]` : '';
+        const priceStr =
+          config.operatingMode === 'A' ? ` (${formatINR(entry.subtotal)})` : '';
+        lines.push(
+          `- ${entry.item.name}${tagStr}: ${formatQty(entry.quantity)} ${entry.item.unitLabel}${priceStr}`
+        );
+      }
+    }
+  } else {
+    if (pkg) {
+      lines.push(`*Package:* ${pkg.name} (${pkg.serviceDuration} service)`);
+      if (pkg.fixedItems && pkg.fixedItems.length > 0) {
+        lines.push(`*Always Included:* ${pkg.fixedItems.join(', ')}`);
+      }
+      lines.push('');
+    }
+
+    lines.push('*Selected Dishes*');
+    for (const slot of estimate.slotBreakdowns) {
+      const openSlots = Math.max(0, slot.limit - slot.selectedDishes.length);
+      const statusNote =
+        slot.extraCount > 0
+          ? `${slot.selectedDishes.length}/${slot.limit} (+${slot.extraCount} extra)`
+          : openSlots > 0
+          ? `${slot.selectedDishes.length}/${slot.limit} — ${openSlots} open, decide on call`
+          : `${slot.selectedDishes.length}/${slot.limit}`;
+
+      lines.push(`${slot.label} (${statusNote}):`);
+
+      if (slot.selectedDishes.length === 0) {
+        lines.push('  - Open (decide on call)');
+      } else {
+        for (const dish of slot.selectedDishes) {
+          const tags: string[] = [];
+          if (dish.diet === 'non-veg') tags.push('Non-Veg');
+          if (dish.diet === 'egg') tags.push('Egg');
+          if (selection.context.diet === 'jain' && dish.jainAvailable) tags.push('Jain');
+          if (dish.premiumUpgradePerGuest && config.operatingMode === 'A') {
+            tags.push(`+${formatINR(dish.premiumUpgradePerGuest)}/pax`);
+          } else if (dish.premiumUpgradePerGuest) {
+            tags.push('Premium');
+          }
+          const suffix = tags.length > 0 ? ` [${tags.join(', ')}]` : '';
+          lines.push(`  - ${dish.name}${suffix}`);
         }
-        const suffix = tags.length > 0 ? ` [${tags.join(', ')}]` : '';
-        lines.push(`  - ${dish.name}${suffix}`);
       }
     }
   }

@@ -11,6 +11,7 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import {
+  configHasNonVegOrEgg,
   encodeSelectionToken,
   getDefaultDietForConfig,
 } from '../../lib/urlState';
@@ -19,6 +20,7 @@ import type {
   CatererBusiness,
   DietPreference,
   MealSlot,
+  OrderMode,
   SelectionState,
 } from '../../types/menuslip';
 
@@ -47,12 +49,14 @@ export function StaffPrefillBuilder({ business }: StaffPrefillBuilderProps) {
   );
 
   const hasNonVegOrEgg = useMemo(
-    () => business.dishes.some((d) => d.diet === 'non-veg' || d.diet === 'egg'),
-    [business.dishes]
+    () => configHasNonVegOrEgg(business),
+    [business]
   );
   const hasJainDishes = useMemo(
-    () => business.dishes.some((d) => d.diet === 'veg' && d.jainAvailable),
-    [business.dishes]
+    () =>
+      business.dishes.some((d) => d.diet === 'veg' && d.jainAvailable) ||
+      (business.bulkItems ?? []).some((b) => b.diet === 'veg' && b.jainAvailable),
+    [business.dishes, business.bulkItems]
   );
   const dietChoices = useMemo(
     () =>
@@ -66,9 +70,15 @@ export function StaffPrefillBuilder({ business }: StaffPrefillBuilderProps) {
 
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
+  const [orderMode, setOrderMode] = useState<OrderMode>(() =>
+    business.catalogType === 'bulk' ? 'bulk' : 'packages'
+  );
   const [guestCount, setGuestCount] = useState(
     String(Math.max(50, business.packages[0]?.minGuests ?? 50))
   );
+  const [useSplitDiet, setUseSplitDiet] = useState(false);
+  const [vegGuests, setVegGuests] = useState('30');
+  const [nonVegGuests, setNonVegGuests] = useState('20');
   const [diet, setDiet] = useState<DietPreference>(defaultDiet);
   const [packageId, setPackageId] = useState(defaultPkgId);
   const [eventType, setEventType] = useState('');
@@ -120,11 +130,33 @@ export function StaffPrefillBuilder({ business }: StaffPrefillBuilderProps) {
   );
   const totalSelectedAddOns = selectedAddOnIds.length + activeUnitCount;
 
+  const effectiveOrderMode: OrderMode =
+    business.catalogType === 'bulk'
+      ? 'bulk'
+      : business.catalogType === 'hybrid'
+        ? orderMode
+        : 'packages';
+
+  const splitActive =
+    Boolean(business.allowSplitDietGuests) &&
+    effectiveOrderMode === 'packages' &&
+    diet === 'veg-nonveg' &&
+    useSplitDiet;
+
+  const parsedVeg = Math.max(0, Math.min(2000, Number.parseInt(vegGuests, 10) || 0));
+  const parsedNonVeg = Math.max(
+    0,
+    Math.min(2000, Number.parseInt(nonVegGuests, 10) || 0)
+  );
+
   const prefilledUrl = useMemo(() => {
     const origin = window.location.origin;
     const base = `${origin}/${business.slug}`;
 
-    if (selectedDishIds.length > 0 || totalSelectedAddOns > 0) {
+    if (
+      (effectiveOrderMode === 'packages' && selectedDishIds.length > 0) ||
+      totalSelectedAddOns > 0
+    ) {
       const selection: SelectionState = {
         context: {
           eventType: eventType.trim(),
@@ -132,11 +164,17 @@ export function StaffPrefillBuilder({ business }: StaffPrefillBuilderProps) {
           mealSlot,
           locality: locality.trim(),
           notes: notes.trim(),
-          guestCount: parsedGuests,
+          guestCount: splitActive
+            ? Math.max(1, parsedVeg + parsedNonVeg)
+            : parsedGuests,
           diet,
+          ...(splitActive
+            ? { vegGuests: parsedVeg, nonVegGuests: parsedNonVeg }
+            : {}),
         },
         packageId: activePackage?.id ?? defaultPkgId,
-        selectedDishIds,
+        orderMode: effectiveOrderMode,
+        selectedDishIds: effectiveOrderMode === 'packages' ? selectedDishIds : [],
         selectedAddOnIds,
         unitAddOnQuantities: unitQuantities,
       };
@@ -145,9 +183,19 @@ export function StaffPrefillBuilder({ business }: StaffPrefillBuilderProps) {
     }
 
     const params = new URLSearchParams();
-    if (guestCount.trim()) params.set('pax', String(parsedGuests));
+    if (effectiveOrderMode === 'bulk' && business.catalogType === 'hybrid') {
+      params.set('mode', 'bulk');
+    }
+    if (splitActive) {
+      params.set('vg', String(parsedVeg));
+      params.set('nvg', String(parsedNonVeg));
+    } else if (guestCount.trim()) {
+      params.set('pax', String(parsedGuests));
+    }
     if (diet !== defaultDiet) params.set('diet', diet);
-    if (activePackage?.id) params.set('pkg', activePackage.id);
+    if (effectiveOrderMode === 'packages' && activePackage?.id) {
+      params.set('pkg', activePackage.id);
+    }
     if (eventType.trim()) params.set('event', eventType.trim());
     if (eventDate.trim()) params.set('date', eventDate.trim());
     if (mealSlot) params.set('meal', mealSlot);
@@ -158,6 +206,11 @@ export function StaffPrefillBuilder({ business }: StaffPrefillBuilderProps) {
     return qs ? `${base}?${qs}` : base;
   }, [
     business.slug,
+    business.catalogType,
+    effectiveOrderMode,
+    splitActive,
+    parsedVeg,
+    parsedNonVeg,
     selectedDishIds,
     totalSelectedAddOns,
     eventType,
@@ -261,9 +314,13 @@ export function StaffPrefillBuilder({ business }: StaffPrefillBuilderProps) {
   const handleReset = () => {
     setCustomerName('');
     setCustomerPhone('');
+    setOrderMode(business.catalogType === 'bulk' ? 'bulk' : 'packages');
     setGuestCount(
       String(Math.max(50, business.packages[0]?.minGuests ?? 50))
     );
+    setUseSplitDiet(false);
+    setVegGuests('30');
+    setNonVegGuests('20');
     setDiet(defaultDiet);
     setPackageId(defaultPkgId);
     setEventType('');
@@ -352,19 +409,103 @@ export function StaffPrefillBuilder({ business }: StaffPrefillBuilderProps) {
               </p>
             </div>
 
-            <div>
-              <label className="block text-[13px] font-semibold text-[#1d1d1f]">
-                Guests
-              </label>
-              <input
-                type="number"
-                min={1}
-                max={2000}
-                value={guestCount}
-                onChange={(e) => setGuestCount(e.target.value)}
-                className="mt-1.5 h-[42px] w-full rounded-[10px] border border-[#e0e0e0] bg-white px-3.5 text-[14px] tabular-nums"
-              />
-            </div>
+            {business.catalogType === 'hybrid' && (
+              <div className="sm:col-span-2">
+                <span className="block text-[13px] font-semibold text-[#1d1d1f]">
+                  Order Style
+                </span>
+                <div className="mt-1.5 grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setOrderMode('packages')}
+                    className={`sa-press h-[38px] rounded-[10px] text-[13px] cursor-pointer ${
+                      effectiveOrderMode === 'packages'
+                        ? 'bg-[#1d1d1f] font-medium text-white'
+                        : 'border border-[#e0e0e0] bg-[#fafafc] text-[#333333]'
+                    }`}
+                  >
+                    Per-Plate Packages
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setOrderMode('bulk')}
+                    className={`sa-press h-[38px] rounded-[10px] text-[13px] cursor-pointer ${
+                      effectiveOrderMode === 'bulk'
+                        ? 'bg-[#1d1d1f] font-medium text-white'
+                        : 'border border-[#e0e0e0] bg-[#fafafc] text-[#333333]'
+                    }`}
+                  >
+                    Bulk / KG / Boxes
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {!splitActive ? (
+              <div>
+                <div className="flex items-center justify-between gap-2">
+                  <label className="block text-[13px] font-semibold text-[#1d1d1f]">
+                    Guests
+                  </label>
+                  {business.allowSplitDietGuests &&
+                    effectiveOrderMode === 'packages' &&
+                    diet === 'veg-nonveg' && (
+                      <button
+                        type="button"
+                        onClick={() => setUseSplitDiet(true)}
+                        className="text-[11.5px] font-medium text-[#0066cc] hover:underline cursor-pointer"
+                      >
+                        Split Veg / Non-Veg
+                      </button>
+                    )}
+                </div>
+                <input
+                  type="number"
+                  min={1}
+                  max={2000}
+                  value={guestCount}
+                  onChange={(e) => setGuestCount(e.target.value)}
+                  className="mt-1.5 h-[42px] w-full rounded-[10px] border border-[#e0e0e0] bg-white px-3.5 text-[14px] tabular-nums"
+                />
+              </div>
+            ) : (
+              <div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[13px] font-semibold text-[#1d1d1f]">
+                    Veg + Non-Veg Guests ({parsedVeg + parsedNonVeg})
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setUseSplitDiet(false)}
+                    className="text-[11.5px] font-medium text-[#0066cc] hover:underline cursor-pointer"
+                  >
+                    Total only
+                  </button>
+                </div>
+                <div className="mt-1.5 grid grid-cols-2 gap-2">
+                  <input
+                    type="number"
+                    min={0}
+                    max={2000}
+                    placeholder="Veg"
+                    aria-label="Veg guests"
+                    value={vegGuests}
+                    onChange={(e) => setVegGuests(e.target.value)}
+                    className="h-[42px] w-full rounded-[10px] border border-[#e0e0e0] bg-white px-3 text-[14px] tabular-nums"
+                  />
+                  <input
+                    type="number"
+                    min={0}
+                    max={2000}
+                    placeholder="Non-Veg"
+                    aria-label="Non-Veg guests"
+                    value={nonVegGuests}
+                    onChange={(e) => setNonVegGuests(e.target.value)}
+                    className="h-[42px] w-full rounded-[10px] border border-[#e0e0e0] bg-white px-3 text-[14px] tabular-nums"
+                  />
+                </div>
+              </div>
+            )}
 
             {dietChoices.length > 1 ? (
               <div>
@@ -376,6 +517,7 @@ export function StaffPrefillBuilder({ business }: StaffPrefillBuilderProps) {
                   onChange={(e) => {
                     const nextDiet = e.target.value as DietPreference;
                     setDiet(nextDiet);
+                    if (nextDiet !== 'veg-nonveg') setUseSplitDiet(false);
                     const dishMap = new Map(business.dishes.map((d) => [d.id, d]));
                     setSelectedDishIds((prev) =>
                       prev.filter((id) => {
@@ -408,7 +550,7 @@ export function StaffPrefillBuilder({ business }: StaffPrefillBuilderProps) {
               </div>
             )}
 
-            {business.packages.length > 0 && (
+            {effectiveOrderMode === 'packages' && business.packages.length > 0 && (
               <div>
                 <label className="block text-[13px] font-semibold text-[#1d1d1f]">
                   Package
@@ -509,7 +651,7 @@ export function StaffPrefillBuilder({ business }: StaffPrefillBuilderProps) {
           </div>
 
           {/* Optional Dish Pre-selection */}
-          {eligibleDishesBySlot.length > 0 && (
+          {effectiveOrderMode === 'packages' && eligibleDishesBySlot.length > 0 && (
             <div className="border-t border-[#f0f0f0] pt-4">
               <button
                 type="button"

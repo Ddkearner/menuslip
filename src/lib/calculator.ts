@@ -4,6 +4,7 @@ import type {
   DishItem,
   EstimateBreakdown,
   PackageDefinition,
+  SelectedBulkLine,
   SelectionState,
   SlotBreakdown,
 } from '../types/menuslip';
@@ -11,6 +12,11 @@ import type {
 export function formatINR(amount: number): string {
   const rounded = Math.round(Number.isFinite(amount) ? amount : 0);
   return `₹${rounded.toLocaleString('en-IN')}`;
+}
+
+export function formatQty(qty: number): string {
+  if (!Number.isFinite(qty)) return '0';
+  return Number.isInteger(qty) ? String(qty) : String(Math.round(qty * 100) / 100);
 }
 
 export function roundToNearest500(value: number): number {
@@ -37,7 +43,6 @@ export function resolveGuestSlab(
     }
   }
 
-  // Gap fallback: below smallest slab -> smallest slab; otherwise nearest lower slab
   if (effectiveGuests < sorted[0].min) {
     return { rate: sorted[0].rate, label: formatLabel(sorted[0]) };
   }
@@ -53,11 +58,159 @@ export function resolveGuestSlab(
   return { rate: nearest.rate, label: formatLabel(nearest) };
 }
 
+export function isBulkOrderActive(
+  config: CatererConfig,
+  selection: SelectionState
+): boolean {
+  if (config.catalogType === 'bulk') return true;
+  if (config.catalogType === 'hybrid' && selection.orderMode === 'bulk') return true;
+  return false;
+}
+
 export function calculateEstimate(
   config: CatererConfig,
   selection: SelectionState
 ): EstimateBreakdown {
-  const enteredGuests = Math.max(1, Math.floor(selection.context.guestCount || 1));
+  const bulkOrderMode = isBulkOrderActive(config, selection);
+
+  // Add-on helper shared by both Package and Bulk modes
+  const computeAddOns = (effectiveGuestsForAddOns: number) => {
+    const selectedFlatAddOns: AddOnItem[] = [];
+    const selectedPerGuestAddOns: AddOnItem[] = [];
+    const selectedUnitAddOns: Array<{ item: AddOnItem; quantity: number; subtotal: number }> = [];
+    const quoteRequiredAddOns: AddOnItem[] = [];
+
+    let fixedFeeSubtotal = 0;
+    let perGuestAddOnRate = 0;
+    let unitAddOnSubtotal = 0;
+
+    for (const addOn of config.addOns) {
+      if (addOn.type === 'unit') {
+        const qty = Math.max(0, Math.floor(selection.unitAddOnQuantities[addOn.id] ?? 0));
+        if (qty > 0) {
+          const sub = (addOn.rate ?? 0) * qty;
+          unitAddOnSubtotal += sub;
+          selectedUnitAddOns.push({ item: addOn, quantity: qty, subtotal: sub });
+        }
+        continue;
+      }
+
+      if (!selection.selectedAddOnIds.includes(addOn.id)) continue;
+
+      if (addOn.type === 'flat') {
+        fixedFeeSubtotal += addOn.rate ?? 0;
+        selectedFlatAddOns.push(addOn);
+      } else if (addOn.type === 'per-guest') {
+        perGuestAddOnRate += addOn.rate ?? 0;
+        selectedPerGuestAddOns.push(addOn);
+      } else if (addOn.type === 'quote') {
+        quoteRequiredAddOns.push(addOn);
+      }
+    }
+
+    const perGuestAddOnSubtotal = effectiveGuestsForAddOns * perGuestAddOnRate;
+    return {
+      selectedFlatAddOns,
+      selectedPerGuestAddOns,
+      selectedUnitAddOns,
+      quoteRequiredAddOns,
+      fixedFeeSubtotal,
+      perGuestAddOnRate,
+      perGuestAddOnSubtotal,
+      unitAddOnSubtotal,
+    };
+  };
+
+  if (bulkOrderMode) {
+    const enteredGuests = Math.max(1, Math.floor(selection.context.guestCount || 1));
+    const bulkQuantities = selection.bulkQuantities ?? {};
+    const selectedBulkItems: SelectedBulkLine[] = [];
+    let bulkSubtotal = 0;
+
+    for (const item of config.bulkItems ?? []) {
+      if (selection.context.diet === 'veg' && item.diet !== 'veg') continue;
+      if (selection.context.diet === 'jain' && (item.diet !== 'veg' || !item.jainAvailable)) {
+        continue;
+      }
+      const rawQty = Number(bulkQuantities[item.id] ?? 0);
+      if (!Number.isFinite(rawQty) || rawQty <= 0) continue;
+      const qty = Math.round(rawQty * 100) / 100;
+      const subtotal = Math.round(item.rate * qty);
+      bulkSubtotal += subtotal;
+      selectedBulkItems.push({ item, quantity: qty, subtotal });
+    }
+
+    const addOnRes = computeAddOns(enteredGuests);
+    const preTaxSubtotal =
+      bulkSubtotal +
+      addOnRes.perGuestAddOnSubtotal +
+      addOnRes.unitAddOnSubtotal +
+      addOnRes.fixedFeeSubtotal;
+    const taxAmount = config.taxInclusive ? 0 : preTaxSubtotal * config.taxRate;
+    const exactTotal = preTaxSubtotal + taxAmount;
+
+    const variance = Math.max(0.01, Math.min(0.25, config.rangeVariance));
+    const rangeLow =
+      exactTotal > 0 ? roundToNearest500(exactTotal * (1 - variance)) : 0;
+    const rangeHigh =
+      exactTotal > 0
+        ? Math.max(rangeLow + 500, roundToNearest500(exactTotal * (1 + variance)))
+        : 0;
+
+    return {
+      enteredGuests,
+      minGuests: 1,
+      effectiveGuests: enteredGuests,
+      isBelowMinGuests: false,
+      bulkOrderMode: true,
+      bulkSubtotal,
+      selectedBulkItems,
+      totalBulkCount: selectedBulkItems.length,
+      baseRatePerGuest: 0,
+      activeSlabLabel: 'Bulk / Box pricing',
+      extraDishPerGuest: 0,
+      premiumDishPerGuest: 0,
+      totalDishSurchargePerGuest: 0,
+      foodSubtotal: bulkSubtotal,
+      perGuestAddOnRate: addOnRes.perGuestAddOnRate,
+      perGuestAddOnSubtotal: addOnRes.perGuestAddOnSubtotal,
+      unitAddOnSubtotal: addOnRes.unitAddOnSubtotal,
+      fixedFeeSubtotal: addOnRes.fixedFeeSubtotal,
+      preTaxSubtotal,
+      taxRate: config.taxRate,
+      taxInclusive: config.taxInclusive,
+      taxAmount,
+      exactTotal,
+      rangeLow,
+      rangeHigh,
+      quoteRequiredAddOns: addOnRes.quoteRequiredAddOns,
+      selectedFlatAddOns: addOnRes.selectedFlatAddOns,
+      selectedPerGuestAddOns: addOnRes.selectedPerGuestAddOns,
+      selectedUnitAddOns: addOnRes.selectedUnitAddOns,
+      slotBreakdowns: [],
+      totalSelectedDishes: selectedBulkItems.length,
+      totalAllowedDishes: 0,
+      extraDishesCount: 0,
+    };
+  }
+
+  const isSplitDiet = Boolean(
+    config.allowSplitDietGuests &&
+      selection.context.diet === 'veg-nonveg' &&
+      (selection.context.vegGuests !== undefined ||
+        selection.context.nonVegGuests !== undefined)
+  );
+  const splitVegGuests = isSplitDiet
+    ? Math.max(0, Math.floor(selection.context.vegGuests ?? 0))
+    : 0;
+  const splitNonVegGuests = isSplitDiet
+    ? Math.max(0, Math.floor(selection.context.nonVegGuests ?? 0))
+    : 0;
+
+  const enteredGuests = isSplitDiet
+    ? Math.max(1, splitVegGuests + splitNonVegGuests)
+    : Math.max(1, Math.floor(selection.context.guestCount || 1));
+
   const pkg =
     config.packages.find((p) => p.id === selection.packageId) ?? config.packages[0];
 
@@ -158,46 +311,28 @@ export function calculateEstimate(
   }
 
   const totalDishSurchargePerGuest = extraDishPerGuest + premiumDishPerGuest;
-  const foodSubtotal =
-    effectiveGuests * (baseRatePerGuest + totalDishSurchargePerGuest);
+  const nonVegAddOn = Math.max(0, pkg.nonVegRateAddOn ?? 0);
+  const nonVegPlateRate = baseRatePerGuest + nonVegAddOn;
 
-  const selectedFlatAddOns: AddOnItem[] = [];
-  const selectedPerGuestAddOns: AddOnItem[] = [];
-  const selectedUnitAddOns: Array<{ item: AddOnItem; quantity: number; subtotal: number }> =
-    [];
-  const quoteRequiredAddOns: AddOnItem[] = [];
-
-  let fixedFeeSubtotal = 0;
-  let perGuestAddOnRate = 0;
-  let unitAddOnSubtotal = 0;
-
-  for (const addOn of config.addOns) {
-    if (addOn.type === 'unit') {
-      const qty = Math.max(0, Math.floor(selection.unitAddOnQuantities[addOn.id] ?? 0));
-      if (qty > 0) {
-        const sub = (addOn.rate ?? 0) * qty;
-        unitAddOnSubtotal += sub;
-        selectedUnitAddOns.push({ item: addOn, quantity: qty, subtotal: sub });
-      }
-      continue;
-    }
-
-    if (!selection.selectedAddOnIds.includes(addOn.id)) continue;
-
-    if (addOn.type === 'flat') {
-      fixedFeeSubtotal += addOn.rate ?? 0;
-      selectedFlatAddOns.push(addOn);
-    } else if (addOn.type === 'per-guest') {
-      perGuestAddOnRate += addOn.rate ?? 0;
-      selectedPerGuestAddOns.push(addOn);
-    } else if (addOn.type === 'quote') {
-      quoteRequiredAddOns.push(addOn);
-    }
+  let foodSubtotal = 0;
+  if (isSplitDiet) {
+    const splitSum = splitVegGuests + splitNonVegGuests;
+    const minShortfall = Math.max(0, effectiveGuests - splitSum);
+    foodSubtotal =
+      (splitVegGuests + minShortfall) * (baseRatePerGuest + totalDishSurchargePerGuest) +
+      splitNonVegGuests * (nonVegPlateRate + totalDishSurchargePerGuest);
+  } else {
+    foodSubtotal =
+      effectiveGuests * (baseRatePerGuest + totalDishSurchargePerGuest);
   }
 
-  const perGuestAddOnSubtotal = effectiveGuests * perGuestAddOnRate;
+  const addOnRes = computeAddOns(effectiveGuests);
+
   const preTaxSubtotal =
-    foodSubtotal + perGuestAddOnSubtotal + unitAddOnSubtotal + fixedFeeSubtotal;
+    foodSubtotal +
+    addOnRes.perGuestAddOnSubtotal +
+    addOnRes.unitAddOnSubtotal +
+    addOnRes.fixedFeeSubtotal;
 
   const taxAmount = config.taxInclusive ? 0 : preTaxSubtotal * config.taxRate;
   const exactTotal = preTaxSubtotal + taxAmount;
@@ -215,16 +350,25 @@ export function calculateEstimate(
     minGuests,
     effectiveGuests,
     isBelowMinGuests,
+    ...(isSplitDiet
+      ? {
+          isSplitDiet: true,
+          vegGuests: splitVegGuests,
+          nonVegGuests: splitNonVegGuests,
+          nonVegPlateRate,
+        }
+      : {}),
+    bulkOrderMode: false,
     baseRatePerGuest,
     activeSlabLabel,
     extraDishPerGuest,
     premiumDishPerGuest,
     totalDishSurchargePerGuest,
     foodSubtotal,
-    perGuestAddOnRate,
-    perGuestAddOnSubtotal,
-    unitAddOnSubtotal,
-    fixedFeeSubtotal,
+    perGuestAddOnRate: addOnRes.perGuestAddOnRate,
+    perGuestAddOnSubtotal: addOnRes.perGuestAddOnSubtotal,
+    unitAddOnSubtotal: addOnRes.unitAddOnSubtotal,
+    fixedFeeSubtotal: addOnRes.fixedFeeSubtotal,
     preTaxSubtotal,
     taxRate: config.taxRate,
     taxInclusive: config.taxInclusive,
@@ -232,10 +376,10 @@ export function calculateEstimate(
     exactTotal,
     rangeLow,
     rangeHigh,
-    quoteRequiredAddOns,
-    selectedFlatAddOns,
-    selectedPerGuestAddOns,
-    selectedUnitAddOns,
+    quoteRequiredAddOns: addOnRes.quoteRequiredAddOns,
+    selectedFlatAddOns: addOnRes.selectedFlatAddOns,
+    selectedPerGuestAddOns: addOnRes.selectedPerGuestAddOns,
+    selectedUnitAddOns: addOnRes.selectedUnitAddOns,
     slotBreakdowns,
     totalSelectedDishes,
     totalAllowedDishes,

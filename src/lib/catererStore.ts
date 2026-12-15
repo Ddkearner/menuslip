@@ -189,17 +189,11 @@ export function createBlankBusinessTemplate(
     gallery: [
       {
         id: 'gal-1',
-        category: 'Buffet Setup',
         src: '/src/assets/images/buffet_chafing_setup_1797249132531.jpg',
-        caption: 'Golden chafing setup with ivory table linen for 60 guests',
-        guestsContext: '60 guests · Indoor banquet',
       },
       {
         id: 'gal-2',
-        category: 'Live Counters',
         src: '/src/assets/images/live_tandoor_counter_1797249135205.jpg',
-        caption: 'Copper live grill & tandoor counter staffed by 1 chef',
-        guestsContext: '80 guests · Garden evening',
       },
     ],
     packages: [
@@ -394,30 +388,83 @@ const VALID_THEME_PRESETS = new Set([
 ]);
 
 function normalizePackagesForSave(rawPackages: PackageDefinition[]): PackageDefinition[] {
-  const safeList = (rawPackages ?? []).slice(0, 8).map((pkg) => ({
-    ...pkg,
-    name: (pkg.name ?? '').trim().slice(0, 50) || 'Standard',
-    tagline: (pkg.tagline ?? '').trim().slice(0, 140),
-    minGuests: Math.max(1, Math.round(Number(pkg.minGuests) || 25)),
-    serviceDuration: (pkg.serviceDuration ?? '').trim().slice(0, 40) || '3 hrs',
-    slabs:
-      Array.isArray(pkg.slabs) && pkg.slabs.length > 0
-        ? pkg.slabs.map((s) => ({
-            min: Math.max(1, Math.round(Number(s.min) || 1)),
-            max:
-              s.max === null || s.max === undefined
-                ? null
-                : Math.max(1, Math.round(Number(s.max) || 1)),
-            rate: Math.max(0, Math.round(Number(s.rate) || 0)),
-          }))
-        : [{ min: 25, max: null, rate: 650 }],
-    slots: Array.isArray(pkg.slots) ? pkg.slots : [],
-    inclusions: (pkg.inclusions ?? []).map((l) => l.trim()).filter(Boolean),
-    exclusions: (pkg.exclusions ?? []).map((l) => l.trim()).filter(Boolean),
-  }));
+  const safeList = (rawPackages ?? []).slice(0, 8).map((pkg) => {
+    const cleanFixed = (pkg.fixedItems ?? [])
+      .map((l) => (typeof l === 'string' ? l.trim().slice(0, 80) : ''))
+      .filter(Boolean)
+      .slice(0, 30);
+    const parsedNonVegAddOn = Number(pkg.nonVegRateAddOn);
+    const safeNonVegAddOn =
+      Number.isFinite(parsedNonVegAddOn) && parsedNonVegAddOn > 0
+        ? Math.min(5000, Math.round(parsedNonVegAddOn))
+        : 0;
+
+    return {
+      ...pkg,
+      name: (pkg.name ?? '').trim().slice(0, 50) || 'Standard',
+      tagline: (pkg.tagline ?? '').trim().slice(0, 140),
+      minGuests: Math.max(1, Math.round(Number(pkg.minGuests) || 25)),
+      serviceDuration: (pkg.serviceDuration ?? '').trim().slice(0, 40) || '3 hrs',
+      slabs:
+        Array.isArray(pkg.slabs) && pkg.slabs.length > 0
+          ? pkg.slabs.map((s) => ({
+              min: Math.max(1, Math.round(Number(s.min) || 1)),
+              max:
+                s.max === null || s.max === undefined
+                  ? null
+                  : Math.max(1, Math.round(Number(s.max) || 1)),
+              rate: Math.max(0, Math.round(Number(s.rate) || 0)),
+            }))
+          : [{ min: 25, max: null, rate: 650 }],
+      slots: Array.isArray(pkg.slots) ? pkg.slots : [],
+      inclusions: (pkg.inclusions ?? []).map((l) => l.trim()).filter(Boolean),
+      exclusions: (pkg.exclusions ?? []).map((l) => l.trim()).filter(Boolean),
+      ...(cleanFixed.length > 0 ? { fixedItems: cleanFixed } : {}),
+      ...(safeNonVegAddOn > 0 ? { nonVegRateAddOn: safeNonVegAddOn } : {}),
+    };
+  });
 
   if (safeList.length > 0) return safeList;
   return createBlankBusinessTemplate('Standard', 'Bengaluru', '+91 98450 00000').packages;
+}
+
+function normalizeBulkItemsForSave(
+  rawItems: CatererBusiness['bulkItems']
+): NonNullable<CatererBusiness['bulkItems']> {
+  if (!Array.isArray(rawItems)) return [];
+  return rawItems
+    .filter((item) => item && typeof item.name === 'string' && item.name.trim())
+    .slice(0, 120)
+    .map((item, idx) => {
+      const parsedMin = Number(item.minQty);
+      const minQty =
+        Number.isFinite(parsedMin) && parsedMin > 0
+          ? Math.round(parsedMin * 100) / 100
+          : 1;
+      const parsedStep = Number(item.step);
+      const step =
+        Number.isFinite(parsedStep) && parsedStep > 0
+          ? Math.round(parsedStep * 100) / 100
+          : 1;
+      const diet =
+        item.diet === 'non-veg' || item.diet === 'egg' ? item.diet : ('veg' as const);
+      const servesHint = (item.servesHint ?? '').trim().slice(0, 60);
+      const note = (item.note ?? '').trim().slice(0, 120);
+
+      return {
+        id: (item.id ?? `bulk-${idx + 1}`).trim().slice(0, 64) || `bulk-${idx + 1}`,
+        category: (item.category ?? '').trim().slice(0, 48) || 'Specials',
+        name: item.name.trim().slice(0, 80),
+        diet,
+        jainAvailable: diet === 'veg' ? Boolean(item.jainAvailable) : false,
+        unitLabel: (item.unitLabel ?? '').trim().slice(0, 24) || 'kg',
+        rate: Math.max(0, Math.round(Number(item.rate) || 0)),
+        minQty,
+        step,
+        ...(servesHint ? { servesHint } : {}),
+        ...(note ? { note } : {}),
+      };
+    });
 }
 
 function sanitizeBusinessForFirestore(biz: CatererBusiness) {
@@ -446,14 +493,22 @@ function sanitizeBusinessForFirestore(biz: CatererBusiness) {
     ? Math.min(0.3, Math.max(0, parsedTax))
     : 0.05;
 
-  const safeGallery = (biz.gallery ?? [])
+  const safeGallery: GalleryPhoto[] = (biz.gallery ?? [])
     .filter((photo) => photo && isSafeImageSrc(photo.src))
     .slice(0, 12)
-    .map((photo) => ({
-      ...photo,
-      caption: (photo.caption ?? '').trim().slice(0, 140),
-      guestsContext: (photo.guestsContext ?? '').trim().slice(0, 80),
+    .map((photo, idx) => ({
+      id: (photo.id || `gal-${idx + 1}`).trim().slice(0, 64),
+      src: photo.src.trim(),
     }));
+
+  const catalogType =
+    biz.catalogType === 'bulk' || biz.catalogType === 'hybrid'
+      ? biz.catalogType
+      : ('packages' as const);
+  const slipLanguage =
+    biz.slipLanguage === 'hi' || biz.slipLanguage === 'hinglish'
+      ? biz.slipLanguage
+      : ('en' as const);
 
   return {
     slug: cleanSlug,
@@ -476,6 +531,11 @@ function sanitizeBusinessForFirestore(biz: CatererBusiness) {
     disclaimer: (biz.disclaimer ?? '').trim().slice(0, 300),
     themePreset,
     customAccent,
+    catalogType,
+    allowSplitDietGuests: Boolean(biz.allowSplitDietGuests),
+    allowMultiSession: Boolean(biz.allowMultiSession),
+    slipLanguage,
+    bulkItems: normalizeBulkItemsForSave(biz.bulkItems),
     isPublished: Boolean(biz.isPublished),
     gallery: safeGallery,
     packages: normalizePackagesForSave(biz.packages),
@@ -499,7 +559,13 @@ export type CustomerFetchResult =
   | { status: 'quota'; message: string };
 
 function normalizeLoadedBusiness(id: string, raw: CatererBusiness): CatererBusiness {
-  const inlineGallery = Array.isArray(raw.gallery) ? raw.gallery : [];
+  const inlineGallery: GalleryPhoto[] = (Array.isArray(raw.gallery) ? raw.gallery : [])
+    .filter((p) => p && isSafeImageSrc(p.src))
+    .slice(0, 12)
+    .map((p, idx) => ({
+      id: (p.id || `gal-${idx + 1}`).trim().slice(0, 64),
+      src: p.src.trim(),
+    }));
   const galleryCount =
     typeof raw.galleryCount === 'number'
       ? Math.max(raw.galleryCount, inlineGallery.length)
@@ -507,6 +573,17 @@ function normalizeLoadedBusiness(id: string, raw: CatererBusiness): CatererBusin
   return {
     ...raw,
     slug: id,
+    catalogType:
+      raw.catalogType === 'bulk' || raw.catalogType === 'hybrid'
+        ? raw.catalogType
+        : 'packages',
+    allowSplitDietGuests: Boolean(raw.allowSplitDietGuests),
+    allowMultiSession: Boolean(raw.allowMultiSession),
+    slipLanguage:
+      raw.slipLanguage === 'hi' || raw.slipLanguage === 'hinglish'
+        ? raw.slipLanguage
+        : 'en',
+    bulkItems: Array.isArray(raw.bulkItems) ? raw.bulkItems : [],
     gallery: inlineGallery,
     galleryCount,
     syncedToCloud: true,
@@ -593,9 +670,13 @@ export async function fetchBusinessGallery(
       return { status: 'ok', photos: [] };
     }
     const raw = snap.data() as { photos?: GalleryPhoto[] };
-    const photos = (Array.isArray(raw.photos) ? raw.photos : []).filter(
-      (p) => p && isSafeImageSrc(p.src)
-    );
+    const photos: GalleryPhoto[] = (Array.isArray(raw.photos) ? raw.photos : [])
+      .filter((p) => p && isSafeImageSrc(p.src))
+      .slice(0, 12)
+      .map((p, idx) => ({
+        id: (p.id || `gal-${idx + 1}`).trim().slice(0, 64),
+        src: p.src.trim(),
+      }));
     writeCachedGallery(cleanSlug, photos);
     return { status: 'ok', photos };
   } catch (err) {
@@ -717,6 +798,11 @@ export async function saveBusinessForAdmin(
         disclaimer: menuPayload.disclaimer,
         themePreset: menuPayload.themePreset,
         customAccent: menuPayload.customAccent,
+        catalogType: menuPayload.catalogType,
+        allowSplitDietGuests: menuPayload.allowSplitDietGuests,
+        allowMultiSession: menuPayload.allowMultiSession,
+        slipLanguage: menuPayload.slipLanguage,
+        bulkItems: menuPayload.bulkItems,
         isPublished: menuPayload.isPublished,
         gallery: [],
         galleryCount: photos.length,
@@ -1009,6 +1095,11 @@ export async function saveBusinessForManager(
       disclaimer: menuPayload.disclaimer,
       themePreset: menuPayload.themePreset,
       customAccent: menuPayload.customAccent,
+      catalogType: menuPayload.catalogType,
+      allowSplitDietGuests: menuPayload.allowSplitDietGuests,
+      allowMultiSession: menuPayload.allowMultiSession,
+      slipLanguage: menuPayload.slipLanguage,
+      bulkItems: menuPayload.bulkItems,
       isPublished: menuPayload.isPublished,
       gallery: [],
       galleryCount: photos.length,

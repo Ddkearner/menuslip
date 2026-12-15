@@ -21,45 +21,27 @@ export const DEFAULT_CATERER_CONFIG: CatererConfig = {
   gallery: [
     {
       id: 'gal-buffet-1',
-      category: 'Buffet Setup',
       src: '/src/assets/images/buffet_chafing_setup_1797249132531.jpg',
-      caption: 'Golden chafing setup with ivory table linen for 60 guests',
-      guestsContext: '60 guests · Indoor banquet',
     },
     {
       id: 'gal-live-1',
-      category: 'Live Counters',
       src: '/src/assets/images/live_tandoor_counter_1797249135205.jpg',
-      caption: 'Copper live grill & tandoor counter staffed by 1 chef',
-      guestsContext: '80 guests · Garden evening',
     },
     {
       id: 'gal-crockery-1',
-      category: 'Crockery Quality',
       src: '/src/assets/images/bone_china_crockery_1797249134698.jpg',
-      caption: 'Matte Bone China dinnerware, brass cutlery, and linen napkins',
-      guestsContext: 'Upgrade add-on · Per guest',
     },
     {
       id: 'gal-live-2',
-      category: 'Live Counters',
       src: '/src/assets/images/live_chaat_station_1797249135086.jpg',
-      caption: 'Live Delhi chaat counter in hammered brass vessels',
-      guestsContext: '100 guests · Lawn reception',
     },
     {
       id: 'gal-events-1',
-      category: 'Past Events',
       src: '/src/assets/images/terrace_event_setup_1797249134333.jpg',
-      caption: 'Terrace dinner with 10 dressed round tables and buffet line',
-      guestsContext: '60 guests · Private terrace',
     },
     {
       id: 'gal-buffet-2',
-      category: 'Live Counters',
       src: '/src/assets/images/artisan_coffee_bar_1797249137246.jpg',
-      caption: 'Live espresso and South Indian brass filter coffee counter',
-      guestsContext: 'Flat counter add-on · With barista',
     },
   ],
   packages: [
