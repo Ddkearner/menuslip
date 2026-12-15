@@ -51,11 +51,15 @@ export const SAMPLE_BUSINESS_JSON = {
   serviceWindowNote: 'Serving 30 to 300 guests across Bengaluru',
   displayPhone: '+91 98450 12345',
   whatsappNumber: '919845012345',
+  catalogType: 'hybrid',
   operatingMode: 'A',
   rangeVariance: 0.05,
   taxInclusive: false,
   taxRate: 0.05,
   dishBoundaryMode: 'paid-upgrade',
+  allowSplitDietGuests: true,
+  allowMultiSession: false,
+  slipLanguage: 'en',
   themePreset: 'forest',
   customAccent: '',
   isPublished: true,
@@ -68,10 +72,15 @@ export const SAMPLE_BUSINESS_JSON = {
       tagline: 'House gatherings & office lunches',
       minGuests: 30,
       serviceDuration: '3 hrs',
+      nonVegRateAddOn: 140,
       slabs: [
         { min: 30, max: 50, rate: 690 },
         { min: 51, max: 100, rate: 620 },
         { min: 101, max: null, rate: 560 },
+      ],
+      fixedItems: [
+        'Boondi Raita & Green Salad',
+        'Roasted Papad & Mixed Pickle',
       ],
       slots: [
         {
@@ -81,6 +90,7 @@ export const SAMPLE_BUSINESS_JSON = {
           helperText: 'Pick 2 starters',
           limit: 2,
           extraDishRate: 85,
+          allowNonVeg: true,
         },
         {
           categoryId: 'mains',
@@ -89,6 +99,7 @@ export const SAMPLE_BUSINESS_JSON = {
           helperText: 'Pick 2 main courses',
           limit: 2,
           extraDishRate: 95,
+          allowNonVeg: true,
         },
         {
           categoryId: 'dal-rice',
@@ -97,6 +108,7 @@ export const SAMPLE_BUSINESS_JSON = {
           helperText: 'Pick 2 lentil or rice dishes',
           limit: 2,
           extraDishRate: 70,
+          allowNonVeg: false,
         },
         {
           categoryId: 'breads',
@@ -105,6 +117,7 @@ export const SAMPLE_BUSINESS_JSON = {
           helperText: 'Pick 2 breads',
           limit: 2,
           extraDishRate: 45,
+          allowNonVeg: false,
         },
         {
           categoryId: 'desserts',
@@ -113,6 +126,7 @@ export const SAMPLE_BUSINESS_JSON = {
           helperText: 'Pick 1 dessert',
           limit: 1,
           extraDishRate: 75,
+          allowNonVeg: false,
         },
       ],
       inclusions: [
@@ -128,10 +142,15 @@ export const SAMPLE_BUSINESS_JSON = {
       tagline: 'Weddings, engagements & milestone dinners',
       minGuests: 50,
       serviceDuration: '4 hrs',
+      nonVegRateAddOn: 180,
       slabs: [
         { min: 50, max: 80, rate: 950 },
         { min: 81, max: 150, rate: 870 },
         { min: 151, max: null, rate: 790 },
+      ],
+      fixedItems: [
+        'Welcome Drink (Mint Lime Cooler)',
+        'Green Salad, Raita, Papad & Pickle',
       ],
       slots: [
         {
@@ -141,6 +160,7 @@ export const SAMPLE_BUSINESS_JSON = {
           helperText: 'Pick 3 starters',
           limit: 3,
           extraDishRate: 90,
+          allowNonVeg: true,
         },
         {
           categoryId: 'mains',
@@ -149,6 +169,7 @@ export const SAMPLE_BUSINESS_JSON = {
           helperText: 'Pick 3 main courses',
           limit: 3,
           extraDishRate: 105,
+          allowNonVeg: true,
         },
         {
           categoryId: 'dal-rice',
@@ -157,6 +178,7 @@ export const SAMPLE_BUSINESS_JSON = {
           helperText: 'Pick 2 lentil or rice dishes',
           limit: 2,
           extraDishRate: 75,
+          allowNonVeg: false,
         },
         {
           categoryId: 'breads',
@@ -165,6 +187,7 @@ export const SAMPLE_BUSINESS_JSON = {
           helperText: 'Pick 2 breads',
           limit: 2,
           extraDishRate: 50,
+          allowNonVeg: false,
         },
         {
           categoryId: 'desserts',
@@ -173,6 +196,7 @@ export const SAMPLE_BUSINESS_JSON = {
           helperText: 'Pick 2 desserts',
           limit: 2,
           extraDishRate: 80,
+          allowNonVeg: false,
         },
       ],
       inclusions: [
@@ -274,6 +298,45 @@ export const SAMPLE_BUSINESS_JSON = {
       jainAvailable: true,
     },
   ],
+  bulkItems: [
+    {
+      id: 'bulk-veg-dum-biryani',
+      category: 'Biryani & Pulao',
+      name: 'Awadhi Veg Dum Biryani',
+      diet: 'veg',
+      jainAvailable: false,
+      unitLabel: 'kg',
+      rate: 950,
+      minQty: 2,
+      step: 0.5,
+      servesHint: 'Serves 6-7 per kg',
+      note: 'Includes raita & salan',
+    },
+    {
+      id: 'bulk-chicken-dum-biryani',
+      category: 'Biryani & Pulao',
+      name: 'Hyderabadi Chicken Dum Biryani',
+      diet: 'non-veg',
+      jainAvailable: false,
+      unitLabel: 'kg',
+      rate: 1250,
+      minQty: 2,
+      step: 0.5,
+      servesHint: 'Serves 6-7 per kg',
+    },
+    {
+      id: 'bulk-exec-veg-box',
+      category: 'Meal Boxes',
+      name: 'Executive Veg Meal Box',
+      diet: 'veg',
+      jainAvailable: true,
+      unitLabel: 'box',
+      rate: 260,
+      minQty: 15,
+      step: 5,
+      note: 'Paneer main, dal, jeera rice, 2 rotis & sweet',
+    },
+  ],
   addOns: [
     {
       id: 'ao-buffet',
@@ -305,13 +368,140 @@ export const SAMPLE_BUSINESS_JSON = {
       detail: 'Custom setup quoted based on venue access',
     },
   ],
-  gallery: [
-    {
-      id: 'gal-1',
-      src: '/src/assets/images/buffet_chafing_setup_1797249132531.jpg',
-    },
-  ],
+  gallery: [],
 };
+
+export function buildMenuslipAiPrompt(): string {
+  const sampleJson = JSON.stringify(SAMPLE_BUSINESS_JSON, null, 2);
+
+  return `You are a strict data-extraction assistant for Menuslip (a catering menu & estimate slip platform).
+Your ONLY job is to read the business data I attach or paste below (PDF, menu card image, brochure, price list, WhatsApp messages, or raw notes) and convert it into ONE valid Menuslip JSON object.
+
+=====================================================================
+CRITICAL RULES — ZERO ASSUMPTIONS, ZERO HALLUCINATION
+=====================================================================
+1. EXTRACT ONLY WHAT IS EXPLICITLY PRESENT in the source data.
+2. NEVER invent, guess, estimate, or fill in missing details — not even a sample city, phone number, dish, price, GST rate, inclusion, exclusion, Jain flag, or photo URL.
+3. IF SOMETHING IS MISSING OR UNCLEAR, LEAVE IT BLANK:
+   - Missing text field -> "" (empty string)
+   - Missing list/array -> [] (empty array)
+   - Missing numeric price/rate -> 0 (never make up a price)
+   - Missing optional per-item field (note, servesHint, premiumUpgradePerGuest) -> omit it
+4. DO NOT copy any sample values from the example JSON below into the output. The sample is ONLY to show exact key names and structure.
+5. OUTPUT FORMAT:
+   - Return ONLY one valid JSON object inside a \`\`\`json code block.
+   - No explanations, no comments inside JSON, no trailing commas.
+
+=====================================================================
+EXACT FIELD SPECIFICATION & ALLOWED VALUES
+=====================================================================
+
+TOP-LEVEL BUSINESS FIELDS:
+- "brandName": string (max 80 chars). Exact catering business name, or "".
+- "slug": string (lowercase a-z, 0-9, hyphens only, e.g. "sharma-caterers"). Derive ONLY from brandName, or "".
+- "city": string (max 80 chars). Exact city from source, or "".
+- "serviceWindowNote": string (max 160 chars). Coverage / guest range note ONLY if written in source, else "".
+- "displayPhone": string (max 24 chars). Phone number formatted as shown in source, or "".
+- "whatsappNumber": string (digits only WITH country code, max 20 chars). For a 10-digit Indian mobile number, prefix "91" (e.g. "919845012345"). If no phone/WhatsApp in source, use "".
+- "disclaimer": string (max 300 chars). Terms/conditions/notes from source, or "".
+- "slipLanguage": "en" | "hinglish" | "hi". Use "en" unless source explicitly asks for Hindi ("hi") or Hinglish ("hinglish").
+- "themePreset": one of "forest" | "apple" | "doodle" | "noir" | "royal" | "zen" | "receipt" | "pastel" | "brutal" | "olive" | "terracotta" | "slate" | "saffron" | "obsidian". Default "forest" unless requested.
+- "customAccent": "" (or "#RRGGBB" hex ONLY if an exact brand color is specified).
+- "isPublished": boolean. Set false if phone, city, or menu prices are missing; set true only if ready to publish.
+
+BUSINESS MODEL & PRICING RULES:
+- "catalogType":
+  * "packages" -> Caterer sells per-plate / per-guest tiered menus (e.g. Silver/Gold, Buffet, Thali, Sadhya).
+  * "bulk" -> Caterer sells by kg, tray, handi, litre, box, dozen, or piece (no per-plate packages).
+  * "hybrid" -> Caterer offers BOTH per-plate packages AND bulk/by-kg/meal-box items.
+- "operatingMode":
+  * "A" -> Exact prices are given in the source.
+  * "B" -> Source says "approx / starting from / range".
+  * "C" -> NO prices are given in the source ("quote on request / call for price").
+- "rangeVariance": number between 0.01 and 0.25 (default 0.05).
+- "taxInclusive": boolean. true ONLY if source explicitly says "inclusive of GST / all-inclusive"; otherwise false.
+- "taxRate": number between 0 and 0.30 (e.g. 0.05 for 5% GST, 0.18 for 18% GST). Use 0 if GST/tax is NOT mentioned in source.
+- "dishBoundaryMode": "paid-upgrade" (if extra dishes beyond slot limit have an extra charge) OR "strict" (fixed slot limit, no extra dish pricing mentioned).
+- "allowSplitDietGuests": boolean. true ONLY if source mentions separate Veg and Non-Veg plate counts/pricing in the same event; else false.
+- "allowMultiSession": boolean. true ONLY if source explicitly covers multi-function events (e.g. Mehendi, Sangeet, Wedding, Reception); else false.
+
+PACKAGES ("packages", max 8 items — set [] if catalogType is "bulk" or no packages exist):
+Each package object:
+- "id": unique lowercase slug (e.g. "silver", "royal-veg-thali")
+- "name": string (max 40 chars)
+- "tagline": string (max 120 chars, or "" if none)
+- "minGuests": integer >= 1 (exact minimum guests from source; use 1 if not stated)
+- "serviceDuration": string (max 40 chars, e.g. "3 hrs", or "" if not stated)
+- "nonVegRateAddOn": number >= 0 (extra Rs/plate for Non-Veg guests above base Veg plate rate when allowSplitDietGuests is true; else 0)
+- "slabs": array of { "min": integer, "max": integer | null, "rate": number }.
+  * Highest slab MUST have "max": null.
+  * If only one flat per-plate rate is given, output one slab: [{ "min": <minGuests>, "max": null, "rate": <rate> }].
+  * If no price is listed for the package, set "rate": 0.
+- "fixedItems": array of strings for items ALWAYS INCLUDED automatically without customer selection (e.g. Sadhya banana leaf staples, Salad, Raita, Papad, Pickle, Water). Use [] if none.
+- "slots": array of selectable courses where the customer chooses dishes. Each slot:
+  {
+    "categoryId": "lowercase-slug" (MUST EXACTLY MATCH dishes[].categoryId),
+    "label": "Course Heading (e.g. Veg Starters)",
+    "shortLabel": "Short Heading (e.g. Starters)",
+    "helperText": "e.g. Pick 2 starters",
+    "limit": integer >= 1 (how many dishes customer can pick in this course),
+    "extraDishRate": number (Rs/guest per extra dish if mentioned, else 0),
+    "allowNonVeg": boolean (true if non-veg/egg dishes are allowed in this slot, else false)
+  }
+- "inclusions": array of strings explicitly listed as included, or [].
+- "exclusions": array of strings explicitly listed as excluded, or [].
+
+DISHES ("dishes", max 150 items — selectable dishes for package slots; set [] if none or pure bulk):
+Each dish object:
+- "id": unique lowercase slug (e.g. "st-paneer-tikka")
+- "categoryId": string — MUST EXACTLY MATCH a "categoryId" inside packages[].slots[]. Never leave orphan categoryIds.
+- "name": string (max 80 chars)
+- "diet": "veg" | "non-veg" | "egg"
+- "jainAvailable": boolean — set true ONLY if source explicitly states Jain option is available; otherwise false.
+- "premiumUpgradePerGuest": number (OPTIONAL — include ONLY if dish has an explicit extra Rs/guest surcharge).
+- "note": string (max 120 chars, OPTIONAL — include ONLY if description exists in source).
+
+BULK / BY-KG / TRAY / MEAL-BOX ITEMS ("bulkItems", max 120 items — set [] if catalogType is "packages"):
+Each bulk item object:
+- "id": unique lowercase slug (e.g. "bulk-chicken-biryani")
+- "category": string (max 48 chars, e.g. "Biryani & Pulao", "Curries", "Meal Boxes")
+- "name": string (max 80 chars)
+- "diet": "veg" | "non-veg" | "egg"
+- "jainAvailable": boolean (true ONLY if explicitly Jain; else false)
+- "unitLabel": string (max 24 chars, e.g. "kg", "tray", "box", "handi", "litre", "piece", "dozen")
+- "rate": number >= 0 (price per unit; 0 if not listed)
+- "minQty": number >= 0.25 (minimum order qty from source, default 1)
+- "step": number >= 0.25 (increment step, e.g. 0.5 for kg, 1 for tray/box, 5 for bulk boxes)
+- "servesHint": string (max 60 chars, OPTIONAL — e.g. "Serves 6-8", ONLY if stated in source)
+- "note": string (max 120 chars, OPTIONAL — ONLY if stated in source)
+
+ADD-ONS ("addOns", max 30 items — optional paid extras, live counters, staff, crockery; set [] if none):
+Each add-on object:
+- "id": unique lowercase slug (e.g. "ao-live-chaat")
+- "type": "flat" (fixed total Rs) | "per-guest" (Rs per guest) | "unit" (Rs per unit with quantity picker) | "quote" (price on call)
+- "name": string (max 80 chars)
+- "detail": string (max 160 chars, or "" if none)
+- "rate": number >= 0 (OMIT for type "quote"; use 0 if price not listed)
+- "unitLabel": string (max 24 chars — ONLY for type "unit", e.g. "steward", "counter")
+- "maxQuantity": integer >= 1 (ONLY for type "unit", default 15)
+
+GALLERY ("gallery", max 12 items):
+- Photo-only array: [{ "id": "gal-1", "src": "https://..." }].
+- NO captions, NO tags, NO labels.
+- Always output [] unless direct public https:// image URLs are explicitly provided in the source data.
+
+=====================================================================
+REFERENCE SAMPLE JSON (STRUCTURE ONLY — DO NOT COPY ITS DATA)
+=====================================================================
+\`\`\`json
+${sampleJson}
+\`\`\`
+
+=====================================================================
+NOW EXTRACT THE BUSINESS DATA I PROVIDE BELOW INTO VALID JSON ONLY:
+=====================================================================
+`;
+}
 
 export function downloadSampleBusinessJson(): void {
   const jsonText = JSON.stringify(SAMPLE_BUSINESS_JSON, null, 2);
@@ -320,6 +510,19 @@ export function downloadSampleBusinessJson(): void {
   const a = document.createElement('a');
   a.href = url;
   a.download = 'menuslip-sample.json';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export function downloadMenuslipAiPrompt(): void {
+  const promptText = buildMenuslipAiPrompt();
+  const blob = new Blob([promptText], { type: 'text/plain;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'menuslip-ai-prompt.txt';
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
@@ -339,6 +542,7 @@ function asString(val: unknown, fallback = ''): string {
 }
 
 function asNumber(val: unknown, fallback: number): number {
+  if (val === null || val === undefined || val === '') return fallback;
   const num = typeof val === 'number' ? val : Number(val);
   return Number.isFinite(num) ? num : fallback;
 }
@@ -358,32 +562,26 @@ function normalizeDiet(val: unknown): DishDiet {
   return 'veg';
 }
 
-function normalizeSlabs(raw: unknown): GuestSlab[] {
+function normalizeSlabs(raw: unknown, fallbackMinGuests: number): GuestSlab[] {
   if (!Array.isArray(raw) || raw.length === 0) {
-    return [
-      { min: 25, max: 50, rate: 690 },
-      { min: 51, max: null, rate: 620 },
-    ];
+    return [{ min: Math.max(1, fallbackMinGuests), max: null, rate: 0 }];
   }
   const slabs: GuestSlab[] = [];
   for (const entry of raw) {
     const obj = asRecord(entry);
     if (!obj) continue;
-    const min = Math.max(1, Math.round(asNumber(obj.min, 25)));
+    const min = Math.max(1, Math.round(asNumber(obj.min, fallbackMinGuests)));
     const maxRaw = obj.max;
     const max =
       maxRaw === null || maxRaw === undefined || maxRaw === ''
         ? null
         : Math.max(min, Math.round(asNumber(maxRaw, min + 25)));
-    const rate = Math.max(0, Math.round(asNumber(obj.rate, 650)));
+    const rate = Math.max(0, Math.round(asNumber(obj.rate, 0)));
     slabs.push({ min, max, rate });
   }
   return slabs.length > 0
     ? slabs
-    : [
-        { min: 25, max: 50, rate: 690 },
-        { min: 51, max: null, rate: 620 },
-      ];
+    : [{ min: Math.max(1, fallbackMinGuests), max: null, rate: 0 }];
 }
 
 function normalizeSlots(raw: unknown): SlotRule[] {
@@ -405,8 +603,8 @@ function normalizeSlots(raw: unknown): SlotRule[] {
     }
     seenCategoryIds.add(categoryId);
     const shortLabel = asString(obj.shortLabel, label);
-    const limit = Math.max(1, Math.round(asNumber(obj.limit, 2)));
-    const extraDishRate = Math.max(0, Math.round(asNumber(obj.extraDishRate, 80)));
+    const limit = Math.max(1, Math.round(asNumber(obj.limit, 1)));
+    const extraDishRate = Math.max(0, Math.round(asNumber(obj.extraDishRate, 0)));
     const helperText = asString(
       obj.helperText,
       `Pick ${limit} ${shortLabel.toLowerCase()}`
@@ -473,26 +671,52 @@ export function parseBusinessJson(
     };
   }
 
-  const brandName = asString(
+  const warnings: string[] = [];
+
+  const rawBrandName = asString(
     root.brandName ?? root.name ?? root.businessName,
-    'Imported Catering House'
+    ''
   ).slice(0, 80);
-  const city = asString(root.city, 'Bengaluru').slice(0, 80);
+  const missingBrandName = !rawBrandName;
+  const brandName = rawBrandName || 'Untitled Caterer';
+
+  const rawCity = asString(root.city, '').slice(0, 80);
+  const missingCity = !rawCity;
+
   const rawPhone = asString(root.displayPhone ?? root.phone, '');
   const rawWa = asString(root.whatsappNumber ?? root.whatsapp, '');
   const phoneDigits = (rawWa || rawPhone).replace(/[^\d]/g, '').slice(0, 20);
-  const safeWa = phoneDigits.length >= 6 ? phoneDigits : '919845000000';
-  const safeDisplayPhone =
-    rawPhone.length >= 6 ? rawPhone.slice(0, 24) : `+${safeWa}`;
+  const missingPhone = phoneDigits.length < 6;
 
   const requestedSlugRaw = asString(root.slug, '');
   const candidateSlug = slugifyBrandName(requestedSlugRaw || brandName);
   const existingMatch = existingBusinesses.find((b) => b.slug === candidateSlug);
 
-  // Start from existing business if matching slug, or fresh blank template
+  const city = rawCity || (existingMatch?.city ?? '-');
+  const safeWa = !missingPhone
+    ? phoneDigits
+    : existingMatch?.whatsappNumber ?? '0000000000';
+  const safeDisplayPhone =
+    rawPhone.length >= 6
+      ? rawPhone.slice(0, 24)
+      : !missingPhone
+        ? `+${safeWa}`
+        : existingMatch?.displayPhone ?? 'Not set';
+
+  // Start from existing business if matching slug, or fresh template (only for shape; we never inject fake items)
   const base = existingMatch
     ? { ...existingMatch }
     : createBlankBusinessTemplate(brandName, city, safeDisplayPhone, candidateSlug);
+
+  const rawCatalogType = asString(root.catalogType).toLowerCase();
+  const catalogType: CatalogType =
+    rawCatalogType === 'bulk' || rawCatalogType === 'hybrid'
+      ? rawCatalogType
+      : rawCatalogType === 'packages'
+        ? 'packages'
+        : existingMatch
+          ? base.catalogType ?? 'packages'
+          : 'packages';
 
   const rawOpMode = asString(root.operatingMode ?? root.mode).toUpperCase();
   const operatingMode: OperatingMode =
@@ -500,7 +724,9 @@ export function parseBusinessJson(
       ? rawOpMode
       : rawOpMode === 'A'
         ? 'A'
-        : base.operatingMode;
+        : existingMatch
+          ? base.operatingMode
+          : 'A';
 
   const rawBoundary = asString(root.dishBoundaryMode).toLowerCase();
   const dishBoundaryMode =
@@ -508,20 +734,27 @@ export function parseBusinessJson(
       ? 'strict'
       : rawBoundary === 'paid-upgrade'
         ? 'paid-upgrade'
-        : base.dishBoundaryMode;
+        : existingMatch
+          ? base.dishBoundaryMode
+          : 'paid-upgrade';
 
   const rawTheme = asString(root.themePreset ?? root.theme).toLowerCase() as ThemePresetId;
   const themePreset: ThemePresetId = VALID_THEMES.has(rawTheme)
     ? rawTheme
-    : base.themePreset ?? 'forest';
+    : existingMatch
+      ? base.themePreset ?? 'forest'
+      : 'forest';
 
-  const rawAccent = asString(root.customAccent, base.customAccent ?? '');
+  const rawAccent = asString(
+    root.customAccent,
+    existingMatch ? base.customAccent ?? '' : ''
+  );
   const customAccent = /^#[0-9A-Fa-f]{6}$/.test(rawAccent) ? rawAccent : '';
 
-  // Packages
+  // Packages (for new imports, never inject fake template packages when JSON has [] or omits packages)
   const rawPackages = root.packages ?? root.tiers;
-  let packages: PackageDefinition[] = base.packages;
-  if (Array.isArray(rawPackages) && rawPackages.length > 0) {
+  let packages: PackageDefinition[] = existingMatch ? base.packages : [];
+  if (Array.isArray(rawPackages)) {
     const parsedPackages: PackageDefinition[] = [];
     const seenPkgIds = new Set<string>();
     rawPackages.slice(0, 8).forEach((entry, idx) => {
@@ -536,34 +769,33 @@ export function parseBusinessJson(
         suffix += 1;
       }
       seenPkgIds.add(id);
+      const minGuests = Math.max(1, Math.round(asNumber(obj.minGuests, 1)));
       const slots = normalizeSlots(obj.slots);
       const fixedItems = normalizeStringList(obj.fixedItems);
       const nonVegAddOnNum = Math.max(0, Math.round(asNumber(obj.nonVegRateAddOn, 0)));
       parsedPackages.push({
         id,
         name,
-        tagline: asString(obj.tagline, 'Curated catering package').slice(0, 120),
-        minGuests: Math.max(1, Math.round(asNumber(obj.minGuests, 25))),
-        serviceDuration: asString(obj.serviceDuration, '3 hrs').slice(0, 40),
-        slabs: normalizeSlabs(obj.slabs),
-        slots: slots.length > 0 ? slots : base.packages[0]?.slots ?? [],
+        tagline: asString(obj.tagline, '').slice(0, 120),
+        minGuests,
+        serviceDuration: asString(obj.serviceDuration, '').slice(0, 40),
+        slabs: normalizeSlabs(obj.slabs, minGuests),
+        slots,
         inclusions: normalizeStringList(obj.inclusions),
         exclusions: normalizeStringList(obj.exclusions),
         ...(fixedItems.length > 0 ? { fixedItems } : {}),
         ...(nonVegAddOnNum > 0 ? { nonVegRateAddOn: nonVegAddOnNum } : {}),
       });
     });
-    if (parsedPackages.length > 0) {
-      packages = parsedPackages;
-    }
+    packages = parsedPackages;
   }
 
   const defaultCategoryId = packages[0]?.slots[0]?.categoryId ?? 'starters';
 
-  // Dishes
+  // Dishes (for new imports, never inject fake template dishes when JSON has [] or omits dishes)
   const rawDishes = root.dishes ?? root.menu;
-  let dishes: DishItem[] = base.dishes;
-  if (Array.isArray(rawDishes) && rawDishes.length > 0) {
+  let dishes: DishItem[] = existingMatch ? base.dishes : [];
+  if (Array.isArray(rawDishes)) {
     const parsedDishes: DishItem[] = [];
     const seenDishIds = new Set<string>();
     rawDishes.slice(0, 150).forEach((entry, idx) => {
@@ -589,27 +821,26 @@ export function parseBusinessJson(
           ? Math.max(0, Math.round(asNumber(premiumRaw, 0)))
           : 0;
       const note = asString(obj.note ?? obj.description, '').slice(0, 120);
+      const diet = normalizeDiet(obj.diet);
       parsedDishes.push({
         id,
         categoryId,
         name,
-        diet: normalizeDiet(obj.diet),
+        diet,
         jainAvailable:
-          typeof obj.jainAvailable === 'boolean'
+          typeof obj.jainAvailable === 'boolean' && diet === 'veg'
             ? obj.jainAvailable
-            : normalizeDiet(obj.diet) === 'veg',
+            : false,
         ...(premiumNum > 0 ? { premiumUpgradePerGuest: premiumNum } : {}),
         ...(note ? { note } : {}),
       });
     });
-    if (parsedDishes.length > 0) {
-      dishes = parsedDishes;
-    }
+    dishes = parsedDishes;
   }
 
-  // Add-Ons
+  // Add-Ons (for new imports, never inject fake template add-ons)
   const rawAddOns = root.addOns ?? root.addons;
-  let addOns: AddOnItem[] = base.addOns;
+  let addOns: AddOnItem[] = existingMatch ? base.addOns : [];
   if (Array.isArray(rawAddOns)) {
     const parsedAddOns: AddOnItem[] = [];
     const seenAddOnIds = new Set<string>();
@@ -647,9 +878,9 @@ export function parseBusinessJson(
     addOns = parsedAddOns;
   }
 
-  // Gallery (photo-only, strict URL protocol allowlist)
+  // Gallery (photo-only; for new imports, never inject sample photos when omitted)
   const rawGallery = root.gallery;
-  let gallery: GalleryPhoto[] = base.gallery;
+  let gallery: GalleryPhoto[] = existingMatch ? base.gallery : [];
   if (Array.isArray(rawGallery)) {
     const parsedGallery: GalleryPhoto[] = [];
     const seenGalleryIds = new Set<string>();
@@ -679,7 +910,7 @@ export function parseBusinessJson(
 
   // Bulk / Box / By-KG items
   const rawBulk = root.bulkItems ?? root.bulkMenu;
-  let bulkItems: BulkCatalogItem[] = base.bulkItems ?? [];
+  let bulkItems: BulkCatalogItem[] = existingMatch ? base.bulkItems ?? [] : [];
   if (Array.isArray(rawBulk)) {
     const parsedBulk: BulkCatalogItem[] = [];
     const seenBulkIds = new Set<string>();
@@ -706,7 +937,9 @@ export function parseBusinessJson(
         name,
         diet,
         jainAvailable:
-          typeof obj.jainAvailable === 'boolean' ? obj.jainAvailable : diet === 'veg',
+          typeof obj.jainAvailable === 'boolean' && diet === 'veg'
+            ? obj.jainAvailable
+            : false,
         unitLabel: asString(obj.unitLabel ?? obj.unit, 'kg').slice(0, 24),
         rate: Math.max(0, Math.round(asNumber(obj.rate ?? obj.price, 0))),
         minQty: Math.max(0.25, asNumber(obj.minQty, 1)),
@@ -718,67 +951,115 @@ export function parseBusinessJson(
     bulkItems = parsedBulk;
   }
 
-  const rawCatalogType = asString(root.catalogType).toLowerCase();
-  const catalogType: CatalogType =
-    rawCatalogType === 'bulk' || rawCatalogType === 'hybrid'
-      ? rawCatalogType
-      : rawCatalogType === 'packages'
-        ? 'packages'
-        : base.catalogType ?? 'packages';
-
   const rawLang = asString(root.slipLanguage).toLowerCase();
   const slipLanguage: SlipLanguage =
     rawLang === 'hi' || rawLang === 'hinglish'
       ? rawLang
       : rawLang === 'en'
         ? 'en'
-        : base.slipLanguage ?? 'en';
+        : existingMatch
+          ? base.slipLanguage ?? 'en'
+          : 'en';
+
+  const serviceWindowNote =
+    root.serviceWindowNote !== undefined
+      ? asString(root.serviceWindowNote, '').slice(0, 160)
+      : existingMatch
+        ? base.serviceWindowNote
+        : '';
+
+  const disclaimer =
+    root.disclaimer !== undefined
+      ? asString(root.disclaimer, '').slice(0, 300)
+      : existingMatch
+        ? base.disclaimer
+        : '';
+
+  const hasCriticalBlanks =
+    (!existingMatch && (missingBrandName || missingPhone || missingCity));
+
+  const isPublished = hasCriticalBlanks
+    ? false
+    : typeof root.isPublished === 'boolean'
+      ? root.isPublished
+      : existingMatch
+        ? base.isPublished
+        : true;
 
   const business: CatererBusiness = {
     ...base,
     slug: candidateSlug,
     brandName,
     city,
-    serviceWindowNote: asString(
-      root.serviceWindowNote,
-      base.serviceWindowNote || `Serving 25 to 250 guests across ${city}`
-    ).slice(0, 160),
+    serviceWindowNote,
     displayPhone: safeDisplayPhone,
     whatsappNumber: safeWa,
     operatingMode,
     rangeVariance: Math.min(
       0.25,
-      Math.max(0.01, asNumber(root.rangeVariance, base.rangeVariance))
+      Math.max(
+        0.01,
+        asNumber(root.rangeVariance, existingMatch ? base.rangeVariance : 0.05)
+      )
     ),
     taxInclusive:
       typeof root.taxInclusive === 'boolean'
         ? root.taxInclusive
-        : base.taxInclusive,
-    taxRate: Math.min(0.3, Math.max(0, asNumber(root.taxRate, base.taxRate))),
+        : existingMatch
+          ? base.taxInclusive
+          : false,
+    taxRate: Math.min(
+      0.3,
+      Math.max(0, asNumber(root.taxRate, existingMatch ? base.taxRate : 0))
+    ),
     dishBoundaryMode,
-    disclaimer: asString(root.disclaimer, base.disclaimer).slice(0, 300),
+    disclaimer,
     themePreset,
     customAccent,
     catalogType,
     allowSplitDietGuests:
       typeof root.allowSplitDietGuests === 'boolean'
         ? root.allowSplitDietGuests
-        : Boolean(base.allowSplitDietGuests),
+        : existingMatch
+          ? Boolean(base.allowSplitDietGuests)
+          : false,
     allowMultiSession:
       typeof root.allowMultiSession === 'boolean'
         ? root.allowMultiSession
-        : Boolean(base.allowMultiSession),
+        : existingMatch
+          ? Boolean(base.allowMultiSession)
+          : false,
     slipLanguage,
     bulkItems,
-    isPublished:
-      typeof root.isPublished === 'boolean' ? root.isPublished : true,
+    isPublished,
     packages,
     dishes,
     addOns,
     gallery,
+    galleryCount: gallery.length,
   };
 
-  const warnings: string[] = [];
+  if (missingBrandName) {
+    warnings.push('Business name was left blank — saved as "Untitled Caterer" in Draft mode.');
+  }
+  if (missingCity && !existingMatch) {
+    warnings.push('City was left blank — update it in Business Info before publishing.');
+  }
+  if (missingPhone && !existingMatch) {
+    warnings.push('Phone / WhatsApp was left blank — saved as Draft until you add the real number.');
+  } else if (safeWa.length === 10 && safeWa !== '0000000000') {
+    warnings.push(
+      `WhatsApp number "${safeWa}" has 10 digits without a country code (e.g. prefix 91 for India).`
+    );
+  }
+
+  if (catalogType !== 'bulk' && packages.length === 0) {
+    warnings.push('No packages were found in JSON — add packages or switch Catering Model to Bulk.');
+  }
+  if (catalogType === 'bulk' && bulkItems.length === 0) {
+    warnings.push('Catalog type is Bulk, but bulkItems is empty — add items in Bulk Menu.');
+  }
+
   const validSlotCategoryIds = new Set<string>();
   for (const pkg of packages) {
     for (const slot of pkg.slots) {
@@ -799,10 +1080,16 @@ export function parseBusinessJson(
       `${orphanedDishCount} dish${orphanedDishCount === 1 ? '' : 'es'} use categoryId (${sampleCats}) not listed in any package's slots, so they won't appear on the customer slip.`
     );
   }
-  if (safeWa.length === 10) {
-    warnings.push(
-      `WhatsApp number "${safeWa}" has 10 digits without a country code (e.g. prefix 91 for India).`
+
+  if (operatingMode !== 'C') {
+    const zeroRatePackages = packages.filter((p) =>
+      p.slabs.every((s) => s.rate === 0)
     );
+    if (zeroRatePackages.length > 0) {
+      warnings.push(
+        `${zeroRatePackages.length} package${zeroRatePackages.length === 1 ? '' : 's'} have ₹0 rate — fill in actual prices or switch to Mode C (Request Quote).`
+      );
+    }
   }
 
   return {

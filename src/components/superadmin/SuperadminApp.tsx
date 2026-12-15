@@ -34,6 +34,8 @@ import {
 } from '../../lib/catererStore';
 import { auth, googleProvider } from '../../lib/firebaseAuth';
 import {
+  buildMenuslipAiPrompt,
+  downloadMenuslipAiPrompt,
   downloadSampleBusinessJson,
   parseBusinessJson,
 } from '../../lib/jsonImport';
@@ -92,6 +94,7 @@ export function SuperadminApp({
   const [saveFeedback, setSaveFeedback] = useState<string | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
   const [copiedSlug, setCopiedSlug] = useState<string | null>(null);
+  const [copiedAiPrompt, setCopiedAiPrompt] = useState(false);
 
   const [newName, setNewName] = useState('');
   const [newCity, setNewCity] = useState('Bengaluru');
@@ -341,6 +344,24 @@ export function SuperadminApp({
     } catch {
       // Ignore
     }
+  };
+
+  const handleCopyAiPrompt = async () => {
+    const prompt = buildMenuslipAiPrompt();
+    try {
+      await navigator.clipboard.writeText(prompt);
+    } catch {
+      const textarea = document.createElement('textarea');
+      textarea.value = prompt;
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      document.execCommand('copy');
+      document.body.removeChild(textarea);
+    }
+    setCopiedAiPrompt(true);
+    window.setTimeout(() => setCopiedAiPrompt(false), 2000);
   };
 
   const openThemeModal = (biz: CatererBusiness) => {
@@ -1294,18 +1315,45 @@ export function SuperadminApp({
               </button>
             </div>
 
-            <div className="mt-3.5 flex items-center justify-between gap-3 rounded-[12px] border border-[#e5e5ea] bg-[#f5f5f7] px-3.5 py-2.5">
-              <span className="text-[13px] text-[#333333]">
-                Need the format?
-              </span>
-              <button
-                type="button"
-                onClick={downloadSampleBusinessJson}
-                className="sa-press inline-flex h-[32px] items-center gap-1.5 rounded-full bg-white border border-[#d2d2d7] px-3 text-[12px] font-medium text-[#0066cc] hover:bg-[#fafafc] whitespace-nowrap cursor-pointer"
-              >
-                <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Download Sample JSON</span>
-              </button>
+            <div className="mt-3.5 rounded-[12px] border border-[#e5e5ea] bg-[#f5f5f7] p-3 space-y-2.5">
+              <p className="text-[12.5px] leading-[1.4] text-[#555559]">
+                Copy or download the AI prompt, attach the caterer&apos;s PDF or raw menu in any AI, then paste the JSON below.
+              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => void handleCopyAiPrompt()}
+                  className="sa-press inline-flex h-[32px] items-center gap-1.5 rounded-full bg-[#1d1d1f] px-3.5 text-[12px] font-medium text-white hover:bg-[#333336] whitespace-nowrap cursor-pointer"
+                >
+                  {copiedAiPrompt ? (
+                    <>
+                      <Check className="h-3.5 w-3.5 text-[#6ee7b7]" aria-hidden="true" />
+                      <span>Prompt Copied</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Copy AI Prompt</span>
+                    </>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={downloadMenuslipAiPrompt}
+                  className="sa-press inline-flex h-[32px] items-center gap-1.5 rounded-full bg-white border border-[#d2d2d7] px-3 text-[12px] font-medium text-[#1d1d1f] hover:bg-[#fafafc] whitespace-nowrap cursor-pointer"
+                >
+                  <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Prompt .txt</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={downloadSampleBusinessJson}
+                  className="sa-press inline-flex h-[32px] items-center gap-1.5 rounded-full bg-white border border-[#d2d2d7] px-3 text-[12px] font-medium text-[#0066cc] hover:bg-[#fafafc] whitespace-nowrap cursor-pointer"
+                >
+                  <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Sample JSON</span>
+                </button>
+              </div>
             </div>
 
             <form onSubmit={handleImportJson} className="mt-3.5 space-y-3">
