@@ -81,6 +81,7 @@ export function CustomerSlipView({
     isPhotosUrl()
   );
   const [receiptOpen, setReceiptOpen] = useState(false);
+  const [receiptFocusDetails, setReceiptFocusDetails] = useState(false);
   const [copiedState, setCopiedState] = useState<'none' | 'link' | 'text'>('none');
   const [confirmReset, setConfirmReset] = useState(false);
 
@@ -618,7 +619,10 @@ export function CustomerSlipView({
           onUpdateContext={handleUpdateContext}
           onChangeOrderMode={handleChangeOrderMode}
           onOpenPhotos={handleOpenPhotosPage}
-          onOpenEventDetails={() => setReceiptOpen(true)}
+          onOpenEventDetails={() => {
+            setReceiptFocusDetails(true);
+            setReceiptOpen(true);
+          }}
         />
 
         {showingCachedOffline && (
@@ -690,11 +694,15 @@ export function CustomerSlipView({
         config={effectiveConfig}
         activePackage={activePackage}
         estimate={estimate}
-        onOpenReceipt={() => setReceiptOpen(true)}
+        onOpenReceipt={() => {
+          setReceiptFocusDetails(false);
+          setReceiptOpen(true);
+        }}
       />
 
       <ReceiptDrawer
         open={receiptOpen}
+        defaultExpandDetails={receiptFocusDetails}
         config={effectiveConfig}
         activePackage={activePackage}
         context={selection.context}
@@ -704,7 +712,10 @@ export function CustomerSlipView({
         copiedState={copiedState}
         onUpdateContext={handleUpdateContext}
         onCopyShareLink={() => copyToClipboard(shareUrl, 'link')}
-        onClose={() => setReceiptOpen(false)}
+        onClose={() => {
+          setReceiptOpen(false);
+          setReceiptFocusDetails(false);
+        }}
       />
     </div>
   );
