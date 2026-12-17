@@ -1,11 +1,13 @@
-import { useEffect, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import {
   onAuthStateChanged,
   signInWithPopup,
   signOut,
   type User,
 } from 'firebase/auth';
+import type { DocumentData, QueryDocumentSnapshot } from 'firebase/firestore';
 import {
+  ArrowDownUp,
   Check,
   Cloud,
   Copy,
@@ -13,6 +15,8 @@ import {
   ExternalLink,
   FileJson,
   Inbox,
+  LayoutGrid,
+  List,
   LogOut,
   Palette,
   Plus,
@@ -30,7 +34,9 @@ import {
   listBusinessesPageForAdmin,
   listOnboardingRequestsForAdmin,
   markOnboardingRequestReviewed,
+  renameBusinessSlugForAdmin,
   saveBusinessForAdmin,
+  type BusinessSortOrder,
 } from '../../lib/catererStore';
 import { auth, googleProvider } from '../../lib/firebaseAuth';
 import {
@@ -53,6 +59,30 @@ import { BusinessEditor } from './BusinessEditor';
 import { PasscodeGate } from './PasscodeGate';
 import { MenuslipLogo } from '../MenuslipLogo';
 
+const SHORT_DATE_FMT = new Intl.DateTimeFormat('en-IN', {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+});
+
+const FULL_DATE_TIME_FMT = new Intl.DateTimeFormat('en-IN', {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+  hour: 'numeric',
+  minute: '2-digit',
+});
+
+function formatAddedDate(ms?: number): string {
+  if (!ms) return '—';
+  return SHORT_DATE_FMT.format(new Date(ms));
+}
+
+function formatAddedDateTime(ms?: number): string | undefined {
+  if (!ms) return undefined;
+  return FULL_DATE_TIME_FMT.format(new Date(ms));
+}
+
 interface SuperadminAppProps {
   onNavigateToCustomerSlip: (slug: string) => void;
 }
@@ -70,9 +100,11 @@ export function SuperadminApp({
     'businesses'
   );
   const [businesses, setBusinesses] = useState<CatererBusiness[]>([]);
-  const [lastDocId, setLastDocId] = useState<string | null>(null);
+  const [lastCursor, setLastCursor] = useState<QueryDocumentSnapshot<DocumentData> | null>(null);
   const [hasMore, setHasMore] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [sortOrder, setSortOrder] = useState<BusinessSortOrder>('desc');
+  const [viewMode, setViewMode] = useState<'list' | 'cards'>('list');
   const [requests, setRequests] = useState<OnboardingRequest[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -87,6 +119,7 @@ export function SuperadminApp({
   const [pendingImportBusiness, setPendingImportBusiness] =
     useState<CatererBusiness | null>(null);
   const [themeModalSlug, setThemeModalSlug] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<CatererBusiness | null>(null);
   const [draftThemePreset, setDraftThemePreset] =
     useState<ThemePresetId>('forest');
   const [draftCustomAccent, setDraftCustomAccent] = useState<string>('');
@@ -156,13 +189,13 @@ export function SuperadminApp({
     setAuthError(null);
 
     Promise.all([
-      listBusinessesPageForAdmin(user, null, 50),
+      listBusinessesPageForAdmin(user, null, 50, sortOrder),
       listOnboardingRequestsForAdmin(user).catch(() => [] as OnboardingRequest[]),
     ])
       .then(([page, reqList]) => {
         if (!active) return;
         setBusinesses(page.businesses);
-        setLastDocId(page.lastDocId);
+        setLastCursor(page.lastCursor);
         setHasMore(page.hasMore);
         setRequests(reqList);
       })
@@ -179,7 +212,7 @@ export function SuperadminApp({
     return () => {
       active = false;
     };
-  }, [authReady, checkingAdmin, isCloudAdmin, user]);
+  }, [authReady, checkingAdmin, isCloudAdmin, user, sortOrder]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -187,6 +220,7 @@ export function SuperadminApp({
         setCreateModalOpen(false);
         setThemeModalSlug(null);
         setImportModalOpen(false);
+        setDeleteTarget(null);
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -216,16 +250,16 @@ export function SuperadminApp({
   };
 
   const handleLoadMore = async () => {
-    if (!user || !hasMore || !lastDocId || loadingMore) return;
+    if (!user || !hasMore || !lastCursor || loadingMore) return;
     setLoadingMore(true);
     try {
-      const page = await listBusinessesPageForAdmin(user, lastDocId, 50);
+      const page = await listBusinessesPageForAdmin(user, lastCursor, 50, sortOrder);
       setBusinesses((prev) => {
         const seen = new Set(prev.map((b) => b.slug));
         const next = page.businesses.filter((b) => !seen.has(b.slug));
         return [...prev, ...next];
       });
-      setLastDocId(page.lastDocId);
+      setLastCursor(page.lastCursor);
       setHasMore(page.hasMore);
     } catch (err) {
       setAuthError(formatFriendlyError(err, 'Could not load more businesses.'));
@@ -279,15 +313,33 @@ export function SuperadminApp({
     }
   };
 
-  const handleSaveBusiness = async (updated: CatererBusiness): Promise<boolean> => {
+  const handleSaveBusiness = async (
+    updated: CatererBusiness,
+    previousSlug?: string
+  ): Promise<boolean> => {
     if (!user || !isCloudAdmin) return false;
     setSaving(true);
     setAuthError(null);
     try {
-      const saved = await saveBusinessForAdmin(updated, user);
-      setBusinesses((prev) =>
-        prev.map((b) => (b.slug === saved.slug ? saved : b))
-      );
+      if (previousSlug && previousSlug !== updated.slug) {
+        const saved = await renameBusinessSlugForAdmin(
+          previousSlug,
+          updated,
+          user
+        );
+        setBusinesses((prev) => [
+          ...prev.filter(
+            (b) => b.slug !== previousSlug && b.slug !== saved.slug
+          ),
+          saved,
+        ]);
+        setEditingSlug(saved.slug);
+      } else {
+        const saved = await saveBusinessForAdmin(updated, user);
+        setBusinesses((prev) =>
+          prev.map((b) => (b.slug === saved.slug ? saved : b))
+        );
+      }
       setSaveFeedback('Saved');
       window.setTimeout(() => setSaveFeedback(null), 2000);
       return true;
@@ -307,6 +359,7 @@ export function SuperadminApp({
       await deleteBusinessForAdmin(slug, user);
       setBusinesses((prev) => prev.filter((b) => b.slug !== slug));
       setEditingSlug(null);
+      setDeleteTarget(null);
     } catch (err) {
       setAuthError(formatFriendlyError(err, 'Delete failed.'));
     } finally {
@@ -429,6 +482,14 @@ export function SuperadminApp({
     await commitImportedBusiness(result.business);
   };
 
+  const sortedBusinesses = useMemo(() => {
+    return [...businesses].sort((a, b) => {
+      const ta = a.createdAtMs ?? 0;
+      const tb = b.createdAtMs ?? 0;
+      return sortOrder === 'desc' ? tb - ta : ta - tb;
+    });
+  }, [businesses, sortOrder]);
+
   if (!authReady || checkingAdmin || !isCloudAdmin) {
     return (
       <PasscodeGate
@@ -452,7 +513,7 @@ export function SuperadminApp({
 
   const newRequestCount = requests.filter((r) => r.status === 'new').length;
 
-  const filteredBusinesses = businesses.filter((b) => {
+  const filteredBusinesses = sortedBusinesses.filter((b) => {
     if (!searchQuery.trim()) return true;
     const q = searchQuery.trim().toLowerCase();
     return (
@@ -674,7 +735,7 @@ export function SuperadminApp({
               </div>
             ) : (
               <>
-                <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-2.5">
                   <div className="relative w-full sm:max-w-[300px]">
                     <Search
                       className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#7a7a7a]"
@@ -686,8 +747,57 @@ export function SuperadminApp({
                       onChange={(e) => setSearchQuery(e.target.value)}
                       placeholder="Search..."
                       aria-label="Search businesses"
-                      className="h-[40px] w-full rounded-full border border-black/[0.08] bg-white pl-9 pr-4 text-[14px] text-[#1d1d1f] placeholder:text-[#7a7a7a]"
+                      className="h-[38px] w-full rounded-full border border-black/[0.08] bg-white pl-9 pr-4 text-[14px] text-[#1d1d1f] placeholder:text-[#7a7a7a]"
                     />
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSortOrder((prev) => (prev === 'desc' ? 'asc' : 'desc'))
+                      }
+                      aria-label={`Sort by added time (${sortOrder === 'desc' ? 'Newest first' : 'Oldest first'})`}
+                      className="sa-press inline-flex h-[36px] items-center gap-1.5 rounded-full border border-[#d2d2d7] bg-white px-3 text-[12.5px] font-medium text-[#1d1d1f] hover:bg-[#fafafc] whitespace-nowrap cursor-pointer"
+                    >
+                      <ArrowDownUp className="h-3.5 w-3.5 text-[#0066cc]" aria-hidden="true" />
+                      <span>{sortOrder === 'desc' ? 'Newest first' : 'Oldest first'}</span>
+                    </button>
+
+                    <div
+                      role="group"
+                      aria-label="View layout"
+                      className="inline-flex h-[36px] items-center rounded-full border border-[#d2d2d7] bg-white p-0.5"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setViewMode('list')}
+                        aria-pressed={viewMode === 'list'}
+                        aria-label="Compact list view"
+                        className={`inline-flex h-[30px] items-center gap-1 rounded-full px-2.5 text-[12px] whitespace-nowrap cursor-pointer transition-colors ${
+                          viewMode === 'list'
+                            ? 'bg-[#1d1d1f] font-medium text-white'
+                            : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                        }`}
+                      >
+                        <List className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>List</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setViewMode('cards')}
+                        aria-pressed={viewMode === 'cards'}
+                        aria-label="Card view"
+                        className={`inline-flex h-[30px] items-center gap-1 rounded-full px-2.5 text-[12px] whitespace-nowrap cursor-pointer transition-colors ${
+                          viewMode === 'cards'
+                            ? 'bg-[#1d1d1f] font-medium text-white'
+                            : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                        }`}
+                      >
+                        <LayoutGrid className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Cards</span>
+                      </button>
+                    </div>
                   </div>
                 </div>
 
@@ -704,104 +814,282 @@ export function SuperadminApp({
                   </div>
                 ) : (
                   <>
-                    <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                      {filteredBusinesses.map((biz) => (
-                        <article
-                          key={biz.slug}
-                          className="flex flex-col justify-between rounded-[18px] border border-[#e0e0e0] bg-white p-5"
-                        >
-                          <div>
-                            <div className="flex items-baseline justify-between gap-2">
-                              <h2 className="sa-display truncate text-[19px] font-semibold tracking-[-0.01em] text-[#1d1d1f]">
-                                {biz.brandName}
-                              </h2>
-                              <span className="shrink-0 text-[12px] text-[#7a7a7a]">
-                                {biz.isPublished ? 'Live' : 'Draft'}
-                              </span>
+                    {viewMode === 'list' ? (
+                      <div className="mt-4 overflow-hidden rounded-[14px] border border-[#e0e0e0] bg-white">
+                        <div className="hidden md:grid md:grid-cols-[minmax(0,1.6fr)_175px_115px_56px_auto] items-center gap-3 border-b border-[#efefef] bg-[#fafafc] px-4 py-2 text-[12px] font-medium text-[#6e6e73]">
+                          <span>Business</span>
+                          <span>Menu</span>
+                          <span>Added</span>
+                          <span>Status</span>
+                          <span className="text-right">Actions</span>
+                        </div>
+
+                        <ul className="divide-y divide-[#f0f0f0]">
+                          {filteredBusinesses.map((biz) => {
+                            const menuSummary =
+                              biz.catalogType === 'bulk'
+                                ? `${biz.bulkItems?.length ?? 0} bulk · Mode ${biz.operatingMode}`
+                                : biz.catalogType === 'hybrid'
+                                  ? `${biz.packages.length} tiers · ${biz.dishes.length + (biz.bulkItems?.length ?? 0)} items`
+                                  : `${biz.packages.length} tiers · ${biz.dishes.length} dishes`;
+
+                            return (
+                              <li
+                                key={biz.slug}
+                                className="px-4 py-2.5 transition-colors hover:bg-[#fafafc]"
+                              >
+                                <div className="flex flex-col gap-2 md:grid md:grid-cols-[minmax(0,1.6fr)_175px_115px_56px_auto] md:items-center md:gap-3">
+                                  {/* Business Name + Slug/City */}
+                                  <div className="min-w-0">
+                                    <div className="flex items-baseline justify-between gap-2 md:block">
+                                      <p className="truncate text-[14px] font-semibold leading-[1.3] text-[#1d1d1f]">
+                                        {biz.brandName}
+                                      </p>
+                                      <span
+                                        className={`shrink-0 text-[12px] font-medium md:hidden ${
+                                          biz.isPublished
+                                            ? 'text-[#15803d]'
+                                            : 'text-[#7a7a7a]'
+                                        }`}
+                                      >
+                                        {biz.isPublished ? 'Live' : 'Draft'}
+                                      </span>
+                                    </div>
+                                    <p className="mt-0.5 truncate text-[12px] text-[#6e6e73]">
+                                      /{biz.slug} · {biz.city}
+                                      <span className="md:hidden">
+                                        {' '}
+                                        · {menuSummary}
+                                        {biz.createdAtMs
+                                          ? ` · ${formatAddedDate(biz.createdAtMs)}`
+                                          : ''}
+                                      </span>
+                                    </p>
+                                  </div>
+
+                                  {/* Menu Summary (Desktop) */}
+                                  <span className="hidden md:block truncate text-[12.5px] text-[#555559] tabular-nums">
+                                    {menuSummary}
+                                  </span>
+
+                                  {/* Added Date (Desktop) */}
+                                  <span
+                                    title={formatAddedDateTime(biz.createdAtMs)}
+                                    className="hidden md:block truncate text-[12.5px] text-[#6e6e73] tabular-nums"
+                                  >
+                                    {formatAddedDate(biz.createdAtMs)}
+                                  </span>
+
+                                  {/* Status (Desktop) */}
+                                  <span
+                                    className={`hidden md:block text-[12.5px] font-medium ${
+                                      biz.isPublished
+                                        ? 'text-[#15803d]'
+                                        : 'text-[#7a7a7a]'
+                                    }`}
+                                  >
+                                    {biz.isPublished ? 'Live' : 'Draft'}
+                                  </span>
+
+                                  {/* Actions */}
+                                  <div className="flex items-center justify-end gap-1.5 shrink-0">
+                                    <button
+                                      type="button"
+                                      onClick={() => setEditingSlug(biz.slug)}
+                                      className="sa-press inline-flex h-[30px] items-center justify-center rounded-full bg-[#0066cc] px-3 text-[12px] font-medium text-white whitespace-nowrap cursor-pointer"
+                                    >
+                                      Edit
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => openThemeModal(biz)}
+                                      className="sa-press inline-flex h-[30px] items-center gap-1 rounded-full border border-[#e0e0e0] bg-white px-2.5 text-[12px] text-[#1d1d1f] whitespace-nowrap cursor-pointer hover:bg-[#f0f0f3]"
+                                    >
+                                      <Palette
+                                        className="h-3.5 w-3.5 text-[#0066cc]"
+                                        aria-hidden="true"
+                                      />
+                                      <span>Theme</span>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => void copySlipLink(biz.slug)}
+                                      aria-label={`Copy link for ${biz.brandName}`}
+                                      className="inline-flex h-[30px] items-center gap-1 rounded-full px-2 text-[12px] text-[#0066cc] hover:bg-[#f0f6ff] whitespace-nowrap cursor-pointer"
+                                    >
+                                      {copiedSlug === biz.slug ? (
+                                        <>
+                                          <Check
+                                            className="h-3.5 w-3.5"
+                                            aria-hidden="true"
+                                          />
+                                          <span>Copied</span>
+                                        </>
+                                      ) : (
+                                        <>
+                                          <Copy
+                                            className="h-3.5 w-3.5"
+                                            aria-hidden="true"
+                                          />
+                                          <span>Copy</span>
+                                        </>
+                                      )}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        onNavigateToCustomerSlip(biz.slug)
+                                      }
+                                      aria-label={`Open ${biz.brandName} customer slip`}
+                                      className="inline-flex h-[30px] items-center gap-1 rounded-full px-2 text-[12px] text-[#333333] hover:bg-[#f5f5f7] hover:text-[#0066cc] whitespace-nowrap cursor-pointer"
+                                    >
+                                      <span>Open</span>
+                                      <ExternalLink
+                                        className="h-3.5 w-3.5"
+                                        aria-hidden="true"
+                                      />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => setDeleteTarget(biz)}
+                                      aria-label={`Delete ${biz.brandName}`}
+                                      title={`Delete ${biz.brandName}`}
+                                      className="inline-flex h-[30px] w-[30px] items-center justify-center rounded-full text-[#7a7a7a] hover:bg-[#fff5f5] hover:text-[#b42318] cursor-pointer"
+                                    >
+                                      <Trash2
+                                        className="h-3.5 w-3.5"
+                                        aria-hidden="true"
+                                      />
+                                    </button>
+                                  </div>
+                                </div>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      </div>
+                    ) : (
+                      <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                        {filteredBusinesses.map((biz) => (
+                          <article
+                            key={biz.slug}
+                            className="flex flex-col justify-between rounded-[18px] border border-[#e0e0e0] bg-white p-5"
+                          >
+                            <div>
+                              <div className="flex items-baseline justify-between gap-2">
+                                <h2 className="sa-display truncate text-[19px] font-semibold tracking-[-0.01em] text-[#1d1d1f]">
+                                  {biz.brandName}
+                                </h2>
+                                <span
+                                  className={`shrink-0 text-[12px] font-medium ${
+                                    biz.isPublished
+                                      ? 'text-[#15803d]'
+                                      : 'text-[#7a7a7a]'
+                                  }`}
+                                >
+                                  {biz.isPublished ? 'Live' : 'Draft'}
+                                </span>
+                              </div>
+
+                              <p className="mt-1 text-[13px] text-[#7a7a7a] tabular-nums">
+                                {biz.city} · Mode {biz.operatingMode} ·{' '}
+                                {
+                                  resolveSlipTheme(
+                                    biz.themePreset,
+                                    biz.customAccent
+                                  ).name
+                                }{' '}
+                                · {biz.packages.length} tiers ·{' '}
+                                {biz.dishes.length} dishes
+                              </p>
+
+                              <p className="mt-1.5 truncate text-[12px] text-[#333333]">
+                                /{biz.slug}
+                                {biz.createdAtMs
+                                  ? ` · Added ${formatAddedDate(biz.createdAtMs)}`
+                                  : ''}
+                              </p>
                             </div>
 
-                            <p className="mt-1 text-[13px] text-[#7a7a7a] tabular-nums">
-                              {biz.city} · Mode {biz.operatingMode} ·{' '}
-                              {
-                                resolveSlipTheme(
-                                  biz.themePreset,
-                                  biz.customAccent
-                                ).name
-                              }{' '}
-                              · {biz.packages.length} tiers ·{' '}
-                              {biz.dishes.length} dishes
-                            </p>
+                            <div className="mt-4 flex items-center justify-between gap-2 border-t border-[#f0f0f0] pt-3.5">
+                              <div className="flex items-center gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingSlug(biz.slug)}
+                                  className="sa-press inline-flex h-[36px] items-center justify-center rounded-full bg-[#0066cc] px-4 text-[13px] text-white whitespace-nowrap cursor-pointer"
+                                >
+                                  Edit
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => openThemeModal(biz)}
+                                  className="sa-press inline-flex h-[36px] items-center gap-1.5 rounded-full border border-[#e0e0e0] bg-[#fafafc] px-3.5 text-[13px] text-[#1d1d1f] whitespace-nowrap cursor-pointer hover:bg-[#f0f0f3]"
+                                >
+                                  <Palette
+                                    className="h-3.5 w-3.5 text-[#0066cc]"
+                                    aria-hidden="true"
+                                  />
+                                  <span>Theme</span>
+                                </button>
+                              </div>
 
-                            <p className="mt-1.5 truncate text-[12px] text-[#333333]">
-                              /{biz.slug}
-                            </p>
-                          </div>
+                              <div className="flex items-center gap-3 text-[13px]">
+                                <button
+                                  type="button"
+                                  onClick={() => void copySlipLink(biz.slug)}
+                                  className="inline-flex items-center gap-1 text-[#0066cc] hover:underline whitespace-nowrap cursor-pointer"
+                                >
+                                  {copiedSlug === biz.slug ? (
+                                    <>
+                                      <Check
+                                        className="h-3.5 w-3.5"
+                                        aria-hidden="true"
+                                      />
+                                      <span>Copied</span>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <Copy
+                                        className="h-3.5 w-3.5"
+                                        aria-hidden="true"
+                                      />
+                                      <span>Copy</span>
+                                    </>
+                                  )}
+                                </button>
 
-                          <div className="mt-4 flex items-center justify-between gap-2 border-t border-[#f0f0f0] pt-3.5">
-                            <div className="flex items-center gap-2">
-                              <button
-                                type="button"
-                                onClick={() => setEditingSlug(biz.slug)}
-                                className="sa-press inline-flex h-[36px] items-center justify-center rounded-full bg-[#0066cc] px-4 text-[13px] text-white whitespace-nowrap cursor-pointer"
-                              >
-                                Edit
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => openThemeModal(biz)}
-                                className="sa-press inline-flex h-[36px] items-center gap-1.5 rounded-full border border-[#e0e0e0] bg-[#fafafc] px-3.5 text-[13px] text-[#1d1d1f] whitespace-nowrap cursor-pointer hover:bg-[#f0f0f3]"
-                              >
-                                <Palette
-                                  className="h-3.5 w-3.5 text-[#0066cc]"
-                                  aria-hidden="true"
-                                />
-                                <span>Theme</span>
-                              </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    onNavigateToCustomerSlip(biz.slug)
+                                  }
+                                  className="inline-flex items-center gap-1 text-[#333333] hover:text-[#0066cc] whitespace-nowrap cursor-pointer"
+                                >
+                                  <span>Open</span>
+                                  <ExternalLink
+                                    className="h-3.5 w-3.5"
+                                    aria-hidden="true"
+                                  />
+                                </button>
+
+                                <button
+                                  type="button"
+                                  onClick={() => setDeleteTarget(biz)}
+                                  aria-label={`Delete ${biz.brandName}`}
+                                  title={`Delete ${biz.brandName}`}
+                                  className="inline-flex h-[32px] w-[32px] items-center justify-center rounded-full text-[#7a7a7a] hover:bg-[#fff5f5] hover:text-[#b42318] cursor-pointer"
+                                >
+                                  <Trash2
+                                    className="h-3.5 w-3.5"
+                                    aria-hidden="true"
+                                  />
+                                </button>
+                              </div>
                             </div>
-
-                            <div className="flex items-center gap-3 text-[13px]">
-                              <button
-                                type="button"
-                                onClick={() => void copySlipLink(biz.slug)}
-                                className="inline-flex items-center gap-1 text-[#0066cc] hover:underline whitespace-nowrap cursor-pointer"
-                              >
-                                {copiedSlug === biz.slug ? (
-                                  <>
-                                    <Check
-                                      className="h-3.5 w-3.5"
-                                      aria-hidden="true"
-                                    />
-                                    <span>Copied</span>
-                                  </>
-                                ) : (
-                                  <>
-                                    <Copy
-                                      className="h-3.5 w-3.5"
-                                      aria-hidden="true"
-                                    />
-                                    <span>Copy</span>
-                                  </>
-                                )}
-                              </button>
-
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  onNavigateToCustomerSlip(biz.slug)
-                                }
-                                className="inline-flex items-center gap-1 text-[#333333] hover:text-[#0066cc] whitespace-nowrap cursor-pointer"
-                              >
-                                <span>Open</span>
-                                <ExternalLink
-                                  className="h-3.5 w-3.5"
-                                  aria-hidden="true"
-                                />
-                              </button>
-                            </div>
-                          </div>
-                        </article>
-                      ))}
-                    </div>
+                          </article>
+                        ))}
+                      </div>
+                    )}
 
                     {hasMore && (
                       <div className="mt-6 flex justify-center">
@@ -1426,6 +1714,65 @@ export function SuperadminApp({
                 )}
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Business Confirmation Modal */}
+      {deleteTarget && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Delete ${deleteTarget.brandName}`}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          onClick={() => !saving && setDeleteTarget(null)}
+        >
+          <div
+            className="w-full max-w-[420px] rounded-[18px] border border-[#e0e0e0] bg-white p-5 text-[#1d1d1f]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 className="sa-display text-[18px] font-semibold text-[#1d1d1f]">
+                  Delete &ldquo;{deleteTarget.brandName}&rdquo;?
+                </h2>
+                <p className="mt-1 text-[13px] text-[#6e6e73]">
+                  /{deleteTarget.slug}
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => setDeleteTarget(null)}
+                aria-label="Close delete confirmation"
+                className="sa-press flex h-[32px] w-[32px] shrink-0 items-center justify-center rounded-full bg-[#f5f5f7] text-[#1d1d1f] cursor-pointer disabled:opacity-50"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+
+            <p className="mt-3 text-[13px] leading-[1.45] text-[#555559]">
+              This permanently removes the catering slip, its dishes, gallery photos, and manager access. This action cannot be undone.
+            </p>
+
+            <div className="mt-5 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => setDeleteTarget(null)}
+                className="h-[38px] rounded-full px-4 text-[14px] text-[#7a7a7a] hover:text-[#1d1d1f] cursor-pointer disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => void handleDeleteBusiness(deleteTarget.slug)}
+                className="sa-press inline-flex h-[38px] items-center justify-center rounded-full bg-[#b42318] px-5 text-[14px] font-medium text-white hover:bg-[#991b1b] cursor-pointer disabled:opacity-60"
+              >
+                {saving ? 'Deleting...' : 'Delete Business'}
+              </button>
+            </div>
           </div>
         </div>
       )}

@@ -19,6 +19,7 @@ import {
   isValidManagerEmail,
   listBusinessManagersForAdmin,
   removeBusinessManagerForAdmin,
+  slugifyBrandName,
 } from '../../lib/catererStore';
 import { resolveSlipTheme, SLIP_THEMES } from '../../lib/themes';
 import type {
@@ -55,7 +56,7 @@ interface BusinessEditorProps {
   requestedStep?: { step: EditorStep; nonce: number };
   onStepChange?: (step: EditorStep) => void;
   onDirtyChange?: (dirty: boolean) => void;
-  onSave: (biz: CatererBusiness) => Promise<boolean>;
+  onSave: (biz: CatererBusiness, previousSlug?: string) => Promise<boolean>;
   onDelete?: (slug: string) => void;
   onBack?: () => void;
   onOpenCustomerPreview: (slug: string) => void;
@@ -88,6 +89,7 @@ export function BusinessEditor({
   onOpenCustomerPreview,
 }: BusinessEditorProps) {
   const [business, setBusiness] = useState<CatererBusiness>(initialBusiness);
+  const [originalSlug, setOriginalSlug] = useState<string>(initialBusiness.slug);
   const [isDirty, setIsDirty] = useState(false);
   const [confirmDiscardBack, setConfirmDiscardBack] = useState(false);
   const [confirmUnpublish, setConfirmUnpublish] = useState(false);
@@ -279,8 +281,15 @@ export function BusinessEditor({
   };
 
   const handleSave = async () => {
-    const ok = await onSave(business);
+    const cleanSlug = isSuperadmin
+      ? slugifyBrandName(business.slug || business.brandName)
+      : originalSlug;
+    const payload = cleanSlug === business.slug ? business : { ...business, slug: cleanSlug };
+    const previousSlug = cleanSlug !== originalSlug ? originalSlug : undefined;
+    const ok = await onSave(payload, previousSlug);
     if (ok) {
+      setBusiness(payload);
+      setOriginalSlug(cleanSlug);
       setIsDirty(false);
       setConfirmDiscardBack(false);
     }
@@ -589,7 +598,7 @@ export function BusinessEditor({
             <div className="flex shrink-0 items-center gap-2">
               <button
                 type="button"
-                onClick={() => onOpenCustomerPreview(business.slug)}
+                onClick={() => onOpenCustomerPreview(originalSlug)}
                 aria-label="Preview customer slip"
                 className="sa-press inline-flex h-[34px] items-center gap-1 rounded-full px-2.5 text-[13px] text-[#0066cc] hover:bg-black/[0.04] whitespace-nowrap cursor-pointer"
               >
@@ -889,9 +898,64 @@ export function BusinessEditor({
                 </div>
               </div>
 
+              {isSuperadmin && (
+                <div className="border-t border-[#f0f0f0] pt-4 space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <label
+                      htmlFor="business-slug-input"
+                      className="block text-[13px] font-semibold text-[#1d1d1f]"
+                    >
+                      Link Slug
+                    </label>
+                    {business.brandName.trim() &&
+                      slugifyBrandName(business.brandName) !== business.slug && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onChange({
+                              ...business,
+                              slug: slugifyBrandName(business.brandName),
+                            })
+                          }
+                          className="text-[12px] font-medium text-[#0066cc] hover:underline cursor-pointer"
+                        >
+                          Match Business Name
+                        </button>
+                      )}
+                  </div>
+                  <div className="flex h-[42px] items-center rounded-[10px] border border-[#e0e0e0] bg-white px-3.5 focus-within:border-[#0071e3]">
+                    <span className="text-[14px] text-[#7a7a7a] select-none">/</span>
+                    <input
+                      id="business-slug-input"
+                      type="text"
+                      maxLength={60}
+                      placeholder="mehta-caterer"
+                      value={business.slug}
+                      onChange={(e) =>
+                        onChange({
+                          ...business,
+                          slug: e.target.value
+                            .toLowerCase()
+                            .replace(/[^a-z0-9-]/g, '')
+                            .slice(0, 60),
+                        })
+                      }
+                      className="h-full w-full bg-transparent pl-1 text-[14px] text-[#1d1d1f] outline-none"
+                    />
+                  </div>
+                  {business.slug &&
+                    slugifyBrandName(business.slug) !== originalSlug && (
+                      <p className="text-[12px] text-[#7c4a03]">
+                        Saving will move this slip from /{originalSlug} to /
+                        {slugifyBrandName(business.slug)}.
+                      </p>
+                    )}
+                </div>
+              )}
+
               <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#f0f0f0] pt-4">
                 <span className="truncate text-[13px] text-[#7a7a7a]">
-                  /{business.slug}
+                  /{business.slug || originalSlug}
                 </span>
                 <div className="flex items-center gap-2">
                   <button
@@ -959,6 +1023,38 @@ export function BusinessEditor({
                       Switch to Draft
                     </button>
                   </div>
+                </div>
+              )}
+
+              {isSuperadmin && onDelete && (
+                <div className="border-t border-[#f0f0f0] pt-3 text-right">
+                  {!confirmDelete ? (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDelete(true)}
+                      className="text-[12.5px] text-[#7a7a7a] hover:text-[#b42318] cursor-pointer"
+                    >
+                      Delete business
+                    </button>
+                  ) : (
+                    <div className="inline-flex flex-wrap items-center justify-end gap-2.5 rounded-full border border-[#ffd2d2] bg-[#fff5f5] px-3.5 py-1.5 text-[12.5px] text-[#b42318]">
+                      <span>Delete {business.brandName}?</span>
+                      <button
+                        type="button"
+                        onClick={() => onDelete(originalSlug)}
+                        className="font-semibold underline cursor-pointer"
+                      >
+                        Confirm
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDelete(false)}
+                        className="text-[#1d1d1f] cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -2933,7 +3029,7 @@ export function BusinessEditor({
                   <span>Delete {business.brandName}?</span>
                   <button
                     type="button"
-                    onClick={() => onDelete(business.slug)}
+                    onClick={() => onDelete(originalSlug)}
                     className="font-semibold underline cursor-pointer"
                   >
                     Confirm

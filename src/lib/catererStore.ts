@@ -13,6 +13,8 @@ import {
   setDoc,
   startAfter,
   updateDoc,
+  type DocumentData,
+  type QueryDocumentSnapshot,
 } from 'firebase/firestore';
 import { DEFAULT_CATERER_CONFIG } from '../data/catererConfig';
 import type {
@@ -558,6 +560,23 @@ export type CustomerFetchResult =
   | { status: 'offline'; message: string }
   | { status: 'quota'; message: string };
 
+function extractTimestampMs(val: unknown): number | undefined {
+  if (typeof val === 'number' && Number.isFinite(val)) return val;
+  if (val instanceof Date) return val.getTime();
+  if (val && typeof val === 'object') {
+    const maybe = val as { toMillis?: () => number; seconds?: number; nanoseconds?: number };
+    if (typeof maybe.toMillis === 'function') {
+      const ms = maybe.toMillis();
+      return Number.isFinite(ms) ? ms : undefined;
+    }
+    if (typeof maybe.seconds === 'number') {
+      const nanos = typeof maybe.nanoseconds === 'number' ? maybe.nanoseconds : 0;
+      return Math.round(maybe.seconds * 1000 + nanos / 1_000_000);
+    }
+  }
+  return undefined;
+}
+
 function normalizeLoadedBusiness(id: string, raw: CatererBusiness): CatererBusiness {
   const inlineGallery: GalleryPhoto[] = (Array.isArray(raw.gallery) ? raw.gallery : [])
     .filter((p) => p && isSafeImageSrc(p.src))
@@ -570,6 +589,8 @@ function normalizeLoadedBusiness(id: string, raw: CatererBusiness): CatererBusin
     typeof raw.galleryCount === 'number'
       ? Math.max(raw.galleryCount, inlineGallery.length)
       : inlineGallery.length;
+  const createdAtMs =
+    extractTimestampMs((raw as { createdAt?: unknown }).createdAt) ?? raw.createdAtMs;
   return {
     ...raw,
     slug: id,
@@ -586,6 +607,7 @@ function normalizeLoadedBusiness(id: string, raw: CatererBusiness): CatererBusin
     bulkItems: Array.isArray(raw.bulkItems) ? raw.bulkItems : [],
     gallery: inlineGallery,
     galleryCount,
+    ...(createdAtMs !== undefined ? { createdAtMs } : {}),
     syncedToCloud: true,
   };
 }
@@ -703,16 +725,19 @@ export async function hydrateBusinessGallery(
   return biz;
 }
 
+export type BusinessSortOrder = 'desc' | 'asc';
+
 export interface PaginatedBusinessList {
   businesses: CatererBusiness[];
-  lastDocId: string | null;
+  lastCursor: QueryDocumentSnapshot<DocumentData> | null;
   hasMore: boolean;
 }
 
 export async function listBusinessesPageForAdmin(
   user: User,
-  afterDocId?: string | null,
-  pageSize = 50
+  afterCursor?: QueryDocumentSnapshot<DocumentData> | null,
+  pageSize = 50,
+  sortOrder: BusinessSortOrder = 'desc'
 ): Promise<PaginatedBusinessList> {
   if (!user.emailVerified) {
     throw new Error('Verified admin sign-in required.');
@@ -720,14 +745,18 @@ export async function listBusinessesPageForAdmin(
 
   const path = 'caterers';
   try {
-    const q = afterDocId
+    const q = afterCursor
       ? query(
           collection(db, path),
-          orderBy(documentId()),
-          startAfter(afterDocId),
+          orderBy('createdAt', sortOrder),
+          startAfter(afterCursor),
           limit(pageSize + 1)
         )
-      : query(collection(db, path), orderBy(documentId()), limit(pageSize + 1));
+      : query(
+          collection(db, path),
+          orderBy('createdAt', sortOrder),
+          limit(pageSize + 1)
+        );
 
     const snap = await getDocs(q);
     const hasMore = snap.docs.length > pageSize;
@@ -739,7 +768,7 @@ export async function listBusinessesPageForAdmin(
 
     return {
       businesses,
-      lastDocId: docs.length > 0 ? docs[docs.length - 1].id : null,
+      lastCursor: docs.length > 0 ? docs[docs.length - 1] : null,
       hasMore,
     };
   } catch (error) {
@@ -827,18 +856,78 @@ export async function saveBusinessForAdmin(
     });
     writeCachedGallery(sanitized.slug, photos);
 
+    const existingData = existingSnap.exists() ? existingSnap.data() : undefined;
+    const createdAtMs = existingSnap.exists()
+      ? extractTimestampMs(existingData?.createdAt) ?? biz.createdAtMs
+      : Date.now();
+
     return {
       ...sanitized,
       gallery: photos,
       galleryCount: photos.length,
       ownerId: existingSnap.exists()
-        ? (existingSnap.data()?.ownerId as string | undefined) ?? user.uid
+        ? (existingData?.ownerId as string | undefined) ?? user.uid
         : user.uid,
+      ...(createdAtMs !== undefined ? { createdAtMs } : {}),
       syncedToCloud: true,
     };
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, docPath);
   }
+}
+
+export async function renameBusinessSlugForAdmin(
+  oldSlug: string,
+  updatedBiz: CatererBusiness,
+  user: User
+): Promise<CatererBusiness> {
+  if (!user.emailVerified) {
+    throw new Error('Verified admin sign-in required.');
+  }
+
+  const cleanOld = slugifyBrandName(oldSlug);
+  const cleanNew = slugifyBrandName(updatedBiz.slug || updatedBiz.brandName);
+  if (cleanNew === cleanOld) {
+    return await saveBusinessForAdmin({ ...updatedBiz, slug: cleanNew }, user);
+  }
+
+  const newRef = doc(db, 'caterers', cleanNew);
+  const existingTarget = await getDoc(newRef);
+  if (existingTarget.exists()) {
+    throw new Error(
+      `Link "/${cleanNew}" is already used by another business. Choose a different link slug.`
+    );
+  }
+
+  const hydrated = await hydrateBusinessGallery({
+    ...updatedBiz,
+    slug: cleanOld,
+  });
+
+  const oldManagersSnap = await getDocs(
+    collection(db, 'caterers', cleanOld, 'managers')
+  ).catch(() => null);
+
+  const saved = await saveBusinessForAdmin(
+    { ...hydrated, slug: cleanNew },
+    user
+  );
+
+  if (oldManagersSnap && !oldManagersSnap.empty) {
+    await Promise.all(
+      oldManagersSnap.docs.map((m) =>
+        setDoc(doc(db, 'caterers', cleanNew, 'managers', m.id), {
+          email: m.id,
+          role: 'manager',
+          addedBy: user.uid,
+          createdAt: serverTimestamp(),
+        })
+      )
+    );
+  }
+
+  await deleteBusinessForAdmin(cleanOld, user);
+  return saved;
 }
 
 export async function deleteBusinessForAdmin(
