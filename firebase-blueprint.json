@@ -26,8 +26,8 @@
         },
         "brandLogoUrl": {
           "type": "string",
-          "maxLength": 120000,
-          "description": "Optional business header logo URL (https/http, local /assets path, or compact compressed PNG/WebP/JPEG data URL)."
+          "maxLength": 2048,
+          "description": "Optional business header logo reference (https/http URL, local /assets path, or 'media:logo' when uploaded image data is stored in /media/logo)."
         },
         "headerBrandDisplay": {
           "type": "string",
@@ -306,6 +306,24 @@
         }
       },
       "required": ["photos", "updatedAt"]
+    },
+    "CatererMediaLogo": {
+      "title": "CatererMediaLogo",
+      "description": "Uploaded header logo image stored separately from the main caterer menu document at /caterers/{catererId}/media/logo.",
+      "type": "object",
+      "properties": {
+        "src": {
+          "type": "string",
+          "maxLength": 120000,
+          "description": "Compact compressed PNG/WebP/JPEG data URL (or empty string when removed)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": ["src", "updatedAt"]
     }
   },
   "firestore": {
@@ -315,7 +333,7 @@
     },
     "/caterers/{catererId}/media/{mediaId}": {
       "schema": { "$ref": "#/entities/CatererMediaGallery" },
-      "description": "Lazy-loaded per-business gallery media document (/media/gallery); publicly readable when parent caterer is published, writable by verified superadmins and assigned business managers."
+      "description": "Per-business media documents (/media/gallery for setup photos and /media/logo for uploaded header logo); publicly readable when parent caterer is published, writable by verified superadmins and assigned business managers."
     },
     "/caterers/{catererId}/managers/{managerEmail}": {
       "schema": { "$ref": "#/entities/CatererManager" },

@@ -31,8 +31,11 @@ import {
 } from './firebase';
 import {
   clearCachedBusiness,
+  clearCachedLogo,
   readCachedGallery,
+  readCachedLogo,
   writeCachedGallery,
+  writeCachedLogo,
 } from './slipCache';
 import { sanitizeSlipSections } from './slipSections';
 
@@ -111,6 +114,8 @@ export function isSafeLogoSrc(raw: string): boolean {
   }
 }
 
+export const LOGO_MEDIA_SENTINEL = 'media:logo';
+
 function normalizeLogoSrc(raw: unknown): string {
   if (typeof raw !== 'string') return '';
   const src = raw.trim();
@@ -120,6 +125,34 @@ function normalizeLogoSrc(raw: unknown): string {
     return `${src.slice(0, commaIdx).toLowerCase()}${src.slice(commaIdx)}`;
   }
   return src;
+}
+
+function splitLogoForFirestore(raw: unknown): {
+  docLogoRef: string;
+  mediaLogoSrc: string | null;
+  displayLogoUrl: string;
+} {
+  const trimmed = typeof raw === 'string' ? raw.trim() : '';
+  if (trimmed === LOGO_MEDIA_SENTINEL) {
+    return {
+      docLogoRef: LOGO_MEDIA_SENTINEL,
+      mediaLogoSrc: null,
+      displayLogoUrl: LOGO_MEDIA_SENTINEL,
+    };
+  }
+  const normalized = normalizeLogoSrc(trimmed);
+  if (!normalized) {
+    return { docLogoRef: '', mediaLogoSrc: '', displayLogoUrl: '' };
+  }
+  if (normalized.startsWith('data:image/')) {
+    return {
+      docLogoRef: LOGO_MEDIA_SENTINEL,
+      mediaLogoSrc: normalized,
+      displayLogoUrl: normalized,
+    };
+  }
+  const shortRef = normalized.slice(0, 2048);
+  return { docLogoRef: shortRef, mediaLogoSrc: '', displayLogoUrl: shortRef };
 }
 
 function sanitizeHeaderBrandDisplay(
@@ -621,7 +654,10 @@ function sanitizeBusinessForFirestore(biz: CatererBusiness) {
     slug: cleanSlug,
     brandName: (biz.brandName.trim() || 'Catering Business').slice(0, 80),
     city: (biz.city.trim() || 'Bengaluru').slice(0, 80),
-    brandLogoUrl: normalizeLogoSrc(biz.brandLogoUrl),
+    brandLogoUrl:
+      typeof biz.brandLogoUrl === 'string' && biz.brandLogoUrl.trim() === LOGO_MEDIA_SENTINEL
+        ? LOGO_MEDIA_SENTINEL
+        : normalizeLogoSrc(biz.brandLogoUrl),
     headerBrandDisplay: sanitizeHeaderBrandDisplay(biz.headerBrandDisplay),
     headerLogoSize: sanitizeHeaderLogoSize(biz.headerLogoSize),
     serviceWindowNote: (biz.serviceWindowNote ?? '').trim().slice(0, 160),
@@ -706,7 +742,13 @@ function normalizeLoadedBusiness(id: string, raw: CatererBusiness): CatererBusin
   return {
     ...raw,
     slug: id,
-    brandLogoUrl: normalizeLogoSrc(raw.brandLogoUrl),
+    brandLogoUrl: (() => {
+      if (typeof raw.brandLogoUrl === 'string' && raw.brandLogoUrl.trim() === LOGO_MEDIA_SENTINEL) {
+        const cached = readCachedLogo(id);
+        return cached !== null ? cached : LOGO_MEDIA_SENTINEL;
+      }
+      return normalizeLogoSrc(raw.brandLogoUrl);
+    })(),
     headerBrandDisplay: sanitizeHeaderBrandDisplay(raw.headerBrandDisplay),
     headerLogoSize: sanitizeHeaderLogoSize(raw.headerLogoSize),
     catalogType:
@@ -754,9 +796,14 @@ export async function fetchCustomerBusiness(
     const snap = await withTimeout(getDoc(doc(db, 'caterers', targetSlug)));
     if (snap.exists()) {
       const data = snap.data() as CatererBusiness;
+      const base = normalizeLoadedBusiness(snap.id, data);
+      const business =
+        base.brandLogoUrl === LOGO_MEDIA_SENTINEL
+          ? await hydrateBusinessLogo(base)
+          : base;
       return {
         status: 'ok',
-        business: normalizeLoadedBusiness(snap.id, data),
+        business,
       };
     }
     return { status: 'not-found' };
@@ -834,6 +881,39 @@ export async function fetchBusinessGallery(
   }
 }
 
+export async function fetchBusinessLogo(slug: string): Promise<string> {
+  const cleanSlug = slugifyBrandName(slug);
+  const cached = readCachedLogo(cleanSlug);
+  if (cached !== null) {
+    return cached;
+  }
+  try {
+    const snap = await withTimeout(
+      getDoc(doc(db, 'caterers', cleanSlug, 'media', 'logo'))
+    );
+    if (!snap.exists()) {
+      writeCachedLogo(cleanSlug, '');
+      return '';
+    }
+    const raw = snap.data() as { src?: string };
+    const cleanSrc = normalizeLogoSrc(raw?.src);
+    writeCachedLogo(cleanSlug, cleanSrc);
+    return cleanSrc;
+  } catch {
+    return '';
+  }
+}
+
+export async function hydrateBusinessLogo(
+  biz: CatererBusiness
+): Promise<CatererBusiness> {
+  if (biz.brandLogoUrl !== LOGO_MEDIA_SENTINEL) {
+    return biz;
+  }
+  const src = await fetchBusinessLogo(biz.slug);
+  return { ...biz, brandLogoUrl: src };
+}
+
 export async function hydrateBusinessGallery(
   biz: CatererBusiness
 ): Promise<CatererBusiness> {
@@ -907,9 +987,11 @@ export async function saveBusinessForAdmin(
   }
 
   const sanitized = sanitizeBusinessForFirestore(biz);
+  const logoSplit = splitLogoForFirestore(sanitized.brandLogoUrl);
   const photos = sanitized.gallery;
   const menuPayload = {
     ...sanitized,
+    brandLogoUrl: logoSplit.docLogoRef,
     gallery: [] as GalleryPhoto[],
     galleryCount: photos.length,
   };
@@ -930,14 +1012,36 @@ export async function saveBusinessForAdmin(
 
   const docPath = `caterers/${sanitized.slug}`;
   const mediaPath = `caterers/${sanitized.slug}/media/gallery`;
+  const logoMediaPath = `caterers/${sanitized.slug}/media/logo`;
   const docRef = doc(db, 'caterers', sanitized.slug);
   const mediaRef = doc(db, 'caterers', sanitized.slug, 'media', 'gallery');
+  const logoMediaRef = doc(db, 'caterers', sanitized.slug, 'media', 'logo');
   let activePath = docPath;
   let activeOp: OperationType = OperationType.WRITE;
 
   try {
     activeOp = OperationType.GET;
     const existingSnap = await getDoc(docRef);
+    const existingData = existingSnap.exists() ? existingSnap.data() : undefined;
+    const hadMediaLogo = existingData?.brandLogoUrl === LOGO_MEDIA_SENTINEL;
+
+    if (logoSplit.mediaLogoSrc !== null && (logoSplit.mediaLogoSrc !== '' || hadMediaLogo)) {
+      activePath = logoMediaPath;
+      activeOp = OperationType.WRITE;
+      await setDoc(logoMediaRef, {
+        src: logoSplit.mediaLogoSrc,
+        updatedAt: serverTimestamp(),
+      });
+      if (logoSplit.mediaLogoSrc) {
+        writeCachedLogo(sanitized.slug, logoSplit.mediaLogoSrc);
+      } else {
+        clearCachedLogo(sanitized.slug);
+      }
+    } else if (logoSplit.mediaLogoSrc === '') {
+      clearCachedLogo(sanitized.slug);
+    }
+
+    activePath = docPath;
     if (existingSnap.exists()) {
       activeOp = OperationType.UPDATE;
       await updateDoc(docRef, {
@@ -993,13 +1097,13 @@ export async function saveBusinessForAdmin(
     });
     writeCachedGallery(sanitized.slug, photos);
 
-    const existingData = existingSnap.exists() ? existingSnap.data() : undefined;
     const createdAtMs = existingSnap.exists()
       ? extractTimestampMs(existingData?.createdAt) ?? biz.createdAtMs
       : Date.now();
 
     return {
       ...sanitized,
+      brandLogoUrl: logoSplit.displayLogoUrl,
       gallery: photos,
       galleryCount: photos.length,
       ownerId: existingSnap.exists()
@@ -1064,8 +1168,10 @@ export async function updateBusinessQuickSettingsForAdmin(
         ? patch.slipLanguage
         : 'en';
   }
+  let logoSplit: ReturnType<typeof splitLogoForFirestore> | null = null;
   if (patch.brandLogoUrl !== undefined) {
-    updatePayload.brandLogoUrl = normalizeLogoSrc(patch.brandLogoUrl);
+    logoSplit = splitLogoForFirestore(patch.brandLogoUrl);
+    updatePayload.brandLogoUrl = logoSplit.docLogoRef;
   }
   if (patch.headerBrandDisplay !== undefined) {
     updatePayload.headerBrandDisplay = sanitizeHeaderBrandDisplay(
@@ -1075,10 +1181,25 @@ export async function updateBusinessQuickSettingsForAdmin(
   if (patch.headerLogoSize !== undefined) {
     updatePayload.headerLogoSize = sanitizeHeaderLogoSize(patch.headerLogoSize);
   }
+  let activePath = docPath;
+  let activeOp: OperationType = OperationType.UPDATE;
   try {
+    if (logoSplit && logoSplit.mediaLogoSrc !== null && logoSplit.mediaLogoSrc !== '') {
+      activePath = `caterers/${cleanSlug}/media/logo`;
+      activeOp = OperationType.WRITE;
+      await setDoc(doc(db, 'caterers', cleanSlug, 'media', 'logo'), {
+        src: logoSplit.mediaLogoSrc,
+        updatedAt: serverTimestamp(),
+      });
+      writeCachedLogo(cleanSlug, logoSplit.mediaLogoSrc);
+    } else if (logoSplit && logoSplit.mediaLogoSrc === '') {
+      clearCachedLogo(cleanSlug);
+    }
+    activePath = docPath;
+    activeOp = OperationType.UPDATE;
     await updateDoc(doc(db, 'caterers', cleanSlug), updatePayload);
   } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, docPath);
+    handleFirestoreError(error, activeOp, activePath);
   }
 }
 
@@ -1105,10 +1226,11 @@ export async function renameBusinessSlugForAdmin(
     );
   }
 
-  const hydrated = await hydrateBusinessGallery({
+  const hydratedGallery = await hydrateBusinessGallery({
     ...updatedBiz,
     slug: cleanOld,
   });
+  const hydrated = await hydrateBusinessLogo(hydratedGallery);
 
   const oldManagersSnap = await getDocs(
     collection(db, 'caterers', cleanOld, 'managers')
@@ -1152,6 +1274,7 @@ export async function deleteBusinessForAdmin(
       await Promise.all(managersSnap.docs.map((d) => deleteDoc(d.ref)));
     }
     await deleteDoc(doc(db, 'caterers', slug, 'media', 'gallery')).catch(() => {});
+    await deleteDoc(doc(db, 'caterers', slug, 'media', 'logo')).catch(() => {});
     await deleteDoc(doc(db, 'caterers', slug));
     clearCachedBusiness(slug);
   } catch (error) {
@@ -1335,7 +1458,8 @@ export async function fetchBusinessForManager(
     const snap = await getDoc(doc(db, 'caterers', slug));
     if (!snap.exists()) return null;
     const base = normalizeLoadedBusiness(snap.id, snap.data() as CatererBusiness);
-    return await hydrateBusinessGallery(base);
+    const withGallery = await hydrateBusinessGallery(base);
+    return await hydrateBusinessLogo(withGallery);
   } catch (error) {
     handleFirestoreError(error, OperationType.GET, docPath);
   }
@@ -1350,9 +1474,11 @@ export async function saveBusinessForManager(
   }
 
   const sanitized = sanitizeBusinessForFirestore(biz);
+  const logoSplit = splitLogoForFirestore(sanitized.brandLogoUrl);
   const photos = sanitized.gallery;
   const menuPayload = {
     ...sanitized,
+    brandLogoUrl: logoSplit.docLogoRef,
     gallery: [] as GalleryPhoto[],
     galleryCount: photos.length,
   };
@@ -1373,12 +1499,28 @@ export async function saveBusinessForManager(
 
   const docPath = `caterers/${sanitized.slug}`;
   const mediaPath = `caterers/${sanitized.slug}/media/gallery`;
+  const logoMediaPath = `caterers/${sanitized.slug}/media/logo`;
   const docRef = doc(db, 'caterers', sanitized.slug);
   const mediaRef = doc(db, 'caterers', sanitized.slug, 'media', 'gallery');
+  const logoMediaRef = doc(db, 'caterers', sanitized.slug, 'media', 'logo');
   let activePath = docPath;
   let activeOp: OperationType = OperationType.UPDATE;
 
   try {
+    if (logoSplit.mediaLogoSrc !== null && logoSplit.mediaLogoSrc !== '') {
+      activePath = logoMediaPath;
+      activeOp = OperationType.WRITE;
+      await setDoc(logoMediaRef, {
+        src: logoSplit.mediaLogoSrc,
+        updatedAt: serverTimestamp(),
+      });
+      writeCachedLogo(sanitized.slug, logoSplit.mediaLogoSrc);
+    } else if (logoSplit.mediaLogoSrc === '') {
+      clearCachedLogo(sanitized.slug);
+    }
+
+    activePath = docPath;
+    activeOp = OperationType.UPDATE;
     await updateDoc(docRef, {
       brandName: menuPayload.brandName,
       city: menuPayload.city,
@@ -1424,6 +1566,7 @@ export async function saveBusinessForManager(
 
     return {
       ...sanitized,
+      brandLogoUrl: logoSplit.displayLogoUrl,
       gallery: photos,
       galleryCount: photos.length,
       ownerId: biz.ownerId,

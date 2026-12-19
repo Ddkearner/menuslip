@@ -173,7 +173,8 @@ export function SlipHeaderAndEvent({
     <header className="space-y-3.5">
       {/* Quiet Top Bar: Brand / Logo + Photos + Call + WhatsApp */}
       {sections.showHeader && (() => {
-        const logoUrl = (config.brandLogoUrl ?? '').trim();
+        const rawLogoUrl = (config.brandLogoUrl ?? '').trim();
+        const logoUrl = rawLogoUrl === 'media:logo' ? '' : rawLogoUrl;
         const displayMode =
           config.headerBrandDisplay ?? (logoUrl ? 'logo-and-name' : 'name-only');
         const logoSize = config.headerLogoSize ?? 'md';

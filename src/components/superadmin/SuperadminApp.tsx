@@ -31,9 +31,11 @@ import {
   createBlankBusinessTemplate,
   deleteBusinessForAdmin,
   deleteOnboardingRequestForAdmin,
+  fetchBusinessLogo,
   formatFriendlyError,
   listBusinessesPageForAdmin,
   listOnboardingRequestsForAdmin,
+  LOGO_MEDIA_SENTINEL,
   markOnboardingRequestReviewed,
   renameBusinessSlugForAdmin,
   saveBusinessForAdmin,
@@ -157,6 +159,30 @@ export function SuperadminApp({
     });
     return unsub;
   }, []);
+
+  const editingHasMediaLogo = Boolean(
+    editingSlug &&
+      businesses.find((b) => b.slug === editingSlug)?.brandLogoUrl ===
+        LOGO_MEDIA_SENTINEL
+  );
+
+  useEffect(() => {
+    if (!editingSlug || !editingHasMediaLogo) return;
+    let active = true;
+    void fetchBusinessLogo(editingSlug).then((resolved) => {
+      if (!active || !resolved) return;
+      setBusinesses((prev) =>
+        prev.map((b) =>
+          b.slug === editingSlug && b.brandLogoUrl === LOGO_MEDIA_SENTINEL
+            ? { ...b, brandLogoUrl: resolved }
+            : b
+        )
+      );
+    });
+    return () => {
+      active = false;
+    };
+  }, [editingSlug, editingHasMediaLogo]);
 
   useEffect(() => {
     if (!authReady) return;
@@ -474,11 +500,12 @@ export function SuperadminApp({
   const openSectionsModal = (biz: CatererBusiness) => {
     setSectionsModalSlug(biz.slug);
     setDraftSections(resolveSlipSections(biz.slipSections));
+    const currentLogo = biz.brandLogoUrl ?? '';
     setDraftQuickOptions({
       brandName: biz.brandName,
       city: biz.city,
-      brandLogoUrl: biz.brandLogoUrl ?? '',
-      headerBrandDisplay: biz.headerBrandDisplay ?? (biz.brandLogoUrl ? 'logo-and-name' : 'name-only'),
+      brandLogoUrl: currentLogo,
+      headerBrandDisplay: biz.headerBrandDisplay ?? (currentLogo ? 'logo-and-name' : 'name-only'),
       headerLogoSize: biz.headerLogoSize ?? 'md',
       isPureVeg: Boolean(biz.isPureVeg),
       dietOptionLabel: biz.dietOptionLabel ?? '',
@@ -487,6 +514,19 @@ export function SuperadminApp({
       whatsappNumber: biz.whatsappNumber,
       displayPhone: biz.displayPhone,
     });
+    if (currentLogo === LOGO_MEDIA_SENTINEL) {
+      void fetchBusinessLogo(biz.slug).then((resolved) => {
+        if (!resolved) return;
+        setBusinesses((prev) =>
+          prev.map((b) => (b.slug === biz.slug ? { ...b, brandLogoUrl: resolved } : b))
+        );
+        setDraftQuickOptions((prev) =>
+          prev.brandLogoUrl === LOGO_MEDIA_SENTINEL
+            ? { ...prev, brandLogoUrl: resolved }
+            : prev
+        );
+      });
+    }
   };
 
   const handleApplySections = async () => {

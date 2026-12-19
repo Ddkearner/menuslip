@@ -65,7 +65,8 @@ export function HeaderBrandingCard({
   const [error, setError] = useState<string | null>(null);
   const [previewBroken, setPreviewBroken] = useState(false);
 
-  const logoUrl = (value.brandLogoUrl ?? '').trim();
+  const rawLogoUrl = (value.brandLogoUrl ?? '').trim();
+  const logoUrl = rawLogoUrl === 'media:logo' ? '' : rawLogoUrl;
   const displayMode: HeaderBrandDisplay =
     value.headerBrandDisplay ?? (logoUrl ? 'logo-and-name' : 'name-only');
   const logoSize: HeaderLogoSize = value.headerLogoSize ?? 'md';

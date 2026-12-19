@@ -57,19 +57,16 @@ service cloud.firestore {
         (listVal.size() == 0 || listVal[0] is map);
     }
 
-    function isValidLogoUrl(url) {
+    function isValidLogoRef(url) {
       return url is string &&
-        url.size() <= 120000 &&
+        url.size() <= 2048 &&
         (
           url == '' ||
+          url == 'media:logo' ||
           (url.size() >= 8 && url[0:8] == 'https://') ||
           (url.size() >= 7 && url[0:7] == 'http://') ||
           (url.size() >= 8 && url[0:8] == '/assets/') ||
-          (url.size() >= 12 && url[0:12] == '/src/assets/') ||
-          (url.size() >= 22 && url[0:22] == 'data:image/png;base64,') ||
-          (url.size() >= 23 && url[0:23] == 'data:image/webp;base64,') ||
-          (url.size() >= 23 && url[0:23] == 'data:image/jpeg;base64,') ||
-          (url.size() >= 22 && url[0:22] == 'data:image/jpg;base64,')
+          (url.size() >= 12 && url[0:12] == '/src/assets/')
         );
     }
 
@@ -95,7 +92,7 @@ service cloud.firestore {
         data.slug == catererId &&
         data.brandName is string && data.brandName.size() >= 1 && data.brandName.size() <= 80 &&
         data.city is string && data.city.size() >= 1 && data.city.size() <= 80 &&
-        (!('brandLogoUrl' in data) || isValidLogoUrl(data.brandLogoUrl)) &&
+        (!('brandLogoUrl' in data) || isValidLogoRef(data.brandLogoUrl)) &&
         (!('headerBrandDisplay' in data) || data.headerBrandDisplay in ['logo-and-name', 'logo-only', 'name-only']) &&
         (!('headerLogoSize' in data) || data.headerLogoSize in ['sm', 'md', 'lg']) &&
         data.serviceWindowNote is string && data.serviceWindowNote.size() <= 160 &&
@@ -160,6 +157,14 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
+    function isValidLogoDoc(data) {
+      return data.keys().hasAll(['src', 'updatedAt']) &&
+        data.keys().hasOnly(['src', 'updatedAt']) &&
+        data.src is string &&
+        data.src.size() <= 120000 &&
+        data.updatedAt is timestamp;
+    }
+
     function isValidManagerDoc(data, managerEmail) {
       return data.keys().hasAll(['email', 'role', 'addedBy', 'createdAt']) &&
         data.keys().hasOnly(['email', 'role', 'addedBy', 'createdAt']) &&
@@ -217,29 +222,19 @@ service cloud.firestore {
 
       allow update: if isVerified() &&
         isValidId(catererId) &&
+        (isAdmin() || isBusinessManager(catererId)) &&
         isValidCaterer(incoming(), catererId) &&
         incoming().slug == existing().slug &&
         incoming().ownerId == existing().ownerId &&
         incoming().createdAt == existing().createdAt &&
-        incoming().updatedAt == request.time &&
-        incoming().diff(existing()).affectedKeys().hasOnly([
-          'brandName', 'city', 'brandLogoUrl', 'headerBrandDisplay',
-          'headerLogoSize', 'serviceWindowNote', 'whatsappNumber',
-          'displayPhone', 'operatingMode', 'rangeVariance', 'taxInclusive',
-          'taxRate', 'dishBoundaryMode', 'disclaimer', 'themePreset',
-          'customAccent', 'isPublished', 'gallery', 'galleryCount', 'packages', 'dishes',
-          'addOns', 'catalogType', 'allowSplitDietGuests', 'allowMultiSession',
-          'isPureVeg', 'dietOptionLabel', 'lockMinGuests',
-          'slipLanguage', 'slipSections', 'bulkItems', 'updatedAt'
-        ]) &&
-        (isAdmin() || isBusinessManager(catererId));
+        incoming().updatedAt == request.time;
 
       allow delete: if isVerified() && isValidId(catererId) && isAdmin();
 
-      // Lazy-loaded setup photo gallery (kept off main menu document for fast opens on mobile data)
+      // Lazy-loaded media subcollection (gallery photos & uploaded header logo kept off main menu document)
       match /media/{mediaId} {
         allow get: if isValidId(catererId) &&
-          mediaId == 'gallery' && (
+          mediaId in ['gallery', 'logo'] && (
             isAdmin() ||
             isBusinessManager(catererId) ||
             (
@@ -252,24 +247,27 @@ service cloud.firestore {
 
         allow create: if isVerified() &&
           isValidId(catererId) &&
-          mediaId == 'gallery' &&
-          isValidGalleryDoc(incoming()) &&
+          (
+            (mediaId == 'gallery' && isValidGalleryDoc(incoming())) ||
+            (mediaId == 'logo' && isValidLogoDoc(incoming()))
+          ) &&
           incoming().updatedAt == request.time &&
           exists(/databases/$(database)/documents/caterers/$(catererId)) &&
           (isAdmin() || isBusinessManager(catererId));
 
         allow update: if isVerified() &&
           isValidId(catererId) &&
-          mediaId == 'gallery' &&
-          isValidGalleryDoc(incoming()) &&
+          (
+            (mediaId == 'gallery' && isValidGalleryDoc(incoming())) ||
+            (mediaId == 'logo' && isValidLogoDoc(incoming()))
+          ) &&
           incoming().updatedAt == request.time &&
-          incoming().diff(existing()).affectedKeys().hasOnly(['photos', 'updatedAt']) &&
           exists(/databases/$(database)/documents/caterers/$(catererId)) &&
           (isAdmin() || isBusinessManager(catererId));
 
         allow delete: if isVerified() &&
           isValidId(catererId) &&
-          mediaId == 'gallery' &&
+          mediaId in ['gallery', 'logo'] &&
           isAdmin();
       }
 
