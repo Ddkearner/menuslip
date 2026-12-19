@@ -176,10 +176,22 @@ function sanitizeHeaderLogoSize(
 export function formatFriendlyError(error: unknown, fallback: string): string {
   const raw = error instanceof Error ? error.message : String(error ?? '');
   let inner = raw;
+  let opType = '';
+  let errPath = '';
   try {
-    const parsed = JSON.parse(raw) as { error?: string };
+    const parsed = JSON.parse(raw) as {
+      error?: string;
+      operationType?: string;
+      path?: string | null;
+    };
     if (parsed && typeof parsed.error === 'string') {
       inner = parsed.error;
+    }
+    if (parsed && typeof parsed.operationType === 'string') {
+      opType = parsed.operationType;
+    }
+    if (parsed && typeof parsed.path === 'string') {
+      errPath = parsed.path;
     }
   } catch {
     // Plain error message
@@ -206,7 +218,8 @@ export function formatFriendlyError(error: unknown, fallback: string): string {
     return 'Daily database quota reached. Please try again after midnight Pacific or upgrade your Firebase plan.';
   }
   if (lower.includes('permission') || lower.includes('insufficient')) {
-    return 'Permission denied while saving. Make sure you are signed in with an authorized account and try again.';
+    const detail = opType && errPath ? ` (${opType} · ${errPath})` : '';
+    return `Permission denied while saving${detail}. Make sure you are signed in with an authorized account and try again.`;
   }
   if (lower.includes('offline') || lower.includes('network') || lower.includes('failed to fetch')) {
     return 'Unable to reach the server. Check your internet connection and try again.';
@@ -1025,22 +1038,6 @@ export async function saveBusinessForAdmin(
     const existingData = existingSnap.exists() ? existingSnap.data() : undefined;
     const hadMediaLogo = existingData?.brandLogoUrl === LOGO_MEDIA_SENTINEL;
 
-    if (logoSplit.mediaLogoSrc !== null && (logoSplit.mediaLogoSrc !== '' || hadMediaLogo)) {
-      activePath = logoMediaPath;
-      activeOp = OperationType.WRITE;
-      await setDoc(logoMediaRef, {
-        src: logoSplit.mediaLogoSrc,
-        updatedAt: serverTimestamp(),
-      });
-      if (logoSplit.mediaLogoSrc) {
-        writeCachedLogo(sanitized.slug, logoSplit.mediaLogoSrc);
-      } else {
-        clearCachedLogo(sanitized.slug);
-      }
-    } else if (logoSplit.mediaLogoSrc === '') {
-      clearCachedLogo(sanitized.slug);
-    }
-
     activePath = docPath;
     if (existingSnap.exists()) {
       activeOp = OperationType.UPDATE;
@@ -1088,6 +1085,23 @@ export async function saveBusinessForAdmin(
       });
     }
 
+    // Write /media/logo AFTER parent caterer document exists (required by Firestore rules exists() check)
+    if (logoSplit.mediaLogoSrc !== null && (logoSplit.mediaLogoSrc !== '' || hadMediaLogo)) {
+      activePath = logoMediaPath;
+      activeOp = OperationType.WRITE;
+      await setDoc(logoMediaRef, {
+        src: logoSplit.mediaLogoSrc,
+        updatedAt: serverTimestamp(),
+      });
+      if (logoSplit.mediaLogoSrc) {
+        writeCachedLogo(sanitized.slug, logoSplit.mediaLogoSrc);
+      } else {
+        clearCachedLogo(sanitized.slug);
+      }
+    } else if (logoSplit.mediaLogoSrc === '') {
+      clearCachedLogo(sanitized.slug);
+    }
+
     // Store photos in dedicated /media/gallery subcollection so customer slips stay ultra-lightweight
     activePath = mediaPath;
     activeOp = OperationType.WRITE;
@@ -1113,6 +1127,22 @@ export async function saveBusinessForAdmin(
       syncedToCloud: true,
     };
   } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error ?? '');
+    if (msg.toLowerCase().includes('permission') || msg.toLowerCase().includes('insufficient')) {
+      console.error('Save debug (keys/sizes):', {
+        op: activeOp,
+        path: activePath,
+        slug: menuPayload.slug,
+        brandLogoUrlLen: menuPayload.brandLogoUrl.length,
+        brandLogoIsSentinel: menuPayload.brandLogoUrl === LOGO_MEDIA_SENTINEL,
+        galleryCount: menuPayload.galleryCount,
+        packagesLen: menuPayload.packages.length,
+        dishesLen: menuPayload.dishes.length,
+        addOnsLen: menuPayload.addOns.length,
+        slipSectionKeys: Object.keys(menuPayload.slipSections),
+        menuBytes,
+      });
+    }
     handleFirestoreError(error, activeOp, activePath);
   }
 }
@@ -1184,6 +1214,9 @@ export async function updateBusinessQuickSettingsForAdmin(
   let activePath = docPath;
   let activeOp: OperationType = OperationType.UPDATE;
   try {
+    activePath = docPath;
+    activeOp = OperationType.UPDATE;
+    await updateDoc(doc(db, 'caterers', cleanSlug), updatePayload);
     if (logoSplit && logoSplit.mediaLogoSrc !== null && logoSplit.mediaLogoSrc !== '') {
       activePath = `caterers/${cleanSlug}/media/logo`;
       activeOp = OperationType.WRITE;
@@ -1195,9 +1228,6 @@ export async function updateBusinessQuickSettingsForAdmin(
     } else if (logoSplit && logoSplit.mediaLogoSrc === '') {
       clearCachedLogo(cleanSlug);
     }
-    activePath = docPath;
-    activeOp = OperationType.UPDATE;
-    await updateDoc(doc(db, 'caterers', cleanSlug), updatePayload);
   } catch (error) {
     handleFirestoreError(error, activeOp, activePath);
   }
@@ -1507,18 +1537,6 @@ export async function saveBusinessForManager(
   let activeOp: OperationType = OperationType.UPDATE;
 
   try {
-    if (logoSplit.mediaLogoSrc !== null && logoSplit.mediaLogoSrc !== '') {
-      activePath = logoMediaPath;
-      activeOp = OperationType.WRITE;
-      await setDoc(logoMediaRef, {
-        src: logoSplit.mediaLogoSrc,
-        updatedAt: serverTimestamp(),
-      });
-      writeCachedLogo(sanitized.slug, logoSplit.mediaLogoSrc);
-    } else if (logoSplit.mediaLogoSrc === '') {
-      clearCachedLogo(sanitized.slug);
-    }
-
     activePath = docPath;
     activeOp = OperationType.UPDATE;
     await updateDoc(docRef, {
@@ -1556,6 +1574,18 @@ export async function saveBusinessForManager(
       updatedAt: serverTimestamp(),
     });
 
+    if (logoSplit.mediaLogoSrc !== null && logoSplit.mediaLogoSrc !== '') {
+      activePath = logoMediaPath;
+      activeOp = OperationType.WRITE;
+      await setDoc(logoMediaRef, {
+        src: logoSplit.mediaLogoSrc,
+        updatedAt: serverTimestamp(),
+      });
+      writeCachedLogo(sanitized.slug, logoSplit.mediaLogoSrc);
+    } else if (logoSplit.mediaLogoSrc === '') {
+      clearCachedLogo(sanitized.slug);
+    }
+
     activePath = mediaPath;
     activeOp = OperationType.WRITE;
     await setDoc(mediaRef, {
@@ -1573,6 +1603,22 @@ export async function saveBusinessForManager(
       syncedToCloud: true,
     };
   } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error ?? '');
+    if (msg.toLowerCase().includes('permission') || msg.toLowerCase().includes('insufficient')) {
+      console.error('Manager save debug (keys/sizes):', {
+        op: activeOp,
+        path: activePath,
+        slug: menuPayload.slug,
+        brandLogoUrlLen: menuPayload.brandLogoUrl.length,
+        brandLogoIsSentinel: menuPayload.brandLogoUrl === LOGO_MEDIA_SENTINEL,
+        galleryCount: menuPayload.galleryCount,
+        packagesLen: menuPayload.packages.length,
+        dishesLen: menuPayload.dishes.length,
+        addOnsLen: menuPayload.addOns.length,
+        slipSectionKeys: Object.keys(menuPayload.slipSections),
+        menuBytes,
+      });
+    }
     handleFirestoreError(error, activeOp, activePath);
   }
 }

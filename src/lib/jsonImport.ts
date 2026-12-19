@@ -68,6 +68,7 @@ export const SAMPLE_BUSINESS_JSON = {
   slipLanguage: 'en',
   slipSections: {
     showHeader: true,
+    showCityInHeader: true,
     showPhotosButton: true,
     showCallButton: true,
     showWhatsAppButton: true,
@@ -465,6 +466,7 @@ TOP-LEVEL BUSINESS FIELDS:
 SECTION CUSTOMIZER ("slipSections" — all boolean flags, omit or set true by default):
 Use these toggles to match what the customer actually needs:
 - "showHeader": boolean (brand name & city top bar; set false if user wants header removed / ultra-clean menu-only view)
+- "showCityInHeader": boolean (show or hide the city line under the business name in the header)
 - "showPhotosButton": boolean (Photos button inside header)
 - "showCallButton": boolean (Call button inside header)
 - "showWhatsAppButton": boolean (direct WhatsApp chat button beside Call in header; wired to whatsappNumber)
