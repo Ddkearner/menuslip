@@ -71,6 +71,7 @@ service cloud.firestore {
           'taxRate', 'dishBoundaryMode', 'disclaimer', 'themePreset',
           'customAccent', 'isPublished', 'gallery', 'galleryCount', 'packages', 'dishes',
           'addOns', 'catalogType', 'allowSplitDietGuests', 'allowMultiSession',
+          'isPureVeg', 'dietOptionLabel', 'lockMinGuests',
           'slipLanguage', 'slipSections', 'bulkItems', 'ownerId', 'createdAt', 'updatedAt'
         ]) &&
         isValidSlug(data.slug) &&
@@ -92,11 +93,14 @@ service cloud.firestore {
         isBoundedMapList(data.gallery, 12) &&
         (!('galleryCount' in data) || (data.galleryCount is int && data.galleryCount >= 0 && data.galleryCount <= 12)) &&
         isBoundedMapList(data.packages, 8) &&
-        isBoundedMapList(data.dishes, 150) &&
+        isBoundedMapList(data.dishes, 400) &&
         isBoundedMapList(data.addOns, 30) &&
         (!('catalogType' in data) || data.catalogType in ['packages', 'bulk', 'hybrid']) &&
         (!('allowSplitDietGuests' in data) || data.allowSplitDietGuests is bool) &&
         (!('allowMultiSession' in data) || data.allowMultiSession is bool) &&
+        (!('isPureVeg' in data) || data.isPureVeg is bool) &&
+        (!('dietOptionLabel' in data) || (data.dietOptionLabel is string && data.dietOptionLabel.size() <= 32)) &&
+        (!('lockMinGuests' in data) || data.lockMinGuests is bool) &&
         (!('slipLanguage' in data) || data.slipLanguage in ['en', 'hi', 'hinglish']) &&
         (!('slipSections' in data) || isValidSlipSections(data.slipSections)) &&
         (!('bulkItems' in data) || isBoundedMapList(data.bulkItems, 120)) &&
@@ -108,20 +112,22 @@ service cloud.firestore {
     function isValidSlipSections(s) {
       return s is map &&
         s.keys().hasOnly([
-          'showHeader', 'showPhotosButton', 'showCallButton',
+          'showHeader', 'showPhotosButton', 'showCallButton', 'showWhatsAppButton',
           'showGuestCount', 'showDietFilter', 'showOrderModeTabs',
-          'showPackages', 'showAddOns', 'showSearch',
+          'showPackages', 'showAddOns', 'showSearch', 'showCustomDishRequest',
           'showBottomBar', 'showFooter', 'menuExpandAll'
         ]) &&
         (!('showHeader' in s) || s.showHeader is bool) &&
         (!('showPhotosButton' in s) || s.showPhotosButton is bool) &&
         (!('showCallButton' in s) || s.showCallButton is bool) &&
+        (!('showWhatsAppButton' in s) || s.showWhatsAppButton is bool) &&
         (!('showGuestCount' in s) || s.showGuestCount is bool) &&
         (!('showDietFilter' in s) || s.showDietFilter is bool) &&
         (!('showOrderModeTabs' in s) || s.showOrderModeTabs is bool) &&
         (!('showPackages' in s) || s.showPackages is bool) &&
         (!('showAddOns' in s) || s.showAddOns is bool) &&
         (!('showSearch' in s) || s.showSearch is bool) &&
+        (!('showCustomDishRequest' in s) || s.showCustomDishRequest is bool) &&
         (!('showBottomBar' in s) || s.showBottomBar is bool) &&
         (!('showFooter' in s) || s.showFooter is bool) &&
         (!('menuExpandAll' in s) || s.menuExpandAll is bool);
@@ -202,6 +208,7 @@ service cloud.firestore {
           'taxRate', 'dishBoundaryMode', 'disclaimer', 'themePreset',
           'customAccent', 'isPublished', 'gallery', 'galleryCount', 'packages', 'dishes',
           'addOns', 'catalogType', 'allowSplitDietGuests', 'allowMultiSession',
+          'isPureVeg', 'dietOptionLabel', 'lockMinGuests',
           'slipLanguage', 'slipSections', 'bulkItems', 'updatedAt'
         ]) &&
         (isAdmin() || isBusinessManager(catererId));

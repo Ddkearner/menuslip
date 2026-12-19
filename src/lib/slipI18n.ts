@@ -63,6 +63,17 @@ export interface SlipStrings {
   eventDetailsHint: string;
   doneLabel: string;
   addDetailsLabel: string;
+  whatsapp: string;
+  selectedUnit: string;
+  chooseExact: string;
+  chooseAny: string;
+  fromItemsPrefix: string;
+  fromItemsSuffix: string;
+  selectAsMany: string;
+  freePickLabel: string;
+  customDishLabel: string;
+  customDishPlaceholder: string;
+  minGuestsLockedHint: string;
 }
 
 const DICTIONARIES: Record<SlipLanguage, SlipStrings> = {
@@ -129,6 +140,17 @@ const DICTIONARIES: Record<SlipLanguage, SlipStrings> = {
     eventDetailsHint: 'Add date, venue, meal time or notes (optional)',
     doneLabel: 'Done',
     addDetailsLabel: 'Add',
+    whatsapp: 'WhatsApp',
+    selectedUnit: 'selected',
+    chooseExact: 'Choose',
+    chooseAny: 'Choose any',
+    fromItemsPrefix: 'from',
+    fromItemsSuffix: 'items',
+    selectAsMany: 'Select as many as you like',
+    freePickLabel: 'Free pick',
+    customDishLabel: 'Other / Custom dish request (optional)',
+    customDishPlaceholder: 'e.g. Any dish not listed above...',
+    minGuestsLockedHint: 'Min',
   },
   hinglish: {
     photos: 'Photos',
@@ -193,6 +215,17 @@ const DICTIONARIES: Record<SlipLanguage, SlipStrings> = {
     eventDetailsHint: 'Date, jagah, samay ya note jodein (optional)',
     doneLabel: 'Done',
     addDetailsLabel: 'Jodein',
+    whatsapp: 'WhatsApp',
+    selectedUnit: 'chune',
+    chooseExact: 'Chunein',
+    chooseAny: 'Koi bhi',
+    fromItemsPrefix: 'me se',
+    fromItemsSuffix: 'items',
+    selectAsMany: 'Jitne chahein utne chunein',
+    freePickLabel: 'Free pick',
+    customDishLabel: 'Koi aur dish request (optional)',
+    customDishPlaceholder: 'Jaise list me na ho koi dish...',
+    minGuestsLockedHint: 'Kam se kam',
   },
   hi: {
     photos: 'फ़ोटो',
@@ -257,6 +290,17 @@ const DICTIONARIES: Record<SlipLanguage, SlipStrings> = {
     eventDetailsHint: 'तारीख, पता, समय या विशेष निर्देश जोड़ें (वैकल्पिक)',
     doneLabel: 'हो गया',
     addDetailsLabel: 'जोड़ें',
+    whatsapp: 'व्हाट्सएप',
+    selectedUnit: 'चुने गए',
+    chooseExact: 'चुनें',
+    chooseAny: 'कोई भी',
+    fromItemsPrefix: 'में से',
+    fromItemsSuffix: 'आइटम',
+    selectAsMany: 'जितने चाहें उतने चुनें',
+    freePickLabel: 'असीमित चयन',
+    customDishLabel: 'अन्य / कस्टम व्यंजन अनुरोध (वैकल्पिक)',
+    customDishPlaceholder: 'जैसे कोई व्यंजन जो सूची में न हो...',
+    minGuestsLockedHint: 'न्यूनतम',
   },
 };
 

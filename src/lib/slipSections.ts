@@ -1,15 +1,17 @@
-import type { SlipSections } from '../types/menuslip';
+import type { CatererConfig, DishItem, SlipSections } from '../types/menuslip';
 
 export const SLIP_SECTION_KEYS = [
   'showHeader',
   'showPhotosButton',
   'showCallButton',
+  'showWhatsAppButton',
   'showGuestCount',
   'showDietFilter',
   'showOrderModeTabs',
   'showPackages',
   'showAddOns',
   'showSearch',
+  'showCustomDishRequest',
   'showBottomBar',
   'showFooter',
   'menuExpandAll',
@@ -21,12 +23,14 @@ export interface ResolvedSlipSections {
   showHeader: boolean;
   showPhotosButton: boolean;
   showCallButton: boolean;
+  showWhatsAppButton: boolean;
   showGuestCount: boolean;
   showDietFilter: boolean;
   showOrderModeTabs: boolean;
   showPackages: boolean;
   showAddOns: boolean;
   showSearch: boolean;
+  showCustomDishRequest: boolean;
   showBottomBar: boolean;
   showFooter: boolean;
   menuExpandAll: boolean;
@@ -36,12 +40,14 @@ export const DEFAULT_SLIP_SECTIONS: ResolvedSlipSections = {
   showHeader: true,
   showPhotosButton: true,
   showCallButton: true,
+  showWhatsAppButton: true,
   showGuestCount: true,
   showDietFilter: true,
   showOrderModeTabs: true,
   showPackages: true,
   showAddOns: true,
   showSearch: true,
+  showCustomDishRequest: true,
   showBottomBar: true,
   showFooter: true,
   menuExpandAll: false,
@@ -52,16 +58,39 @@ export function resolveSlipSections(raw?: SlipSections): ResolvedSlipSections {
     showHeader: raw?.showHeader !== false,
     showPhotosButton: raw?.showPhotosButton !== false,
     showCallButton: raw?.showCallButton !== false,
+    showWhatsAppButton: raw?.showWhatsAppButton !== false,
     showGuestCount: raw?.showGuestCount !== false,
     showDietFilter: raw?.showDietFilter !== false,
     showOrderModeTabs: raw?.showOrderModeTabs !== false,
     showPackages: raw?.showPackages !== false,
     showAddOns: raw?.showAddOns !== false,
     showSearch: raw?.showSearch !== false,
+    showCustomDishRequest: raw?.showCustomDishRequest !== false,
     showBottomBar: raw?.showBottomBar !== false,
     showFooter: raw?.showFooter !== false,
     menuExpandAll: raw?.menuExpandAll === true,
   };
+}
+
+export function isUnlimitedSlotLimit(limit?: number | null): boolean {
+  return limit === null || limit === undefined || !Number.isFinite(limit) || limit <= 0;
+}
+
+export function isDishAllowedInPackage(
+  dish: Pick<DishItem, 'packageIds'>,
+  packageId: string
+): boolean {
+  if (!dish.packageIds || dish.packageIds.length === 0) return true;
+  if (!packageId) return true;
+  return dish.packageIds.includes(packageId);
+}
+
+export function resolveDietOptionLabel(
+  config: Pick<CatererConfig, 'dietOptionLabel'>,
+  fallbackLabel: string
+): string {
+  const custom = (config.dietOptionLabel ?? '').trim();
+  return custom ? custom.slice(0, 32) : fallbackLabel;
 }
 
 export function sanitizeSlipSections(raw: unknown): SlipSections {
@@ -108,12 +137,14 @@ export const SLIP_SECTION_PRESETS: Array<{
       showHeader: false,
       showPhotosButton: false,
       showCallButton: false,
+      showWhatsAppButton: false,
       showGuestCount: false,
       showDietFilter: false,
       showOrderModeTabs: false,
       showPackages: false,
       showAddOns: false,
       showSearch: true,
+      showCustomDishRequest: false,
       showBottomBar: false,
       showFooter: false,
       menuExpandAll: true,
@@ -127,12 +158,14 @@ export const SLIP_SECTION_PRESETS: Array<{
       showHeader: true,
       showPhotosButton: true,
       showCallButton: true,
+      showWhatsAppButton: true,
       showGuestCount: false,
       showDietFilter: false,
       showOrderModeTabs: false,
       showPackages: false,
       showAddOns: false,
       showSearch: true,
+      showCustomDishRequest: true,
       showBottomBar: true,
       showFooter: false,
       menuExpandAll: true,
@@ -146,12 +179,14 @@ export const SLIP_SECTION_PRESETS: Array<{
       showHeader: false,
       showPhotosButton: false,
       showCallButton: false,
+      showWhatsAppButton: false,
       showGuestCount: true,
       showDietFilter: true,
       showOrderModeTabs: false,
       showPackages: true,
       showAddOns: false,
       showSearch: false,
+      showCustomDishRequest: true,
       showBottomBar: true,
       showFooter: false,
       menuExpandAll: false,

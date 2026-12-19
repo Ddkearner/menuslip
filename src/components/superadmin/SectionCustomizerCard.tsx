@@ -4,11 +4,24 @@ import {
   type ResolvedSlipSections,
   type SlipSectionKey,
 } from '../../lib/slipSections';
-import type { SlipSections } from '../../types/menuslip';
+import { normalizeWhatsAppDigits } from '../../lib/whatsapp';
+import type { SlipLanguage, SlipSections } from '../../types/menuslip';
+
+export interface SlipQuickOptions {
+  isPureVeg?: boolean;
+  dietOptionLabel?: string;
+  lockMinGuests?: boolean;
+  slipLanguage?: SlipLanguage;
+  whatsappNumber?: string;
+  displayPhone?: string;
+}
 
 interface SectionCustomizerCardProps {
   slipSections?: SlipSections;
   onChange: (next: SlipSections) => void;
+  options?: SlipQuickOptions;
+  onChangeOptions?: (patch: Partial<SlipQuickOptions>) => void;
+  simplified?: boolean;
 }
 
 const SECTION_GROUPS: Array<{
@@ -17,6 +30,7 @@ const SECTION_GROUPS: Array<{
     key: SlipSectionKey;
     label: string;
     desc: string;
+    hideInSimplified?: boolean;
   }>;
 }> = [
   {
@@ -37,6 +51,11 @@ const SECTION_GROUPS: Array<{
         label: 'Call Button',
         desc: 'Show the tap-to-call button inside the header bar',
       },
+      {
+        key: 'showWhatsAppButton',
+        label: 'WhatsApp Button',
+        desc: 'Show a direct WhatsApp chat button beside Call in the header',
+      },
     ],
   },
   {
@@ -50,12 +69,13 @@ const SECTION_GROUPS: Array<{
       {
         key: 'showDietFilter',
         label: 'Diet Filter',
-        desc: 'Show All / Veg / Jain switcher',
+        desc: 'Show diet preference switcher (auto-hides Non-Veg on Pure Veg menus)',
       },
       {
         key: 'showOrderModeTabs',
         label: 'Mode Switcher Tabs',
         desc: 'Let customers switch between Packages and Menu items (Hybrid)',
+        hideInSimplified: true,
       },
     ],
   },
@@ -88,6 +108,11 @@ const SECTION_GROUPS: Array<{
     title: 'Bottom Area',
     items: [
       {
+        key: 'showCustomDishRequest',
+        label: 'Custom Dish Request',
+        desc: 'Show an optional off-menu dish request box above Send on WhatsApp',
+      },
+      {
         key: 'showBottomBar',
         label: 'Order & WhatsApp Bar',
         desc: 'Hide for a pure read-only digital menu / rate card',
@@ -96,6 +121,7 @@ const SECTION_GROUPS: Array<{
         key: 'showFooter',
         label: 'Footer & Reset',
         desc: 'Show reset link and Menuslip credit at bottom',
+        hideInSimplified: true,
       },
     ],
   },
@@ -105,9 +131,55 @@ function matchesPreset(current: ResolvedSlipSections, preset: ResolvedSlipSectio
   return (Object.keys(preset) as SlipSectionKey[]).every((k) => current[k] === preset[k]);
 }
 
+function ToggleRow({
+  label,
+  desc,
+  checked,
+  onToggle,
+}: {
+  label: string;
+  desc: string;
+  checked: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      onClick={onToggle}
+      className="flex w-full items-center justify-between gap-3 px-3 py-2.5 text-left cursor-pointer hover:bg-[#f2f2f6] first:rounded-t-[11px] last:rounded-b-[11px]"
+    >
+      <span className="min-w-0 flex-1">
+        <span className="block text-[13px] font-medium text-[#1d1d1f]">
+          {label}
+        </span>
+        <span className="block text-[11px] leading-[1.3] text-[#6e6e73]">
+          {desc}
+        </span>
+      </span>
+      <span
+        aria-hidden="true"
+        className={`relative inline-flex h-[22px] w-[40px] shrink-0 items-center rounded-full transition-colors ${
+          checked ? 'bg-[#0071e3]' : 'bg-[#d1d1d6]'
+        }`}
+      >
+        <span
+          className={`inline-block h-[18px] w-[18px] transform rounded-full bg-white shadow-xs transition-transform ${
+            checked ? 'translate-x-[20px]' : 'translate-x-[2px]'
+          }`}
+        />
+      </span>
+    </button>
+  );
+}
+
 export function SectionCustomizerCard({
   slipSections,
   onChange,
+  options,
+  onChangeOptions,
+  simplified = false,
 }: SectionCustomizerCardProps) {
   const resolved = resolveSlipSections(slipSections);
 
@@ -118,83 +190,205 @@ export function SectionCustomizerCard({
     });
   };
 
+  const rawWa = normalizeWhatsAppDigits(options?.whatsappNumber ?? '');
+  const phoneWa = normalizeWhatsAppDigits(options?.displayPhone ?? '');
+  const activeWa =
+    rawWa.length >= 6 && !/^0+$/.test(rawWa)
+      ? rawWa
+      : phoneWa.length >= 6 && !/^0+$/.test(phoneWa)
+        ? phoneWa
+        : '';
+
+  const previewDietLabel =
+    (options?.dietOptionLabel ?? '').trim() ||
+    (options?.slipLanguage === 'hi' ? 'जैन' : 'Jain');
+
+  const visibleGroups = SECTION_GROUPS.map((group) => ({
+    ...group,
+    items: simplified
+      ? group.items.filter((item) => !item.hideInSimplified)
+      : group.items,
+  })).filter((g) => g.items.length > 0);
+
   return (
-    <div className="rounded-[18px] border border-[#e0e0e0] bg-white p-5 space-y-4">
+    <div className="rounded-[18px] border border-[#e0e0e0] bg-white p-5 space-y-5">
+      {/* Diet, Language & Guest Controls — surfaced right here so nobody has to hunt inside Pricing */}
+      {options && onChangeOptions && (
+        <div className="space-y-3 border-b border-[#f0f0f0] pb-5">
+          <div>
+            <p className="text-[14px] font-semibold text-[#1d1d1f]">
+              Diet Tag, Language &amp; Guests
+            </p>
+            <p className="mt-0.5 text-[12px] text-[#7a7a7a]">
+              Rename the special diet tab (for example, replace Jain with Marwadi or Sattvik), set Pure Veg, or lock minimum guests.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {/* Custom Diet Label (e.g., Jain -> Marwadi) */}
+            <div className="sm:col-span-2 rounded-[12px] border border-[#ececef] bg-[#fafafc] p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label
+                  htmlFor="sc-diet-label-input"
+                  className="text-[13px] font-semibold text-[#1d1d1f]"
+                >
+                  Special Diet Tab Label
+                </label>
+                <span className="inline-flex items-center gap-1 rounded-[6px] border border-[#e0e0e0] bg-white px-2 py-0.5 text-[11px] text-[#555559]">
+                  <span>Preview:</span>
+                  <span className="font-medium text-[#1d1d1f]">Veg</span>
+                  <span className="text-[#c0c0c5]">|</span>
+                  <span className="font-semibold text-[#0071e3]">{previewDietLabel}</span>
+                </span>
+              </div>
+              <p className="mt-0.5 text-[11.5px] text-[#6e6e73]">
+                Leave blank for default &ldquo;Jain&rdquo;. Examples: Marwadi, No Onion-Garlic, Sattvik.
+              </p>
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <input
+                  id="sc-diet-label-input"
+                  type="text"
+                  maxLength={32}
+                  placeholder="Default: Jain (or type Marwadi, Sattvik...)"
+                  value={options.dietOptionLabel ?? ''}
+                  onChange={(e) =>
+                    onChangeOptions({ dietOptionLabel: e.target.value })
+                  }
+                  className="h-[38px] w-full max-w-[320px] rounded-[9px] border border-[#d2d2d7] bg-white px-3 text-[13px] text-[#1d1d1f]"
+                />
+                {(options.dietOptionLabel ?? '').trim() && (
+                  <button
+                    type="button"
+                    onClick={() => onChangeOptions({ dietOptionLabel: '' })}
+                    className="text-[12px] font-medium text-[#0066cc] hover:underline cursor-pointer"
+                  >
+                    Reset to Jain
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="divide-y divide-[#f0f0f0] rounded-[12px] border border-[#ececef] bg-[#fafafc]">
+              <ToggleRow
+                label="Pure Veg Menu Only"
+                desc="Hide All / Non-Veg choices and keep this menu strictly veg"
+                checked={Boolean(options.isPureVeg)}
+                onToggle={() => onChangeOptions({ isPureVeg: !options.isPureVeg })}
+              />
+              <ToggleRow
+                label="Lock Minimum Guests"
+                desc="Stop customers from lowering guests below the package minimum"
+                checked={Boolean(options.lockMinGuests)}
+                onToggle={() =>
+                  onChangeOptions({ lockMinGuests: !options.lockMinGuests })
+                }
+              />
+            </div>
+
+            {/* Slip Language */}
+            <div className="rounded-[12px] border border-[#ececef] bg-[#fafafc] p-3 flex flex-col justify-between gap-2">
+              <div>
+                <p className="text-[13px] font-medium text-[#1d1d1f]">
+                  Slip Language
+                </p>
+                <p className="text-[11px] leading-[1.3] text-[#6e6e73]">
+                  Labels &amp; buttons shown to customers
+                </p>
+              </div>
+              <div className="grid grid-cols-3 gap-1.5">
+                {(
+                  [
+                    { id: 'en', label: 'English' },
+                    { id: 'hinglish', label: 'Hinglish' },
+                    { id: 'hi', label: 'हिन्दी' },
+                  ] as Array<{ id: SlipLanguage; label: string }>
+                ).map((lang) => {
+                  const active = (options.slipLanguage ?? 'en') === lang.id;
+                  return (
+                    <button
+                      key={lang.id}
+                      type="button"
+                      onClick={() => onChangeOptions({ slipLanguage: lang.id })}
+                      className={`h-[34px] rounded-[8px] text-[12.5px] font-medium transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-[#0071e3] text-white'
+                          : 'border border-[#d2d2d7] bg-white text-[#1d1d1f] hover:bg-[#f2f2f6]'
+                      }`}
+                    >
+                      {lang.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       <div>
         <p className="text-[14px] font-semibold text-[#1d1d1f]">
-          Section Customizer
+          {simplified ? 'Show / Hide Sections' : 'Section Customizer'}
         </p>
         <p className="mt-0.5 text-[12px] text-[#7a7a7a]">
           Turn any section on or off. Hide header, packages, guest count, or the bottom bar to fit each customer.
         </p>
       </div>
 
-      {/* Quick Presets */}
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        {SLIP_SECTION_PRESETS.map((preset) => {
-          const active = matchesPreset(resolved, preset.sections);
-          return (
-            <button
-              key={preset.id}
-              type="button"
-              onClick={() => onChange({ ...preset.sections })}
-              className={`rounded-[12px] p-2.5 text-left transition-colors cursor-pointer ${
-                active
-                  ? 'border-2 border-[#0071e3] bg-[#f5f9ff]'
-                  : 'border border-[#e0e0e0] bg-[#fafafc] hover:bg-[#f2f2f5]'
-              }`}
-            >
-              <p className="text-[12.5px] font-semibold text-[#1d1d1f] whitespace-nowrap">
-                {preset.label}
-              </p>
-              <p className="mt-0.5 text-[11px] leading-[1.3] text-[#6e6e73] line-clamp-2">
-                {preset.hint}
-              </p>
-            </button>
-          );
-        })}
-      </div>
+      {/* Quick Presets (full list for Superadmin) */}
+      {!simplified && (
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {SLIP_SECTION_PRESETS.map((preset) => {
+            const active = matchesPreset(resolved, preset.sections);
+            return (
+              <button
+                key={preset.id}
+                type="button"
+                onClick={() => onChange({ ...preset.sections })}
+                className={`rounded-[12px] p-2.5 text-left transition-colors cursor-pointer ${
+                  active
+                    ? 'border-2 border-[#0071e3] bg-[#f5f9ff]'
+                    : 'border border-[#e0e0e0] bg-[#fafafc] hover:bg-[#f2f2f5]'
+                }`}
+              >
+                <p className="text-[12.5px] font-semibold text-[#1d1d1f] whitespace-nowrap">
+                  {preset.label}
+                </p>
+                <p className="mt-0.5 text-[11px] leading-[1.3] text-[#6e6e73] line-clamp-2">
+                  {preset.hint}
+                </p>
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {/* Individual Toggle Switches */}
-      <div className="grid grid-cols-1 gap-4 border-t border-[#f0f0f0] pt-4 sm:grid-cols-2">
-        {SECTION_GROUPS.map((group) => (
+      <div
+        className={`grid grid-cols-1 gap-4 ${
+          !simplified ? 'border-t border-[#f0f0f0] pt-4' : ''
+        } sm:grid-cols-2`}
+      >
+        {visibleGroups.map((group) => (
           <div key={group.title} className="space-y-2">
             <p className="text-[11.5px] font-semibold uppercase tracking-wide text-[#7a7a7a]">
               {group.title}
             </p>
             <div className="divide-y divide-[#f0f0f0] rounded-[12px] border border-[#ececef] bg-[#fafafc]">
               {group.items.map((item) => {
-                const checked = resolved[item.key];
+                const desc =
+                  item.key === 'showWhatsAppButton' && options
+                    ? activeWa
+                      ? `Shows WhatsApp button beside Call (+${activeWa})`
+                      : 'Add a phone / WhatsApp number in Business Info so this button can appear'
+                    : item.desc;
                 return (
-                  <button
+                  <ToggleRow
                     key={item.key}
-                    type="button"
-                    role="switch"
-                    aria-checked={checked}
-                    onClick={() => toggle(item.key)}
-                    className="flex w-full items-center justify-between gap-3 px-3 py-2.5 text-left cursor-pointer hover:bg-[#f2f2f6] first:rounded-t-[11px] last:rounded-b-[11px]"
-                  >
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-[13px] font-medium text-[#1d1d1f]">
-                        {item.label}
-                      </span>
-                      <span className="block text-[11px] leading-[1.3] text-[#6e6e73]">
-                        {item.desc}
-                      </span>
-                    </span>
-                    <span
-                      aria-hidden="true"
-                      className={`relative inline-flex h-[22px] w-[40px] shrink-0 items-center rounded-full transition-colors ${
-                        checked ? 'bg-[#0071e3]' : 'bg-[#d1d1d6]'
-                      }`}
-                    >
-                      <span
-                        className={`inline-block h-[18px] w-[18px] transform rounded-full bg-white shadow-xs transition-transform ${
-                          checked ? 'translate-x-[20px]' : 'translate-x-[2px]'
-                        }`}
-                      />
-                    </span>
-                  </button>
+                    label={item.label}
+                    desc={desc}
+                    checked={resolved[item.key]}
+                    onToggle={() => toggle(item.key)}
+                  />
                 );
               })}
             </div>

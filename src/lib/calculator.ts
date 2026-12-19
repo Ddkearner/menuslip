@@ -8,6 +8,7 @@ import type {
   SelectionState,
   SlotBreakdown,
 } from '../types/menuslip';
+import { isDishAllowedInPackage, isUnlimitedSlotLimit } from './slipSections';
 
 export function formatINR(amount: number): string {
   const rounded = Math.round(Number.isFinite(amount) ? amount : 0);
@@ -324,11 +325,13 @@ export function calculateEstimate(
   let premiumDishPerGuest = 0;
   let totalSelectedDishes = 0;
   let totalAllowedDishes = 0;
+  let hasUnlimitedSlots = false;
   let extraDishesCount = 0;
 
   for (const slot of pkg.slots) {
     const hasEligibleDish = config.dishes.some((d) => {
       if (d.categoryId !== slot.categoryId) return false;
+      if (!isDishAllowedInPackage(d, pkg.id)) return false;
       if (!showDietFilter) return true;
       if (selection.context.diet === 'veg') return d.diet === 'veg';
       if (selection.context.diet === 'jain') return d.diet === 'veg' && d.jainAvailable;
@@ -336,16 +339,25 @@ export function calculateEstimate(
     });
     if (!hasEligibleDish) continue;
 
-    totalAllowedDishes += slot.limit;
+    const unlimited = isUnlimitedSlotLimit(slot.limit);
+    const normalizedLimit = unlimited ? null : Math.max(1, Math.round(slot.limit as number));
+    if (unlimited) {
+      hasUnlimitedSlots = true;
+    } else {
+      totalAllowedDishes += normalizedLimit as number;
+    }
+
     const slotSelectedDishes = selection.selectedDishIds
       .map((id) => dishMap.get(id))
-      .filter((d): d is DishItem => Boolean(d && d.categoryId === slot.categoryId));
+      .filter((d): d is DishItem =>
+        Boolean(d && d.categoryId === slot.categoryId && isDishAllowedInPackage(d, pkg.id))
+      );
 
     totalSelectedDishes += slotSelectedDishes.length;
 
     const extraCount =
-      config.dishBoundaryMode === 'paid-upgrade'
-        ? Math.max(0, slotSelectedDishes.length - slot.limit)
+      !unlimited && config.dishBoundaryMode === 'paid-upgrade'
+        ? Math.max(0, slotSelectedDishes.length - (normalizedLimit as number))
         : 0;
     extraDishesCount += extraCount;
 
@@ -362,7 +374,7 @@ export function calculateEstimate(
       categoryId: slot.categoryId,
       label: slot.label,
       shortLabel: slot.shortLabel,
-      limit: slot.limit,
+      limit: normalizedLimit,
       selectedDishes: slotSelectedDishes,
       extraCount,
       extraDishRate: slot.extraDishRate,
@@ -444,6 +456,7 @@ export function calculateEstimate(
     slotBreakdowns,
     totalSelectedDishes,
     totalAllowedDishes,
+    ...(hasUnlimitedSlots ? { hasUnlimitedSlots: true } : {}),
     extraDishesCount,
   };
 }

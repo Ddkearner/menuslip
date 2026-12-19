@@ -5,18 +5,23 @@ import type {
   SelectionState,
 } from '../types/menuslip';
 import { formatINR, formatQty } from './calculator';
+import { isUnlimitedSlotLimit, resolveDietOptionLabel } from './slipSections';
 import { configHasNonVegOrEgg } from './urlState';
 
 const MAX_WHATSAPP_ENCODED_LEN = 1850;
 
-export function formatDietLabel(diet: DietPreference, isHindi = false): string {
+export function formatDietLabel(
+  diet: DietPreference,
+  isHindi = false,
+  customDietLabel?: string
+): string {
   if (isHindi) {
     if (diet === 'veg') return 'शुद्ध शाकाहारी';
-    if (diet === 'jain') return 'जैन';
+    if (diet === 'jain') return customDietLabel?.trim() || 'जैन';
     return 'सभी (शाकाहारी + मांसाहारी)';
   }
   if (diet === 'veg') return 'Pure Veg';
-  if (diet === 'jain') return 'Jain';
+  if (diet === 'jain') return customDietLabel?.trim() || 'Jain';
   return 'All (Veg + Non-Veg)';
 }
 
@@ -47,6 +52,8 @@ export function buildStructuredSummary(
   const isHindi = config.slipLanguage === 'hi';
   const showGuests = config.slipSections?.showGuestCount !== false;
   const showDiet = config.slipSections?.showDietFilter !== false;
+  const showCustomDishRequest = config.slipSections?.showCustomDishRequest !== false;
+  const dietOptionLabel = resolveDietOptionLabel(config, isHindi ? 'जैन' : 'Jain');
 
   const lines: string[] = [];
 
@@ -108,7 +115,9 @@ export function buildStructuredSummary(
       !hasNonVegOrEgg && selection.context.diet === 'veg-nonveg'
         ? 'veg'
         : selection.context.diet;
-    detailLines.push(`- ${isHindi ? 'भोजन' : 'Diet'}: ${formatDietLabel(effectiveDiet, isHindi)}`);
+    detailLines.push(
+      `- ${isHindi ? 'भोजन' : 'Diet'}: ${formatDietLabel(effectiveDiet, isHindi, dietOptionLabel)}`
+    );
   }
   if (selection.context.notes?.trim()) {
     detailLines.push(`- ${isHindi ? 'विशेष निर्देश' : 'Notes'}: ${selection.context.notes.trim()}`);
@@ -149,7 +158,7 @@ export function buildStructuredSummary(
         if (entry.item.diet === 'non-veg') tags.push(isHindi ? 'मांसाहारी' : 'Non-Veg');
         if (entry.item.diet === 'egg') tags.push(isHindi ? 'अंडा' : 'Egg');
         if (showDiet && selection.context.diet === 'jain' && entry.item.jainAvailable) {
-          tags.push(isHindi ? 'जैन' : 'Jain');
+          tags.push(dietOptionLabel);
         }
         const tagStr = tags.length > 0 ? ` [${tags.join(', ')}]` : '';
         const hasMrpOnly = Boolean(entry.priceLabel && entry.unitRate === 0);
@@ -189,17 +198,20 @@ export function buildStructuredSummary(
 
     lines.push(isHindi ? '*चुने गए व्यंजन*' : '*Selected Dishes*');
     for (const slot of estimate.slotBreakdowns) {
-      const openSlots = Math.max(0, slot.limit - slot.selectedDishes.length);
-      const statusNote =
-        slot.extraCount > 0
-          ? `${slot.selectedDishes.length}/${slot.limit} (+${slot.extraCount} ${isHindi ? 'अतिरिक्त' : 'extra'})`
+      const unlimited = isUnlimitedSlotLimit(slot.limit);
+      const numericLimit = unlimited ? 0 : (slot.limit as number);
+      const openSlots = unlimited ? 0 : Math.max(0, numericLimit - slot.selectedDishes.length);
+      const statusNote = unlimited
+        ? `${slot.selectedDishes.length} ${isHindi ? 'चुने गए' : 'selected'}`
+        : slot.extraCount > 0
+          ? `${slot.selectedDishes.length}/${numericLimit} (+${slot.extraCount} ${isHindi ? 'अतिरिक्त' : 'extra'})`
           : openSlots > 0
-          ? `${slot.selectedDishes.length}/${slot.limit} — ${
-              isHindi
-                ? `${openSlots} बाकी, कॉल पर तय करें`
-                : `${openSlots} open, decide on call`
-            }`
-          : `${slot.selectedDishes.length}/${slot.limit}`;
+            ? `${slot.selectedDishes.length}/${numericLimit} — ${
+                isHindi
+                  ? `${openSlots} बाकी, कॉल पर तय करें`
+                  : `${openSlots} open, decide on call`
+              }`
+            : `${slot.selectedDishes.length}/${numericLimit}`;
 
       lines.push(`${slot.label} (${statusNote}):`);
 
@@ -211,7 +223,7 @@ export function buildStructuredSummary(
           if (dish.diet === 'non-veg') tags.push(isHindi ? 'मांसाहारी' : 'Non-Veg');
           if (dish.diet === 'egg') tags.push(isHindi ? 'अंडा' : 'Egg');
           if (showDiet && selection.context.diet === 'jain' && dish.jainAvailable) {
-            tags.push(isHindi ? 'जैन' : 'Jain');
+            tags.push(dietOptionLabel);
           }
           if (dish.premiumUpgradePerGuest && config.operatingMode === 'A') {
             tags.push(`+${formatINR(dish.premiumUpgradePerGuest)}/${isHindi ? 'व्यक्ति' : 'pax'}`);
@@ -223,6 +235,17 @@ export function buildStructuredSummary(
         }
       }
     }
+  }
+
+  // Optional custom / off-menu dish request
+  const customDish = selection.context.customDishRequest?.trim();
+  if (showCustomDishRequest && customDish) {
+    lines.push('');
+    lines.push(
+      isHindi
+        ? `*अन्य / कस्टम व्यंजन अनुरोध:* ${customDish}`
+        : `*Other / Custom Dish Request:* ${customDish}`
+    );
   }
 
   // 4. Add-Ons and Unpriced Requests

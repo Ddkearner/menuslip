@@ -21,6 +21,7 @@ import {
   removeBusinessManagerForAdmin,
   slugifyBrandName,
 } from '../../lib/catererStore';
+import { isUnlimitedSlotLimit } from '../../lib/slipSections';
 import { resolveSlipTheme, SLIP_THEMES } from '../../lib/themes';
 import type {
   AddOnItem,
@@ -40,7 +41,7 @@ import { GalleryEditorSection } from './GalleryEditorSection';
 import { SectionCustomizerCard } from './SectionCustomizerCard';
 
 const MAX_PACKAGES = 8;
-const MAX_DISHES = 150;
+const MAX_DISHES = 400;
 const MAX_BULK_ITEMS = 120;
 const MAX_ADDONS = 30;
 
@@ -102,8 +103,13 @@ export function BusinessEditor({
   const [menuSubTab, setMenuSubTab] = useState<'dishes' | 'bulk'>(() =>
     initialBusiness.catalogType === 'bulk' ? 'bulk' : 'dishes'
   );
+  const portalAllowedSteps: ReadonlyArray<EditorStep> = [4, 8, 6, 7];
+  const initialPortalStep: EditorStep =
+    requestedStep && portalAllowedSteps.includes(requestedStep.step)
+      ? requestedStep.step
+      : 4;
   const [step, setStepState] = useState<EditorStep>(
-    requestedStep?.step ?? (portalMode ? 6 : 1)
+    portalMode ? initialPortalStep : (requestedStep?.step ?? 1)
   );
   const [activePkgIndex, setActivePkgIndex] = useState(0);
 
@@ -119,9 +125,14 @@ export function BusinessEditor({
 
   useEffect(() => {
     if (requestedStep) {
-      setStepState(requestedStep.step);
+      if (portalMode && !portalAllowedSteps.includes(requestedStep.step)) {
+        setStepState(4);
+      } else {
+        setStepState(requestedStep.step);
+      }
     }
-  }, [requestedStep]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [requestedStep, portalMode]);
   const [dishSearch, setDishSearch] = useState('');
   const [dishCategoryFilter, setDishCategoryFilter] = useState<string>('all');
   const [copiedUrl, setCopiedUrl] = useState(false);
@@ -315,6 +326,7 @@ export function BusinessEditor({
   const [newDishJain, setNewDishJain] = useState(true);
   const [newDishPremium, setNewDishPremium] = useState('');
   const [newDishNote, setNewDishNote] = useState('');
+  const [newDishPackageIds, setNewDishPackageIds] = useState<string[]>([]);
 
   const [newBulkName, setNewBulkName] = useState('');
   const [newBulkCategory, setNewBulkCategory] = useState('Biryani & Pulao');
@@ -349,20 +361,15 @@ export function BusinessEditor({
           : 'Dishes';
 
     if (portalMode) {
-      const primary: Array<{ id: EditorStep; label: string; secondary?: boolean }> = [
-        { id: 6, label: 'Gallery' },
-        ...(business.catalogType !== 'bulk'
-          ? [{ id: 3 as EditorStep, label: 'Packages' }]
-          : []),
-        { id: 4, label: dishLabel },
-        { id: 5, label: 'Add-Ons' },
+      // Keep /manage super simple and non-tech friendly:
+      // Dishes/Menu + light Customize controls + Photos + Share Link.
+      // All complex Pricing, Packages, Add-Ons, and Slug settings stay in Superadmin.
+      return [
+        { id: 4 as EditorStep, label: dishLabel },
+        { id: 8 as EditorStep, label: 'Customize' },
+        { id: 6 as EditorStep, label: 'Photos' },
+        { id: 7 as EditorStep, label: 'Share Link', secondary: true },
       ];
-      const secondary: Array<{ id: EditorStep; label: string; secondary?: boolean }> = [
-        { id: 2, label: 'Pricing', secondary: true },
-        { id: 1, label: 'Business Info', secondary: true },
-        { id: 7, label: 'Quick Link', secondary: true },
-      ];
-      return [...primary, ...secondary];
     }
 
     return ADMIN_STEPS.map((s) =>
@@ -492,12 +499,15 @@ export function BusinessEditor({
     const trimmed = newDishName.trim();
     if (!trimmed) return;
     const premiumNum = Number.parseInt(newDishPremium, 10);
+    const validPkgSet = new Set(business.packages.map((p) => p.id));
+    const cleanPkgIds = newDishPackageIds.filter((id) => validPkgSet.has(id));
     const dish: DishItem = {
       id: `dish-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
       categoryId: newDishCategory || allCategoryOptions[0]?.id || 'starters-1',
       name: trimmed,
       diet: newDishDiet,
       jainAvailable: newDishDiet === 'veg' ? newDishJain : false,
+      ...(cleanPkgIds.length > 0 ? { packageIds: cleanPkgIds } : {}),
       ...(Number.isFinite(premiumNum) && premiumNum > 0
         ? { premiumUpgradePerGuest: premiumNum }
         : {}),
@@ -507,6 +517,7 @@ export function BusinessEditor({
     setNewDishName('');
     setNewDishPremium('');
     setNewDishNote('');
+    setNewDishPackageIds([]);
   };
 
   const handleAddBulkItem = (e: React.FormEvent) => {
@@ -589,6 +600,8 @@ export function BusinessEditor({
     setNewAddOnDetail('');
     setNewAddOnRate('');
   };
+
+  const dietOptionLabel = (business.dietOptionLabel ?? '').trim() || 'Jain';
 
   const filteredDishes = business.dishes.filter((d) => {
     if (dishCategoryFilter !== 'all' && d.categoryId !== dishCategoryFilter) {
@@ -1497,6 +1510,31 @@ export function BusinessEditor({
               onChange={(nextSections) =>
                 onChange({ ...business, slipSections: nextSections })
               }
+              options={{
+                isPureVeg: business.isPureVeg,
+                dietOptionLabel: business.dietOptionLabel,
+                lockMinGuests: business.lockMinGuests,
+                slipLanguage: business.slipLanguage,
+                whatsappNumber: business.whatsappNumber,
+                displayPhone: business.displayPhone,
+              }}
+              onChangeOptions={(patch) =>
+                onChange({
+                  ...business,
+                  ...(patch.isPureVeg !== undefined
+                    ? { isPureVeg: patch.isPureVeg }
+                    : {}),
+                  ...(patch.dietOptionLabel !== undefined
+                    ? { dietOptionLabel: patch.dietOptionLabel }
+                    : {}),
+                  ...(patch.lockMinGuests !== undefined
+                    ? { lockMinGuests: patch.lockMinGuests }
+                    : {}),
+                  ...(patch.slipLanguage !== undefined
+                    ? { slipLanguage: patch.slipLanguage }
+                    : {}),
+                })
+              }
             />
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -2068,32 +2106,64 @@ export function BusinessEditor({
                             />
                           </div>
                           <div className="col-span-5 sm:col-span-3">
-                            <label className="block text-[11px] text-[#7a7a7a]">
-                              Limit
-                            </label>
-                            <input
-                              type="number"
-                              min={1}
-                              max={20}
-                              value={slot.limit}
-                              onChange={(e) =>
-                                updatePackage(activePkgIndex, (p) => ({
-                                  ...p,
-                                  slots: p.slots.map((s, i) =>
-                                    i === slotIdx
-                                      ? {
-                                          ...s,
-                                          limit: Math.max(
-                                            1,
-                                            Number.parseInt(e.target.value, 10) || 1
-                                          ),
-                                        }
-                                      : s
-                                  ),
-                                }))
-                              }
-                              className="mt-1 h-[36px] w-full rounded-[8px] border border-[#e0e0e0] px-2.5 text-[14px] tabular-nums"
-                            />
+                            <div className="flex items-center justify-between gap-1">
+                              <label className="block text-[11px] text-[#7a7a7a]">
+                                Limit
+                              </label>
+                              <label className="inline-flex items-center gap-1 text-[10.5px] text-[#555555] cursor-pointer">
+                                <input
+                                  type="checkbox"
+                                  checked={isUnlimitedSlotLimit(slot.limit)}
+                                  onChange={(e) =>
+                                    updatePackage(activePkgIndex, (p) => ({
+                                      ...p,
+                                      slots: p.slots.map((s, i) =>
+                                        i === slotIdx
+                                          ? {
+                                              ...s,
+                                              limit: e.target.checked ? null : 1,
+                                            }
+                                          : s
+                                      ),
+                                    }))
+                                  }
+                                  className="h-3 w-3 accent-[#0066cc]"
+                                />
+                                <span>Any</span>
+                              </label>
+                            </div>
+                            {isUnlimitedSlotLimit(slot.limit) ? (
+                              <div className="mt-1 flex h-[36px] w-full items-center justify-center rounded-[8px] border border-dashed border-[#c7c7cc] bg-[#f5f5f7] text-[12px] font-medium text-[#6e6e73]">
+                                Unlimited
+                              </div>
+                            ) : (
+                              <input
+                                type="number"
+                                min={1}
+                                max={100}
+                                value={slot.limit ?? 1}
+                                onChange={(e) =>
+                                  updatePackage(activePkgIndex, (p) => ({
+                                    ...p,
+                                    slots: p.slots.map((s, i) =>
+                                      i === slotIdx
+                                        ? {
+                                            ...s,
+                                            limit: Math.max(
+                                              1,
+                                              Math.min(
+                                                100,
+                                                Number.parseInt(e.target.value, 10) || 1
+                                              )
+                                            ),
+                                          }
+                                        : s
+                                    ),
+                                  }))
+                                }
+                                className="mt-1 h-[36px] w-full rounded-[8px] border border-[#e0e0e0] px-2.5 text-[14px] tabular-nums"
+                              />
+                            )}
                           </div>
                           <div className="col-span-5 sm:col-span-3">
                             <label className="block text-[11px] text-[#7a7a7a]">
@@ -2310,15 +2380,24 @@ export function BusinessEditor({
 
                   <div className="flex flex-wrap items-center justify-between gap-2.5">
                     {newBulkDiet === 'veg' ? (
-                      <label className="inline-flex items-center gap-1.5 text-[13px] text-[#333333] cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={newBulkJain}
-                          onChange={(e) => setNewBulkJain(e.target.checked)}
-                          className="h-4 w-4 accent-[#0066cc]"
-                        />
-                        <span>Jain available</span>
-                      </label>
+                      <div className="inline-flex items-center gap-2 text-[13px] text-[#333333]">
+                        <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={newBulkJain}
+                            onChange={(e) => setNewBulkJain(e.target.checked)}
+                            className="h-4 w-4 accent-[#0066cc]"
+                          />
+                          <span>{dietOptionLabel} available</span>
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => setStep(8)}
+                          className="text-[11.5px] font-medium text-[#0066cc] hover:underline cursor-pointer"
+                        >
+                          Rename
+                        </button>
+                      </div>
                     ) : (
                       <span />
                     )}
@@ -2685,15 +2764,24 @@ export function BusinessEditor({
                     className="h-[38px] flex-1 min-w-[180px] rounded-[10px] border border-[#e0e0e0] px-3 text-[13px]"
                   />
                   {newDishDiet === 'veg' && (
-                    <label className="inline-flex items-center gap-1.5 text-[13px] text-[#333333] whitespace-nowrap cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={newDishJain}
-                        onChange={(e) => setNewDishJain(e.target.checked)}
-                        className="h-4 w-4 accent-[#0066cc]"
-                      />
-                      <span>Jain</span>
-                    </label>
+                    <div className="inline-flex items-center gap-2 text-[13px] text-[#333333] whitespace-nowrap">
+                      <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={newDishJain}
+                          onChange={(e) => setNewDishJain(e.target.checked)}
+                          className="h-4 w-4 accent-[#0066cc]"
+                        />
+                        <span>{dietOptionLabel}</span>
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => setStep(8)}
+                        className="text-[11.5px] font-medium text-[#0066cc] hover:underline cursor-pointer"
+                      >
+                        Rename
+                      </button>
+                    </div>
                   )}
                 </div>
                 <button
@@ -2709,6 +2797,37 @@ export function BusinessEditor({
                   </span>
                 </button>
               </div>
+
+              {business.packages.length > 1 && (
+                <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                  <span className="text-[11.5px] text-[#7a7a7a]">
+                    Tiers (blank = all):
+                  </span>
+                  {business.packages.map((pkg) => {
+                    const active = newDishPackageIds.includes(pkg.id);
+                    return (
+                      <button
+                        key={pkg.id}
+                        type="button"
+                        onClick={() =>
+                          setNewDishPackageIds((prev) =>
+                            prev.includes(pkg.id)
+                              ? prev.filter((id) => id !== pkg.id)
+                              : [...prev, pkg.id]
+                          )
+                        }
+                        className={`h-[26px] rounded-full px-2.5 text-[11.5px] cursor-pointer transition-colors ${
+                          active
+                            ? 'bg-[#0066cc] font-medium text-white'
+                            : 'border border-[#d8d8dd] bg-[#fafafc] text-[#4a4a4f] hover:bg-[#f0f0f5]'
+                        }`}
+                      >
+                        {pkg.name}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </form>
 
             {/* Filter Bar */}
@@ -2861,7 +2980,7 @@ export function BusinessEditor({
                                   }
                                   className="h-4 w-4 accent-[#0066cc]"
                                 />
-                                <span>Jain</span>
+                                <span>{dietOptionLabel}</span>
                               </label>
                             )}
                           </div>
@@ -2875,9 +2994,51 @@ export function BusinessEditor({
                             <span>Done</span>
                           </button>
                         </div>
+
+                        {business.packages.length > 1 && (
+                          <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                            <span className="text-[11.5px] text-[#7a7a7a]">
+                              Tiers (blank = all):
+                            </span>
+                            {business.packages.map((pkg) => {
+                              const currentIds = dish.packageIds ?? [];
+                              const active = currentIds.includes(pkg.id);
+                              return (
+                                <button
+                                  key={pkg.id}
+                                  type="button"
+                                  onClick={() => {
+                                    const nextIds = active
+                                      ? currentIds.filter((id) => id !== pkg.id)
+                                      : [...currentIds, pkg.id];
+                                    updateThisDish({
+                                      packageIds:
+                                        nextIds.length > 0 ? nextIds : undefined,
+                                    });
+                                  }}
+                                  className={`h-[26px] rounded-full px-2.5 text-[11.5px] cursor-pointer transition-colors ${
+                                    active
+                                      ? 'bg-[#0066cc] font-medium text-white'
+                                      : 'border border-[#d8d8dd] bg-white text-[#4a4a4f] hover:bg-[#f0f0f5]'
+                                  }`}
+                                >
+                                  {pkg.name}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
                       </li>
                     );
                   }
+
+                  const lockedPkgNames =
+                    dish.packageIds && dish.packageIds.length > 0
+                      ? dish.packageIds
+                          .map((pid) => business.packages.find((p) => p.id === pid)?.name)
+                          .filter(Boolean)
+                          .join(', ')
+                      : '';
 
                   return (
                     <li
@@ -2893,7 +3054,8 @@ export function BusinessEditor({
                             ?.label ?? dish.categoryId}
                           {' · '}
                           <span className="capitalize">{dish.diet}</span>
-                          {dish.jainAvailable ? ' · Jain' : ''}
+                          {dish.jainAvailable ? ` · ${dietOptionLabel}` : ''}
+                          {lockedPkgNames ? ` · Only: ${lockedPkgNames}` : ''}
                           {dish.premiumUpgradePerGuest
                             ? ` · +₹${dish.premiumUpgradePerGuest}/pax`
                             : ''}
@@ -3229,16 +3391,90 @@ export function BusinessEditor({
       {/* STEP 7: Secondary Quick Link Builder (Manager Portal) */}
       {step === 7 && portalMode && <StaffPrefillBuilder business={business} />}
 
-      {/* STEP 8: Dedicated Section Customizer Tab (Superadmin) */}
+      {/* STEP 8: Sections Customizer (Superadmin full / Manager simplified Customize) */}
       {step === 8 && (
         <section className="py-5 sm:py-7">
-          <div className="mx-auto max-w-[820px] px-4">
+          <div className="mx-auto max-w-[820px] px-4 space-y-4">
             <SectionCustomizerCard
+              simplified={portalMode}
               slipSections={business.slipSections}
               onChange={(nextSections) =>
                 onChange({ ...business, slipSections: nextSections })
               }
+              options={{
+                isPureVeg: business.isPureVeg,
+                dietOptionLabel: business.dietOptionLabel,
+                lockMinGuests: business.lockMinGuests,
+                slipLanguage: business.slipLanguage,
+                whatsappNumber: business.whatsappNumber,
+                displayPhone: business.displayPhone,
+              }}
+              onChangeOptions={(patch) =>
+                onChange({
+                  ...business,
+                  ...(patch.isPureVeg !== undefined
+                    ? { isPureVeg: patch.isPureVeg }
+                    : {}),
+                  ...(patch.dietOptionLabel !== undefined
+                    ? { dietOptionLabel: patch.dietOptionLabel }
+                    : {}),
+                  ...(patch.lockMinGuests !== undefined
+                    ? { lockMinGuests: patch.lockMinGuests }
+                    : {}),
+                  ...(patch.slipLanguage !== undefined
+                    ? { slipLanguage: patch.slipLanguage }
+                    : {}),
+                })
+              }
             />
+
+            {portalMode && (
+              <div className="rounded-[18px] border border-[#e0e0e0] bg-white p-5 space-y-3">
+                <div>
+                  <p className="text-[14px] font-semibold text-[#1d1d1f]">
+                    Color Theme
+                  </p>
+                  <p className="mt-0.5 text-[12px] text-[#7a7a7a]">
+                    Pick a look for your customer menu slip.
+                  </p>
+                </div>
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-5">
+                  {SLIP_THEMES.map((t) => {
+                    const active = business.themePreset === t.id;
+                    return (
+                      <button
+                        key={t.id}
+                        type="button"
+                        onClick={() =>
+                          onChange({
+                            ...business,
+                            themePreset: t.id,
+                            customAccent: '',
+                          })
+                        }
+                        className={`sa-press flex items-center gap-2 rounded-[10px] px-2.5 py-2 text-left text-[12px] cursor-pointer ${
+                          active
+                            ? 'border-2 border-[#0071e3] bg-[#f5f9ff] font-semibold text-[#1d1d1f]'
+                            : 'border border-[#e0e0e0] bg-[#fafafc] text-[#333333] hover:bg-[#f2f2f6]'
+                        }`}
+                      >
+                        <span
+                          aria-hidden="true"
+                          className="flex h-4 w-4 shrink-0 items-center justify-center rounded-[5px] border border-black/15"
+                          style={{ backgroundColor: t.deskBg }}
+                        >
+                          <span
+                            className="h-2 w-2 rounded-full"
+                            style={{ backgroundColor: t.accent }}
+                          />
+                        </span>
+                        <span className="truncate">{t.name}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </div>
         </section>
       )}

@@ -6,6 +6,7 @@ import type {
   OrderMode,
   SelectionState,
 } from '../types/menuslip';
+import { isDishAllowedInPackage } from './slipSections';
 
 const LOCAL_STORAGE_PREFIX = 'menuslip_draft_v2:';
 
@@ -25,6 +26,7 @@ interface EncodedCompactState {
   m?: MealSlot; // mealSlot
   l?: string; // locality
   n?: string; // notes
+  cd?: string; // customDishRequest
   ds: string[]; // dishIds
   bk?: Record<string, number>; // bulkQuantities
   a?: string[]; // addOnIds
@@ -63,6 +65,7 @@ function fromBase64Url(token: string): string {
 }
 
 export function configHasNonVegOrEgg(config: CatererConfig): boolean {
+  if (config.isPureVeg) return false;
   const inDishes = config.dishes.some(
     (d) => d.diet === 'non-veg' || d.diet === 'egg'
   );
@@ -98,6 +101,7 @@ export function getDefaultSelection(config: CatererConfig): SelectionState {
       mealSlot: '',
       locality: '',
       notes: '',
+      customDishRequest: '',
       guestCount: defaultGuestCount,
       diet: getDefaultDietForConfig(config),
       extraSessions: [],
@@ -132,6 +136,9 @@ function decodeTokenToSelection(
     const showOrderModeTabs = config.slipSections?.showOrderModeTabs !== false;
     const hasBulkItems = (config.bulkItems?.length ?? 0) > 0;
 
+    const showSearch = config.slipSections?.showSearch !== false;
+    void showSearch;
+    const showCustomDishRequest = config.slipSections?.showCustomDishRequest !== false;
     const hasNonVegOrEgg = configHasNonVegOrEgg(config);
     let diet: DietPreference =
       showDietFilter &&
@@ -146,6 +153,7 @@ function decodeTokenToSelection(
       ? parsed.ds.filter((id) => {
           const dish = dishMap.get(id);
           if (!dish) return false;
+          if (!isDishAllowedInPackage(dish, validPkg)) return false;
           if (diet === 'veg') return dish.diet === 'veg';
           if (diet === 'jain') return dish.diet === 'veg' && dish.jainAvailable;
           return true;
@@ -205,13 +213,24 @@ function decodeTokenToSelection(
       ? Math.max(0, Math.min(2000, Math.round(parsed.nvg ?? 0)))
       : undefined;
 
-    const guestCount = !showGuestCount
+    const activePkgMin =
+      orderMode !== 'bulk'
+        ? Math.max(
+            1,
+            config.packages.find((p) => p.id === validPkg)?.minGuests ?? 1
+          )
+        : 1;
+    const rawGuestCount = !showGuestCount
       ? 1
       : validSplit
         ? Math.max(1, (vegGuests ?? 0) + (nonVegGuests ?? 0))
         : typeof parsed.g === 'number' && Number.isFinite(parsed.g) && parsed.g >= 1
           ? Math.min(2000, Math.round(parsed.g))
           : fallback.context.guestCount;
+    const guestCount =
+      showGuestCount && config.lockMinGuests && orderMode !== 'bulk'
+        ? Math.max(activePkgMin, rawGuestCount)
+        : rawGuestCount;
 
     const extraSessions: EventSession[] =
       config.allowMultiSession && Array.isArray(parsed.es)
@@ -243,6 +262,10 @@ function decodeTokenToSelection(
         mealSlot: normalizeMealSlot(parsed.m),
         locality: typeof parsed.l === 'string' ? parsed.l.slice(0, 100) : '',
         notes: typeof parsed.n === 'string' ? parsed.n.slice(0, 240) : '',
+        customDishRequest:
+          showCustomDishRequest && typeof parsed.cd === 'string'
+            ? parsed.cd.slice(0, 200)
+            : '',
         guestCount,
         diet,
         ...(validSplit ? { vegGuests, nonVegGuests } : {}),
@@ -291,6 +314,9 @@ export function encodeSelectionToken(selection: SelectionState): string {
   if (selection.context.mealSlot) payload.m = selection.context.mealSlot;
   if (selection.context.locality.trim()) payload.l = selection.context.locality.trim();
   if (selection.context.notes?.trim()) payload.n = selection.context.notes.trim().slice(0, 240);
+  if (selection.context.customDishRequest?.trim()) {
+    payload.cd = selection.context.customDishRequest.trim().slice(0, 200);
+  }
   const activeBulk = Object.fromEntries(
     Object.entries(selection.bulkQuantities ?? {}).filter(([, qty]) => qty > 0)
   );
@@ -460,6 +486,14 @@ export function parseInitialStateFromUrl(
     packageId = pkgParam;
   }
 
+  if (showGuestCount && config.lockMinGuests && orderMode !== 'bulk') {
+    const pkgMin = Math.max(
+      1,
+      config.packages.find((p) => p.id === packageId)?.minGuests ?? 1
+    );
+    guestCount = Math.max(pkgMin, guestCount);
+  }
+
   return {
     selection: {
       ...fallback,
@@ -473,6 +507,7 @@ export function parseInitialStateFromUrl(
         mealSlot: normalizeMealSlot(mealParam),
         locality: areaParam ? areaParam.slice(0, 100) : '',
         notes: notesParam ? notesParam.slice(0, 240) : '',
+        customDishRequest: '',
         guestCount,
         diet,
         ...(vegGuests !== undefined ? { vegGuests, nonVegGuests } : {}),

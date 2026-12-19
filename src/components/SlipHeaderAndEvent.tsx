@@ -1,9 +1,13 @@
 import { useEffect, useState } from 'react';
-import { Calendar, Image, Minus, Plus } from 'lucide-react';
+import { Calendar, Image, MessageCircle, Minus, Plus } from 'lucide-react';
 import { getSlipStrings } from '../lib/slipI18n';
 import { configHasNonVegOrEgg } from '../lib/urlState';
-import { formatEventDate } from '../lib/whatsapp';
-import { resolveSlipSections, type ResolvedSlipSections } from '../lib/slipSections';
+import { formatEventDate, normalizeWhatsAppDigits } from '../lib/whatsapp';
+import {
+  resolveDietOptionLabel,
+  resolveSlipSections,
+  type ResolvedSlipSections,
+} from '../lib/slipSections';
 import type {
   CatererConfig,
   DietPreference,
@@ -46,31 +50,59 @@ export function SlipHeaderAndEvent({
     setGuestInput(String(context.guestCount));
   }, [context.guestCount]);
 
+  const effectiveMinGuests =
+    config.lockMinGuests && !estimate.bulkOrderMode
+      ? Math.max(MIN_GUESTS, estimate.minGuests || MIN_GUESTS)
+      : MIN_GUESTS;
+
   const adjustGuests = (delta: number) => {
     let next: number;
     if (delta > 0 && context.guestCount < 5) {
       next = 5;
     } else if (delta < 0 && context.guestCount <= 5) {
-      next = Math.max(MIN_GUESTS, context.guestCount - 1);
+      next = Math.max(effectiveMinGuests, context.guestCount - 1);
     } else {
       next = context.guestCount + delta;
     }
-    next = Math.max(MIN_GUESTS, Math.min(MAX_GUESTS, next));
+    next = Math.max(effectiveMinGuests, Math.min(MAX_GUESTS, next));
     onUpdateContext({ guestCount: next });
   };
 
   const hasCallablePhone =
     (config.displayPhone ?? '').replace(/[^\d+]/g, '').length >= 6;
+  const rawWaDigits = normalizeWhatsAppDigits(config.whatsappNumber ?? '');
+  const phoneWaDigits = normalizeWhatsAppDigits(config.displayPhone ?? '');
+  const waDigits =
+    rawWaDigits.length >= 6 && !/^0+$/.test(rawWaDigits)
+      ? rawWaDigits
+      : phoneWaDigits.length >= 6 && !/^0+$/.test(phoneWaDigits)
+        ? phoneWaDigits
+        : '';
+  const hasValidWhatsApp = waDigits.length >= 6;
+  const hasGalleryPhotos =
+    Math.max(config.gallery.length, config.galleryCount ?? 0) > 0;
+  const showPhotosBtn = sections.showPhotosButton && hasGalleryPhotos;
+  const showCallBtn = sections.showCallButton && hasCallablePhone;
+  const showWhatsAppBtn = sections.showWhatsAppButton && hasValidWhatsApp;
+  const headerButtonCount =
+    (showPhotosBtn ? 1 : 0) + (showCallBtn ? 1 : 0) + (showWhatsAppBtn ? 1 : 0);
+
+  const isMobileUa =
+    typeof navigator !== 'undefined' &&
+    /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+  const waTarget = isMobileUa ? undefined : '_blank';
+  const waRel = isMobileUa ? undefined : 'noopener noreferrer';
 
   const hasNonVegOrEgg = configHasNonVegOrEgg(config);
   const hasJainDishes =
     config.dishes.some((d) => d.diet === 'veg' && d.jainAvailable) ||
     (config.bulkItems ?? []).some((b) => b.diet === 'veg' && b.jainAvailable);
+  const dietOptionLabel = resolveDietOptionLabel(config, strings.jain);
 
   const dietOptions: Array<{ value: DietPreference; label: string }> = [
     { value: 'veg-nonveg', label: strings.allDiet },
     { value: 'veg', label: strings.vegDiet },
-    { value: 'jain', label: strings.jain },
+    { value: 'jain', label: dietOptionLabel },
   ];
 
   const availableDietOptions = dietOptions.filter((opt) => {
@@ -123,7 +155,7 @@ export function SlipHeaderAndEvent({
     });
   };
 
-  const canDecreaseGuests = context.guestCount > MIN_GUESTS;
+  const canDecreaseGuests = context.guestCount > effectiveMinGuests;
   const canIncreaseGuests = context.guestCount < MAX_GUESTS;
 
   const showControlsCard = sections.showGuestCount || sections.showDietFilter;
@@ -134,9 +166,9 @@ export function SlipHeaderAndEvent({
 
   return (
     <header className="space-y-3.5">
-      {/* Quiet Top Bar: Brand + Photos + Call */}
+      {/* Quiet Top Bar: Brand + Photos + Call + WhatsApp */}
       {sections.showHeader && (
-        <div className="flex items-start justify-between gap-3 border-b border-[var(--slip-border)] bg-[var(--slip-surface)] px-4 py-3.5">
+        <div className="flex items-start justify-between gap-2.5 border-b border-[var(--slip-border)] bg-[var(--slip-surface)] px-4 py-3.5">
           <div className="min-w-0 flex-1">
             <h1 className="font-serif-brand line-clamp-2 break-words text-[18px] sm:text-[20px] leading-[1.2] font-medium tracking-[-0.01em] text-[var(--ink-primary)]">
               {config.brandName}
@@ -148,25 +180,47 @@ export function SlipHeaderAndEvent({
             )}
           </div>
 
-          {(sections.showPhotosButton || sections.showCallButton) && (
-            <div className="flex items-center gap-2 shrink-0 pt-0.5">
-              {sections.showPhotosButton &&
-                Math.max(config.gallery.length, config.galleryCount ?? 0) > 0 && (
-                  <button
-                    type="button"
-                    onClick={onOpenPhotos}
-                    className="slip-tap inline-flex h-[34px] items-center gap-1.5 rounded-[6px] border border-[var(--slip-border)] bg-[var(--slip-surface)] px-2.5 sm:px-3 text-[13px] font-medium text-[var(--ink-primary)] whitespace-nowrap cursor-pointer"
-                  >
-                    <Image className="h-3.5 w-3.5 text-[var(--ink-secondary)]" aria-hidden="true" />
-                    <span>{strings.photos}</span>
-                  </button>
-                )}
-              {sections.showCallButton && hasCallablePhone && (
+          {headerButtonCount > 0 && (
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 pt-0.5">
+              {showPhotosBtn && (
+                <button
+                  type="button"
+                  onClick={onOpenPhotos}
+                  aria-label={strings.photos}
+                  className="slip-tap inline-flex h-[34px] items-center gap-1.5 rounded-[6px] border border-[var(--slip-border)] bg-[var(--slip-surface)] px-2.5 sm:px-3 text-[13px] font-medium text-[var(--ink-primary)] whitespace-nowrap cursor-pointer"
+                >
+                  <Image className="h-3.5 w-3.5 text-[var(--ink-secondary)]" aria-hidden="true" />
+                  <span className={headerButtonCount >= 3 ? 'hidden min-[460px]:inline' : ''}>
+                    {strings.photos}
+                  </span>
+                </button>
+              )}
+              {showCallBtn && (
                 <a
                   href={`tel:${config.displayPhone.replace(/\s+/g, '')}`}
                   className="slip-tap inline-flex h-[34px] items-center justify-center rounded-[6px] border border-[var(--slip-border)] bg-[var(--slip-surface)] px-2.5 sm:px-3 text-[13px] font-medium text-[var(--ink-primary)] whitespace-nowrap"
                 >
                   {strings.call}
+                </a>
+              )}
+              {showWhatsAppBtn && (
+                <a
+                  href={`https://wa.me/${waDigits}`}
+                  target={waTarget}
+                  rel={waRel}
+                  aria-label={strings.whatsapp}
+                  className="slip-tap inline-flex h-[34px] items-center gap-1.5 rounded-[6px] border border-[var(--accent)]/35 bg-[var(--accent-soft)] px-2.5 sm:px-3 text-[13px] font-medium text-[var(--accent)] whitespace-nowrap"
+                >
+                  <MessageCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span
+                    className={
+                      headerButtonCount >= 3
+                        ? 'hidden min-[460px]:inline'
+                        : 'inline'
+                    }
+                  >
+                    {strings.whatsapp}
+                  </span>
                 </a>
               )}
             </div>
@@ -233,6 +287,15 @@ export function SlipHeaderAndEvent({
                   {strings.minShort} {estimate.minGuests} {strings.guestsBilled}
                 </p>
               )}
+              {!estimate.isBelowMinGuests &&
+                config.lockMinGuests &&
+                !estimate.bulkOrderMode &&
+                effectiveMinGuests > 1 && (
+                  <p className="text-[11px] text-[var(--ink-secondary)] tabular-nums">
+                    {strings.minGuestsLockedHint} {effectiveMinGuests}{' '}
+                    {effectiveMinGuests === 1 ? strings.guestSingular : strings.guestsPlural}
+                  </p>
+                )}
               {estimate.bulkOrderMode && (
                 <p className="text-[11px] text-[var(--ink-secondary)]">
                   {strings.forReference}
@@ -263,7 +326,7 @@ export function SlipHeaderAndEvent({
                   setGuestInput(digitsOnly);
                   if (digitsOnly === '') return;
                   const parsed = Number.parseInt(digitsOnly, 10);
-                  if (Number.isFinite(parsed) && parsed >= MIN_GUESTS) {
+                  if (Number.isFinite(parsed) && parsed >= effectiveMinGuests) {
                     const clamped = Math.min(MAX_GUESTS, parsed);
                     onUpdateContext({ guestCount: clamped });
                   }
@@ -275,8 +338,10 @@ export function SlipHeaderAndEvent({
                 }}
                 onBlur={() => {
                   const parsed = Number.parseInt(guestInput, 10);
-                  if (!Number.isFinite(parsed) || parsed < MIN_GUESTS) {
-                    setGuestInput(String(context.guestCount));
+                  if (!Number.isFinite(parsed) || parsed < effectiveMinGuests) {
+                    const safeFallback = Math.max(effectiveMinGuests, context.guestCount);
+                    onUpdateContext({ guestCount: safeFallback });
+                    setGuestInput(String(safeFallback));
                   } else {
                     const clamped = Math.min(MAX_GUESTS, parsed);
                     onUpdateContext({ guestCount: clamped });

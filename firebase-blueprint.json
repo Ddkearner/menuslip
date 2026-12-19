@@ -96,7 +96,7 @@
         },
         "dishes": {
           "type": "array",
-          "description": "Bounded list (max 150) of dish items across slot categories."
+          "description": "Bounded list (max 400) of master menu dish items across slot categories, each supporting optional packageIds to restrict availability to specific tiers."
         },
         "addOns": {
           "type": "array",
@@ -115,6 +115,19 @@
           "type": "boolean",
           "description": "Optional flag allowing families to attach multiple functions/meals (e.g. Mehendi, Wedding) to one inquiry."
         },
+        "isPureVeg": {
+          "type": "boolean",
+          "description": "Optional flag forcing pure-veg mode (hides Non-Veg/All toggle on the slip)."
+        },
+        "dietOptionLabel": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "Optional custom label for the dietary option (e.g. Jain, Marwadi, No Onion-Garlic, Sattvik)."
+        },
+        "lockMinGuests": {
+          "type": "boolean",
+          "description": "Optional flag preventing customers from reducing guest count below the active package minimum."
+        },
         "slipLanguage": {
           "type": "string",
           "enum": ["en", "hi", "hinglish"],
@@ -122,7 +135,7 @@
         },
         "slipSections": {
           "type": "object",
-          "description": "Optional per-business boolean toggles controlling which customer slip sections are visible (header, photos, call, guest count, diet filter, order tabs, packages, add-ons, search, bottom bar, footer, expanded menu view)."
+          "description": "Optional per-business boolean toggles controlling which customer slip sections are visible (header, photos, call, whatsapp, guest count, diet filter, order tabs, packages, add-ons, search, custom dish request, bottom bar, footer, expanded menu view)."
         },
         "bulkItems": {
           "type": "array",

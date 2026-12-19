@@ -8,7 +8,12 @@ import { SlipHeaderAndEvent } from './SlipHeaderAndEvent';
 import { StickySlipBar } from './StickySlipBar';
 import { calculateEstimate, isBulkOrderActive } from '../lib/calculator';
 import { getSlipStrings } from '../lib/slipI18n';
-import { parseBulkVariantKey, resolveSlipSections } from '../lib/slipSections';
+import {
+  isDishAllowedInPackage,
+  isUnlimitedSlotLimit,
+  parseBulkVariantKey,
+  resolveSlipSections,
+} from '../lib/slipSections';
 import { ensureThemeFontLoaded } from '../lib/themeFonts';
 import { buildSlipThemeVars, resolveSlipTheme } from '../lib/themes';
 
@@ -251,6 +256,9 @@ export function CustomerSlipView({
       ...selection.context,
       diet: nextDiet,
       guestCount: nextGuestCount,
+      customDishRequest: sections.showCustomDishRequest
+        ? selection.context.customDishRequest ?? ''
+        : '',
       ...(sections.showGuestCount
         ? {}
         : { vegGuests: undefined, nonVegGuests: undefined }),
@@ -381,6 +389,7 @@ export function CustomerSlipView({
     for (const id of memoryIds) {
       const dish = dishMap.get(id);
       if (!dish) continue;
+      if (!isDishAllowedInPackage(dish, targetPkg.id)) continue;
       if (diet === 'veg' && dish.diet !== 'veg') continue;
       if (diet === 'jain' && (dish.diet !== 'veg' || !dish.jainAvailable)) {
         continue;
@@ -388,7 +397,11 @@ export function CustomerSlipView({
       const slot = allowedSlotMap.get(dish.categoryId);
       if (!slot) continue;
       const count = perSlotCounter.get(slot.categoryId) ?? 0;
-      if (effectiveConfig.dishBoundaryMode === 'strict' && count >= slot.limit) {
+      if (
+        effectiveConfig.dishBoundaryMode === 'strict' &&
+        !isUnlimitedSlotLimit(slot.limit) &&
+        count >= (slot.limit as number)
+      ) {
         continue;
       }
       perSlotCounter.set(slot.categoryId, count + 1);
@@ -429,10 +442,23 @@ export function CustomerSlipView({
         packageId,
         prev.context.diet
       );
+      const shouldBumpMin =
+        Boolean(effectiveConfig.lockMinGuests) &&
+        sections.showGuestCount &&
+        (prev.orderMode ?? 'packages') !== 'bulk' &&
+        prev.context.guestCount < targetPkg.minGuests;
 
       return {
         ...prev,
         packageId,
+        context: shouldBumpMin
+          ? {
+              ...prev.context,
+              guestCount: Math.max(1, targetPkg.minGuests),
+              vegGuests: undefined,
+              nonVegGuests: undefined,
+            }
+          : prev.context,
         selectedDishIds: nextDishIds,
       };
     });
@@ -440,6 +466,7 @@ export function CustomerSlipView({
 
   const handleToggleDish = (dish: DishItem) => {
     if (!activePackage) return;
+    if (!isDishAllowedInPackage(dish, activePackage.id)) return;
     setSelection((prev) => {
       const exists = prev.selectedDishIds.includes(dish.id);
       if (exists) {
@@ -454,12 +481,17 @@ export function CustomerSlipView({
 
       if (effectiveConfig.dishBoundaryMode === 'strict') {
         const slot = activePackage.slots.find((s) => s.categoryId === dish.categoryId);
-        if (slot) {
+        if (slot && !isUnlimitedSlotLimit(slot.limit)) {
           const dishMap = new Map(effectiveConfig.dishes.map((d) => [d.id, d]));
-          const currentCount = prev.selectedDishIds.filter(
-            (id) => dishMap.get(id)?.categoryId === dish.categoryId
-          ).length;
-          if (currentCount >= slot.limit) {
+          const currentCount = prev.selectedDishIds.filter((id) => {
+            const d = dishMap.get(id);
+            return (
+              d &&
+              d.categoryId === dish.categoryId &&
+              isDishAllowedInPackage(d, activePackage.id)
+            );
+          }).length;
+          if (currentCount >= (slot.limit as number)) {
             return prev;
           }
         }

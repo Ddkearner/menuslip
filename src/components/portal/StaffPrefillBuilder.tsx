@@ -15,6 +15,11 @@ import {
   encodeSelectionToken,
   getDefaultDietForConfig,
 } from '../../lib/urlState';
+import {
+  isDishAllowedInPackage,
+  isUnlimitedSlotLimit,
+  resolveDietOptionLabel,
+} from '../../lib/slipSections';
 import { normalizeWhatsAppDigits } from '../../lib/whatsapp';
 import type {
   CatererBusiness,
@@ -58,14 +63,17 @@ export function StaffPrefillBuilder({ business }: StaffPrefillBuilderProps) {
       (business.bulkItems ?? []).some((b) => b.diet === 'veg' && b.jainAvailable),
     [business.dishes, business.bulkItems]
   );
+  const dietOptionLabel = resolveDietOptionLabel(business, 'Jain');
   const dietChoices = useMemo(
     () =>
       ALL_DIET_CHOICES.filter((opt) => {
         if (opt.value === 'veg-nonveg') return hasNonVegOrEgg;
         if (opt.value === 'jain') return hasJainDishes;
         return true;
-      }),
-    [hasNonVegOrEgg, hasJainDishes]
+      }).map((opt) =>
+        opt.value === 'jain' ? { ...opt, label: dietOptionLabel } : opt
+      ),
+    [hasNonVegOrEgg, hasJainDishes, dietOptionLabel]
   );
 
   const [customerName, setCustomerName] = useState('');
@@ -109,6 +117,7 @@ export function StaffPrefillBuilder({ business }: StaffPrefillBuilderProps) {
       .map((slot) => {
         const dishes = business.dishes.filter((d) => {
           if (d.categoryId !== slot.categoryId) return false;
+          if (!isDishAllowedInPackage(d, activePackage.id)) return false;
           if (diet === 'veg') return d.diet === 'veg';
           if (diet === 'jain') return d.diet === 'veg' && d.jainAvailable;
           return true;
@@ -683,7 +692,8 @@ export function StaffPrefillBuilder({ business }: StaffPrefillBuilderProps) {
                     const selectedInSlot = dishes.filter((d) =>
                       selectedDishIds.includes(d.id)
                     ).length;
-                    const overLimit = selectedInSlot > slot.limit;
+                    const unlimited = isUnlimitedSlotLimit(slot.limit);
+                    const overLimit = !unlimited && selectedInSlot > (slot.limit as number);
                     return (
                       <div key={slot.categoryId}>
                         <div className="flex items-center justify-between gap-2">
@@ -694,13 +704,16 @@ export function StaffPrefillBuilder({ business }: StaffPrefillBuilderProps) {
                             className={`text-[12px] font-medium tabular-nums ${
                               overLimit
                                 ? 'text-[#b42318]'
-                                : selectedInSlot === slot.limit
+                                : !unlimited && selectedInSlot === slot.limit
                                   ? 'text-[#0066cc]'
-                                  : 'text-[#7a7a7a]'
+                                  : unlimited && selectedInSlot > 0
+                                    ? 'text-[#0066cc]'
+                                    : 'text-[#7a7a7a]'
                             }`}
                           >
-                            {selectedInSlot}/{slot.limit}
-                            {overLimit ? ' (extra)' : ''}
+                            {unlimited
+                              ? `${selectedInSlot} selected`
+                              : `${selectedInSlot}/${slot.limit}${overLimit ? ' (extra)' : ''}`}
                           </span>
                         </div>
                         <div className="mt-2 grid grid-cols-1 gap-1.5 sm:grid-cols-2">

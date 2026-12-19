@@ -28,7 +28,7 @@ export interface SlotRule {
   label: string;
   shortLabel?: string;
   helperText?: string;
-  limit: number;
+  limit: number | null;
   extraDishRate: number;
   allowNonVeg?: boolean;
 }
@@ -53,6 +53,7 @@ export interface DishItem {
   name: string;
   diet: DishDiet;
   jainAvailable: boolean;
+  packageIds?: string[];
   premiumUpgradePerGuest?: number;
   note?: string;
 }
@@ -84,12 +85,14 @@ export interface SlipSections {
   showHeader?: boolean;
   showPhotosButton?: boolean;
   showCallButton?: boolean;
+  showWhatsAppButton?: boolean;
   showGuestCount?: boolean;
   showDietFilter?: boolean;
   showOrderModeTabs?: boolean;
   showPackages?: boolean;
   showAddOns?: boolean;
   showSearch?: boolean;
+  showCustomDishRequest?: boolean;
   showBottomBar?: boolean;
   showFooter?: boolean;
   menuExpandAll?: boolean;
@@ -140,6 +143,9 @@ export interface CatererConfig {
   catalogType?: CatalogType;
   allowSplitDietGuests?: boolean;
   allowMultiSession?: boolean;
+  isPureVeg?: boolean;
+  dietOptionLabel?: string;
+  lockMinGuests?: boolean;
   slipLanguage?: SlipLanguage;
   slipSections?: SlipSections;
   bulkItems?: BulkCatalogItem[];
@@ -184,6 +190,7 @@ export interface EventContext {
   mealSlot?: MealSlot;
   locality: string;
   notes?: string;
+  customDishRequest?: string;
   guestCount: number;
   diet: DietPreference;
   vegGuests?: number;
@@ -205,7 +212,7 @@ export interface SlotBreakdown {
   categoryId: string;
   label: string;
   shortLabel?: string;
-  limit: number;
+  limit: number | null;
   selectedDishes: DishItem[];
   extraCount: number;
   extraDishRate: number;
@@ -261,5 +268,6 @@ export interface EstimateBreakdown {
   slotBreakdowns: SlotBreakdown[];
   totalSelectedDishes: number;
   totalAllowedDishes: number;
+  hasUnlimitedSlots?: boolean;
   extraDishesCount: number;
 }

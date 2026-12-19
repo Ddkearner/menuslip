@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { formatINR, resolveGuestSlab } from '../lib/calculator';
 import { getSlipStrings } from '../lib/slipI18n';
+import { isDishAllowedInPackage, isUnlimitedSlotLimit } from '../lib/slipSections';
 import type { CatererConfig, DietPreference } from '../types/menuslip';
 
 interface PackageSelectorProps {
@@ -80,15 +81,23 @@ export function PackageSelector({
               ? Math.min(...pkg.slabs.map((s) => s.rate))
               : rate;
 
-          const totalDishes = pkg.slots.reduce((acc, s) => {
+          let totalDishes = 0;
+          let hasUnlimitedSlot = false;
+          for (const s of pkg.slots) {
             const hasEligible = config.dishes.some((d) => {
               if (d.categoryId !== s.categoryId) return false;
+              if (!isDishAllowedInPackage(d, pkg.id)) return false;
               if (contextDiet === 'veg') return d.diet === 'veg';
               if (contextDiet === 'jain') return d.diet === 'veg' && d.jainAvailable;
               return true;
             });
-            return hasEligible ? acc + s.limit : acc;
-          }, 0);
+            if (!hasEligible) continue;
+            if (isUnlimitedSlotLimit(s.limit)) {
+              hasUnlimitedSlot = true;
+            } else {
+              totalDishes += Math.max(1, Math.round(s.limit as number));
+            }
+          }
 
           return (
             <button
@@ -148,7 +157,11 @@ export function PackageSelector({
               )}
 
               <p className="mt-1 text-[12px] text-[var(--ink-secondary)] tabular-nums">
-                {totalDishes} {totalDishes === 1 ? 'dish' : strings.dishesUnit}
+                {hasUnlimitedSlot
+                  ? totalDishes > 0
+                    ? `${totalDishes}+ ${strings.dishesUnit}`
+                    : strings.freePickLabel
+                  : `${totalDishes} ${totalDishes === 1 ? strings.dishSingular : strings.dishesUnit}`}
                 {pkg.fixedItems && pkg.fixedItems.length > 0
                   ? ` + ${pkg.fixedItems.length} fixed`
                   : ''}

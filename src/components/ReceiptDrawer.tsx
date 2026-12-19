@@ -19,7 +19,11 @@ import {
 import { formatINR, formatQty } from '../lib/calculator';
 import { getSlipStrings } from '../lib/slipI18n';
 import { formatEventDate } from '../lib/whatsapp';
-import { resolveSlipSections, type ResolvedSlipSections } from '../lib/slipSections';
+import {
+  isUnlimitedSlotLimit,
+  resolveSlipSections,
+  type ResolvedSlipSections,
+} from '../lib/slipSections';
 import type {
   CatererConfig,
   EstimateBreakdown,
@@ -738,7 +742,11 @@ export function ReceiptDrawer({
                         <p className="font-medium text-[var(--ink-primary)]">
                           {slot.shortLabel ?? slot.label}{' '}
                           <span className="font-normal text-[var(--ink-secondary)] tabular-nums">
-                            ({slot.selectedDishes.length}/{slot.limit})
+                            (
+                            {isUnlimitedSlotLimit(slot.limit)
+                              ? `${slot.selectedDishes.length} ${strings.selectedUnit}`
+                              : `${slot.selectedDishes.length}/${slot.limit}`}
+                            )
                           </span>
                         </p>
                         <p className="mt-0.5 text-[12.5px] text-[var(--ink-secondary)]">
@@ -771,6 +779,25 @@ export function ReceiptDrawer({
 
             {/* Slim Sticky Bottom Actions */}
             <div className="shrink-0 border-t border-[var(--slip-border)] bg-[var(--slip-highlight)] px-4 pt-2.5 pb-[calc(0.75rem+env(safe-area-inset-bottom))] space-y-2">
+              {sections.showCustomDishRequest && (
+                <div>
+                  <label htmlFor="review-custom-dish" className="sr-only">
+                    {strings.customDishLabel}
+                  </label>
+                  <input
+                    id="review-custom-dish"
+                    type="text"
+                    maxLength={200}
+                    placeholder={strings.customDishPlaceholder}
+                    value={context.customDishRequest ?? ''}
+                    onChange={(e) =>
+                      onUpdateContext({ customDishRequest: e.target.value })
+                    }
+                    className="h-[36px] w-full rounded-[6px] border border-[var(--slip-border)] bg-[var(--slip-surface)] px-3 text-[15px] sm:text-[12.5px] text-[var(--ink-primary)] placeholder:text-[var(--ink-secondary)]/75"
+                  />
+                </div>
+              )}
+
               {hasValidWhatsApp ? (
                 <a
                   href={catererWhatsAppHref}

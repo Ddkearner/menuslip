@@ -2,7 +2,13 @@ import { useEffect, useMemo, useState } from 'react';
 import { ArrowRight, Check, ChevronDown, Search, X } from 'lucide-react';
 import { formatINR } from '../lib/calculator';
 import { getSlipStrings } from '../lib/slipI18n';
-import { resolveSlipSections, type ResolvedSlipSections } from '../lib/slipSections';
+import {
+  isDishAllowedInPackage,
+  isUnlimitedSlotLimit,
+  resolveDietOptionLabel,
+  resolveSlipSections,
+  type ResolvedSlipSections,
+} from '../lib/slipSections';
 import type {
   CatererConfig,
   DietPreference,
@@ -123,8 +129,10 @@ export function DishSelector({
     const extras = new Set<string>();
     if (config.dishBoundaryMode !== 'paid-upgrade') return extras;
     for (const slot of estimate.slotBreakdowns) {
-      if (slot.selectedDishes.length > slot.limit) {
-        slot.selectedDishes.slice(slot.limit).forEach((d) => extras.add(d.id));
+      if (isUnlimitedSlotLimit(slot.limit)) continue;
+      const numericLimit = slot.limit as number;
+      if (slot.selectedDishes.length > numericLimit) {
+        slot.selectedDishes.slice(numericLimit).forEach((d) => extras.add(d.id));
       }
     }
     return extras;
@@ -146,11 +154,15 @@ export function DishSelector({
     return true;
   };
 
+  const dietOptionLabel = resolveDietOptionLabel(config, strings.jain);
+
   const visibleSlots = useMemo(
     () =>
       activePackage.slots.filter((slot) => {
         const slotDishes = config.dishes.filter(
-          (d) => d.categoryId === slot.categoryId
+          (d) =>
+            d.categoryId === slot.categoryId &&
+            isDishAllowedInPackage(d, activePackage.id)
         );
         return slotDishes.some((d) => {
           if (contextDiet === 'veg') return d.diet === 'veg';
@@ -158,7 +170,7 @@ export function DishSelector({
           return true;
         });
       }),
-    [activePackage.slots, config.dishes, contextDiet]
+    [activePackage.id, activePackage.slots, config.dishes, contextDiet]
   );
 
   // If currently open slot disappears after switching package or diet, open the first visible course
@@ -169,13 +181,27 @@ export function DishSelector({
     }
   }, [visibleSlots, openSlotId]);
 
+  const isCompactMultiSlot = visibleSlots.length > 8;
+
   const slotsWithMatches = visibleSlots
-    .map((slot) => ({
-      slot,
-      filteredDishes: config.dishes.filter(
-        (d) => d.categoryId === slot.categoryId && matchesFilters(d)
-      ),
-    }))
+    .map((slot) => {
+      const poolDishes = config.dishes.filter((d) => {
+        if (d.categoryId !== slot.categoryId) return false;
+        if (!isDishAllowedInPackage(d, activePackage.id)) return false;
+        if (contextDiet === 'veg') return d.diet === 'veg';
+        if (contextDiet === 'jain') return d.diet === 'veg' && d.jainAvailable;
+        return true;
+      });
+      const filteredDishes = normalizedQuery
+        ? poolDishes.filter((d) => matchesFilters(d))
+        : poolDishes;
+      return {
+        slot,
+        poolDishes,
+        poolCount: poolDishes.length,
+        filteredDishes,
+      };
+    })
     .filter((entry) => !normalizedQuery || entry.filteredDishes.length > 0);
 
   const handleRowTap = (dish: DishItem, isSelected: boolean, isSlotFull: boolean) => {
@@ -254,7 +280,7 @@ export function DishSelector({
           <div className="px-4 py-8 text-center">
             <p className="text-[14px] text-[var(--ink-secondary)]">
               {contextDiet === 'jain'
-                ? 'No Jain-tagged dishes are listed in this package yet.'
+                ? `No ${dietOptionLabel}-tagged dishes are listed in this package yet.`
                 : contextDiet === 'veg'
                   ? 'No Veg dishes are listed in this package yet.'
                   : 'No dishes are listed in this package yet.'}
@@ -274,16 +300,27 @@ export function DishSelector({
             </button>
           </div>
         ) : (
-          slotsWithMatches.map(({ slot, filteredDishes }) => {
+          slotsWithMatches.map(({ slot, poolDishes, poolCount, filteredDishes }) => {
             const breakdown = slotBreakdownMap.get(slot.categoryId);
             const selectedCount = breakdown?.selectedDishes.length ?? 0;
-            const isSlotFull = selectedCount >= slot.limit;
+            const unlimited = isUnlimitedSlotLimit(slot.limit);
+            const numericLimit = unlimited ? 0 : Math.max(1, Math.round(slot.limit as number));
+            const isSlotFull = !unlimited && selectedCount >= numericLimit;
             const showStrictReminder = strictNoticeSlotId === slot.categoryId;
             const isExpanded =
               Boolean(normalizedQuery) ||
               (sections.menuExpandAll
                 ? !collapsedSlots.has(slot.categoryId)
                 : openSlotId === slot.categoryId);
+            const collapsedPreview = poolDishes
+              .slice(0, 5)
+              .map((d) => d.name)
+              .join(', ');
+            const selectionLabel = unlimited
+              ? strings.selectAsMany
+              : poolCount > numericLimit
+                ? `${strings.chooseAny} ${numericLimit} (${strings.fromItemsPrefix} ${poolCount} ${strings.fromItemsSuffix})`
+                : `${strings.chooseExact} ${numericLimit}`;
 
             return (
               <div key={slot.categoryId}>
@@ -304,16 +341,29 @@ export function DishSelector({
                     }
                   }}
                   aria-expanded={isExpanded}
-                  className="flex min-h-[54px] w-full items-center justify-between gap-3 bg-[var(--slip-surface)] px-4 py-3 text-left transition-colors hover:bg-[var(--slip-highlight)] cursor-pointer"
+                  className={`flex w-full items-center justify-between gap-3 bg-[var(--slip-surface)] px-4 text-left transition-colors hover:bg-[var(--slip-highlight)] cursor-pointer ${
+                    isCompactMultiSlot ? 'min-h-[46px] py-2' : 'min-h-[54px] py-2.5'
+                  }`}
                 >
-                  <span className="line-clamp-2 break-words text-[15px] leading-[1.3] font-medium text-[var(--ink-primary)]">
-                    {slot.shortLabel || slot.label}
-                  </span>
+                  <div className="min-w-0 flex-1">
+                    <span
+                      className={`line-clamp-2 break-words leading-[1.3] font-medium text-[var(--ink-primary)] ${
+                        isCompactMultiSlot ? 'text-[14px]' : 'text-[15px]'
+                      }`}
+                    >
+                      {slot.shortLabel || slot.label}
+                    </span>
+                    {!isExpanded && collapsedPreview && (
+                      <p className="mt-0.5 truncate text-[11.5px] leading-[1.3] text-[var(--ink-secondary)]">
+                        {collapsedPreview}
+                      </p>
+                    )}
+                  </div>
 
                   <div className="flex items-center gap-2 shrink-0">
                     <span
-                      className={`inline-flex items-center gap-1 text-[13px] font-medium tabular-nums ${
-                        isSlotFull
+                      className={`inline-flex items-center gap-1 text-[12.5px] font-medium tabular-nums ${
+                        isSlotFull || (unlimited && selectedCount > 0)
                           ? 'text-[var(--accent)]'
                           : 'text-[var(--ink-secondary)]'
                       }`}
@@ -322,7 +372,11 @@ export function DishSelector({
                         <Check className="h-3.5 w-3.5 stroke-[2.5]" aria-hidden="true" />
                       )}
                       <span>
-                        {selectedCount}/{slot.limit}
+                        {unlimited
+                          ? selectedCount > 0
+                            ? `${selectedCount} ${strings.selectedUnit}`
+                            : `${poolCount} ${strings.itemsUnit}`
+                          : `${selectedCount}/${numericLimit}`}
                       </span>
                     </span>
                     <ChevronDown
@@ -336,9 +390,10 @@ export function DishSelector({
 
                 {isExpanded && (
                   <div className="border-t border-[var(--slip-divider)] bg-[var(--slip-highlight)]/35">
-                    <div className="flex items-center justify-between gap-2 px-4 py-2 text-[12px] text-[var(--ink-secondary)]">
-                      <span>Choose {slot.limit}</span>
-                      {config.dishBoundaryMode === 'paid-upgrade' &&
+                    <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 text-[12px] text-[var(--ink-secondary)]">
+                      <span>{selectionLabel}</span>
+                      {!unlimited &&
+                        config.dishBoundaryMode === 'paid-upgrade' &&
                         config.operatingMode === 'A' &&
                         slot.extraDishRate > 0 && (
                           <span className="tabular-nums">
@@ -437,9 +492,9 @@ export function DishSelector({
                       })}
                     </ul>
 
-                    {showStrictReminder && (
+                    {showStrictReminder && !unlimited && (
                       <div className="border-t border-[var(--slip-divider)] bg-[var(--accent-soft)] px-4 py-2 text-[12px] font-medium text-[var(--accent)]">
-                        Max {slot.limit} reached — uncheck 1 item to pick another.
+                        Max {numericLimit} reached — uncheck 1 item to pick another.
                       </div>
                     )}
 
@@ -450,21 +505,24 @@ export function DishSelector({
                         const currentIdx = slotsWithMatches.findIndex(
                           (e) => e.slot.categoryId === slot.categoryId
                         );
+                        const isEntryIncomplete = (
+                          entry: (typeof slotsWithMatches)[number]
+                        ) => {
+                          if (isUnlimitedSlotLimit(entry.slot.limit)) return false;
+                          const c =
+                            slotBreakdownMap.get(entry.slot.categoryId)
+                              ?.selectedDishes.length ?? 0;
+                          return c < (entry.slot.limit as number);
+                        };
                         const nextIncomplete =
-                          slotsWithMatches.find((e, idx) => {
-                            if (idx <= currentIdx) return false;
-                            const c =
-                              slotBreakdownMap.get(e.slot.categoryId)
-                                ?.selectedDishes.length ?? 0;
-                            return c < e.slot.limit;
-                          }) ??
-                          slotsWithMatches.find((e) => {
-                            if (e.slot.categoryId === slot.categoryId) return false;
-                            const c =
-                              slotBreakdownMap.get(e.slot.categoryId)
-                                ?.selectedDishes.length ?? 0;
-                            return c < e.slot.limit;
-                          });
+                          slotsWithMatches.find(
+                            (e, idx) => idx > currentIdx && isEntryIncomplete(e)
+                          ) ??
+                          slotsWithMatches.find(
+                            (e) =>
+                              e.slot.categoryId !== slot.categoryId &&
+                              isEntryIncomplete(e)
+                          );
                         if (!nextIncomplete) return null;
                         return (
                           <div className="border-t border-[var(--slip-divider)] bg-[var(--slip-highlight)] px-4 py-2.5 flex justify-end">

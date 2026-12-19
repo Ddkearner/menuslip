@@ -62,17 +62,22 @@ export const SAMPLE_BUSINESS_JSON = {
   dishBoundaryMode: 'paid-upgrade',
   allowSplitDietGuests: true,
   allowMultiSession: false,
+  isPureVeg: false,
+  dietOptionLabel: '',
+  lockMinGuests: false,
   slipLanguage: 'en',
   slipSections: {
     showHeader: true,
     showPhotosButton: true,
     showCallButton: true,
+    showWhatsAppButton: true,
     showGuestCount: true,
     showDietFilter: true,
     showOrderModeTabs: true,
     showPackages: true,
     showAddOns: true,
     showSearch: true,
+    showCustomDishRequest: true,
     showBottomBar: true,
     showFooter: true,
     menuExpandAll: false,
@@ -462,15 +467,17 @@ Use these toggles to match what the customer actually needs:
 - "showHeader": boolean (brand name & city top bar; set false if user wants header removed / ultra-clean menu-only view)
 - "showPhotosButton": boolean (Photos button inside header)
 - "showCallButton": boolean (Call button inside header)
+- "showWhatsAppButton": boolean (direct WhatsApp chat button beside Call in header; wired to whatsappNumber)
 - "showGuestCount": boolean (guest count stepper card; set false for direct per-item/restaurant/rate-card menus)
-- "showDietFilter": boolean (Veg / Non-Veg / Jain toggle; set false if unnecessary or user wants minimal menu)
+- "showDietFilter": boolean (diet preference switcher; auto-hides Non-Veg on Pure Veg menus)
 - "showOrderModeTabs": boolean (Per-Plate vs Menu switcher tabs — only relevant for "hybrid")
 - "showPackages": boolean (package cards section; set false for no-package direct menu views)
 - "showAddOns": boolean (add-ons accordion; set false if no add-ons)
 - "showSearch": boolean (search bar toggle above menu items)
+- "showCustomDishRequest": boolean (optional "Other / Custom dish request" input above Send on WhatsApp in the slip review drawer)
 - "showBottomBar": boolean (sticky Review & Send WhatsApp bar; set false for pure read-only digital rate cards)
 - "showFooter": boolean (Reset / Menuslip credit footer; set false for ultra-clean menu-only view)
-- "menuExpandAll": boolean (true = show all categories expanded like a printed rate card; false = accordion)
+- "menuExpandAll": boolean (true = show all categories expanded like a printed rate card; recommend true for Mode B quote-only menus so clients immediately see every category)
 
 BUSINESS MODEL & PRICING RULES:
 - "catalogType":
@@ -487,6 +494,9 @@ BUSINESS MODEL & PRICING RULES:
 - "dishBoundaryMode": "paid-upgrade" (if extra dishes beyond slot limit have an extra charge) OR "strict" (fixed slot limit, no extra dish pricing mentioned).
 - "allowSplitDietGuests": boolean. true ONLY if source mentions separate Veg and Non-Veg plate counts/pricing in the same event; else false.
 - "allowMultiSession": boolean. true ONLY if source explicitly covers multi-function events (e.g. Mehendi, Sangeet, Wedding, Reception); else false.
+- "isPureVeg": boolean. true ONLY if the caterer/menu is strictly pure veg (hides All / Non-Veg toggle permanently); else false.
+- "dietOptionLabel": string (max 32 chars, OPTIONAL). Custom label replacing "Jain" on the 3rd diet toggle when source uses a specific preference (e.g. "Marwadi", "No Onion-Garlic", "Sattvik"). Leave "" for default "Jain" / "जैन".
+- "lockMinGuests": boolean. true ONLY if customer must NOT be allowed to pick fewer guests than the active package's minGuests; else false.
 
 PACKAGES ("packages", max 8 items — set [] if catalogType is "bulk" or no packages exist):
 Each package object:
@@ -501,26 +511,29 @@ Each package object:
   * If only one flat per-plate rate is given, output one slab: [{ "min": <minGuests>, "max": null, "rate": <rate> }].
   * If no price is listed for the package, set "rate": 0.
 - "fixedItems": array of strings for items ALWAYS INCLUDED automatically without customer selection (e.g. Sadhya banana leaf staples, Salad, Raita, Papad, Pickle, Water). Use [] if none.
-- "slots": array of selectable courses where the customer chooses dishes. Each slot:
+- "slots": array of selectable courses where the customer chooses dishes.
+  * MASTER MENU RULE: Keep sub-categories as SEPARATE slots instead of merging them (e.g. use separate "mocktails" (limit 4), "soups" (limit 1), and "cafe-hut" (limit 1) slots instead of one merged "beverages" (limit 6) slot).
+  Each slot:
   {
     "categoryId": "lowercase-slug" (MUST EXACTLY MATCH dishes[].categoryId),
     "label": "Course Heading (e.g. Veg Starters)",
     "shortLabel": "Short Heading (e.g. Starters)",
-    "helperText": "e.g. Pick 2 starters",
-    "limit": integer >= 1 (how many dishes customer can pick in this course),
+    "helperText": "e.g. Choose any 4 starters",
+    "limit": integer >= 1 OR null (use null or 0 for UNLIMITED / free-pick slots with no item cap),
     "extraDishRate": number (Rs/guest per extra dish if mentioned, else 0),
     "allowNonVeg": boolean (true if non-veg/egg dishes are allowed in this slot, else false)
   }
 - "inclusions": array of strings explicitly listed as included, or [].
 - "exclusions": array of strings explicitly listed as excluded, or [].
 
-DISHES ("dishes", max 150 items — selectable dishes for package slots; set [] if none or pure bulk):
+DISHES ("dishes", max 400 items — supports full 200-350+ dish wedding Master Menus; set [] if none or pure bulk):
 Each dish object:
 - "id": unique lowercase slug (e.g. "st-paneer-tikka")
 - "categoryId": string — MUST EXACTLY MATCH a "categoryId" inside packages[].slots[]. Never leave orphan categoryIds.
 - "name": string (max 80 chars)
 - "diet": "veg" | "non-veg" | "egg"
-- "jainAvailable": boolean — set true ONLY if source explicitly states Jain option is available; otherwise false.
+- "jainAvailable": boolean — set true ONLY if source explicitly states the Jain / custom dietOptionLabel option is available; otherwise false.
+- "packageIds": string[] (OPTIONAL — omit or [] when dish is available in ALL packages; list specific package IDs like ["gold", "premium"] when a dish is restricted/locked to certain tiers or event menus).
 - "premiumUpgradePerGuest": number (OPTIONAL — include ONLY if dish has an explicit extra Rs/guest surcharge).
 - "note": string (max 120 chars, OPTIONAL — include ONLY if description exists in source).
 
@@ -670,11 +683,25 @@ function normalizeSlots(raw: unknown): SlotRule[] {
     }
     seenCategoryIds.add(categoryId);
     const shortLabel = asString(obj.shortLabel, label);
-    const limit = Math.max(1, Math.round(asNumber(obj.limit, 1)));
+    const rawLimit = obj.limit;
+    const isUnlimited =
+      rawLimit === null ||
+      (typeof rawLimit === 'string' &&
+        (rawLimit.trim() === '' || rawLimit.trim().toLowerCase() === 'unlimited')) ||
+      (typeof rawLimit === 'number' && Number.isFinite(rawLimit) && rawLimit <= 0) ||
+      (typeof rawLimit === 'string' &&
+        rawLimit.trim() !== '' &&
+        Number.isFinite(Number(rawLimit)) &&
+        Number(rawLimit) <= 0);
+    const limit: number | null = isUnlimited
+      ? null
+      : Math.min(200, Math.max(1, Math.round(asNumber(rawLimit, 1))));
     const extraDishRate = Math.max(0, Math.round(asNumber(obj.extraDishRate, 0)));
     const helperText = asString(
       obj.helperText,
-      `Pick ${limit} ${shortLabel.toLowerCase()}`
+      limit === null
+        ? 'Select as many as you like'
+        : `Pick ${limit} ${shortLabel.toLowerCase()}`
     );
     slots.push({
       categoryId,
@@ -861,11 +888,13 @@ export function parseBusinessJson(
 
   // Dishes (for new imports, never inject fake template dishes when JSON has [] or omits dishes)
   const rawDishes = root.dishes ?? root.menu;
+  const validPackageIdSet = new Set(packages.map((p) => p.id));
+  const unknownDishPackageIds = new Set<string>();
   let dishes: DishItem[] = existingMatch ? base.dishes : [];
   if (Array.isArray(rawDishes)) {
     const parsedDishes: DishItem[] = [];
     const seenDishIds = new Set<string>();
-    rawDishes.slice(0, 150).forEach((entry, idx) => {
+    rawDishes.slice(0, 400).forEach((entry, idx) => {
       const obj = asRecord(entry);
       if (!obj) return;
       const name = asString(obj.name, '').slice(0, 80);
@@ -889,6 +918,17 @@ export function parseBusinessJson(
           : 0;
       const note = asString(obj.note ?? obj.description, '').slice(0, 120);
       const diet = normalizeDiet(obj.diet);
+      const rawPkgIds = Array.isArray(obj.packageIds)
+        ? obj.packageIds.map((p) => slugifyBrandName(asString(p, ''))).filter(Boolean)
+        : [];
+      const cleanPkgIds: string[] = [];
+      for (const pid of rawPkgIds) {
+        if (validPackageIdSet.has(pid)) {
+          if (!cleanPkgIds.includes(pid)) cleanPkgIds.push(pid);
+        } else {
+          unknownDishPackageIds.add(pid);
+        }
+      }
       parsedDishes.push({
         id,
         categoryId,
@@ -898,6 +938,7 @@ export function parseBusinessJson(
           typeof obj.jainAvailable === 'boolean' && diet === 'veg'
             ? obj.jainAvailable
             : false,
+        ...(cleanPkgIds.length > 0 ? { packageIds: cleanPkgIds } : {}),
         ...(premiumNum > 0 ? { premiumUpgradePerGuest: premiumNum } : {}),
         ...(note ? { note } : {}),
       });
@@ -1134,6 +1175,24 @@ export function parseBusinessJson(
         : existingMatch
           ? Boolean(base.allowMultiSession)
           : false,
+    isPureVeg:
+      typeof root.isPureVeg === 'boolean'
+        ? root.isPureVeg
+        : existingMatch
+          ? Boolean(base.isPureVeg)
+          : false,
+    dietOptionLabel:
+      root.dietOptionLabel !== undefined
+        ? asString(root.dietOptionLabel, '').slice(0, 32)
+        : existingMatch
+          ? base.dietOptionLabel ?? ''
+          : '',
+    lockMinGuests:
+      typeof root.lockMinGuests === 'boolean'
+        ? root.lockMinGuests
+        : existingMatch
+          ? Boolean(base.lockMinGuests)
+          : false,
     slipLanguage,
     slipSections,
     bulkItems,
@@ -1184,6 +1243,11 @@ export function parseBusinessJson(
     const sampleCats = Array.from(orphanedCategoryIds).slice(0, 4).join(', ');
     warnings.push(
       `${orphanedDishCount} dish${orphanedDishCount === 1 ? '' : 'es'} use categoryId (${sampleCats}) not listed in any package's slots, so they won't appear on the customer slip.`
+    );
+  }
+  if (unknownDishPackageIds.size > 0) {
+    warnings.push(
+      `Some dishes referenced unknown packageIds (${Array.from(unknownDishPackageIds).slice(0, 4).join(', ')}); those tags were ignored.`
     );
   }
 

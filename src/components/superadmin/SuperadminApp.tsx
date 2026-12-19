@@ -61,7 +61,10 @@ import type {
 } from '../../types/menuslip';
 import { BusinessEditor } from './BusinessEditor';
 import { PasscodeGate } from './PasscodeGate';
-import { SectionCustomizerCard } from './SectionCustomizerCard';
+import {
+  SectionCustomizerCard,
+  type SlipQuickOptions,
+} from './SectionCustomizerCard';
 import { MenuslipLogo } from '../MenuslipLogo';
 
 const SHORT_DATE_FMT = new Intl.DateTimeFormat('en-IN', {
@@ -128,6 +131,7 @@ export function SuperadminApp({
   const [draftSections, setDraftSections] = useState<SlipSections>(() =>
     resolveSlipSections()
   );
+  const [draftQuickOptions, setDraftQuickOptions] = useState<SlipQuickOptions>({});
   const [deleteTarget, setDeleteTarget] = useState<CatererBusiness | null>(null);
   const [draftThemePreset, setDraftThemePreset] =
     useState<ThemePresetId>('forest');
@@ -470,6 +474,14 @@ export function SuperadminApp({
   const openSectionsModal = (biz: CatererBusiness) => {
     setSectionsModalSlug(biz.slug);
     setDraftSections(resolveSlipSections(biz.slipSections));
+    setDraftQuickOptions({
+      isPureVeg: Boolean(biz.isPureVeg),
+      dietOptionLabel: biz.dietOptionLabel ?? '',
+      lockMinGuests: Boolean(biz.lockMinGuests),
+      slipLanguage: biz.slipLanguage ?? 'en',
+      whatsappNumber: biz.whatsappNumber,
+      displayPhone: biz.displayPhone,
+    });
   };
 
   const handleApplySections = async () => {
@@ -477,15 +489,32 @@ export function SuperadminApp({
     setSaving(true);
     setAuthError(null);
     try {
+      const cleanDietLabel = (draftQuickOptions.dietOptionLabel ?? '')
+        .trim()
+        .slice(0, 32);
+      const nextLang = draftQuickOptions.slipLanguage ?? 'en';
       await updateBusinessQuickSettingsForAdmin(
         sectionsModalSlug,
-        { slipSections: draftSections },
+        {
+          slipSections: draftSections,
+          isPureVeg: Boolean(draftQuickOptions.isPureVeg),
+          dietOptionLabel: cleanDietLabel,
+          lockMinGuests: Boolean(draftQuickOptions.lockMinGuests),
+          slipLanguage: nextLang,
+        },
         user
       );
       setBusinesses((prev) =>
         prev.map((b) =>
           b.slug === sectionsModalSlug
-            ? { ...b, slipSections: draftSections }
+            ? {
+                ...b,
+                slipSections: draftSections,
+                isPureVeg: Boolean(draftQuickOptions.isPureVeg),
+                dietOptionLabel: cleanDietLabel,
+                lockMinGuests: Boolean(draftQuickOptions.lockMinGuests),
+                slipLanguage: nextLang,
+              }
             : b
         )
       );
@@ -1699,6 +1728,10 @@ export function SuperadminApp({
               <SectionCustomizerCard
                 slipSections={draftSections}
                 onChange={setDraftSections}
+                options={draftQuickOptions}
+                onChangeOptions={(patch) =>
+                  setDraftQuickOptions((prev) => ({ ...prev, ...patch }))
+                }
               />
             </div>
 

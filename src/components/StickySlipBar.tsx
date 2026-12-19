@@ -29,11 +29,9 @@ export function StickySlipBar({
     ? `${estimate.totalBulkCount ?? 0} ${
         (estimate.totalBulkCount ?? 0) === 1 ? strings.itemSingular : strings.itemsUnit
       }`
-    : estimate.totalAllowedDishes > 0
+    : !estimate.hasUnlimitedSlots && estimate.totalAllowedDishes > 0
       ? `${estimate.totalSelectedDishes}/${estimate.totalAllowedDishes} ${strings.dishesUnit}`
-      : `${estimate.totalSelectedDishes} ${
-          estimate.totalSelectedDishes === 1 ? strings.dishSingular : strings.dishesUnit
-        }`;
+      : `${estimate.totalSelectedDishes} ${strings.selectedUnit}`;
   const guestLabel =
     estimate.enteredGuests === 1 ? strings.guestSingular : strings.guestsPlural;
   const perGuestEffective =

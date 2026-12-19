@@ -422,7 +422,24 @@ function normalizePackagesForSave(
               rate: Math.max(0, Math.round(Number(s.rate) || 0)),
             }))
           : [{ min: 25, max: null, rate: 650 }],
-      slots: Array.isArray(pkg.slots) ? pkg.slots : [],
+      slots: Array.isArray(pkg.slots)
+        ? pkg.slots.map((slot) => {
+            const rawLimit = slot.limit;
+            const parsedLimit =
+              rawLimit === null || rawLimit === undefined
+                ? null
+                : Number(rawLimit);
+            const normalizedLimit =
+              parsedLimit === null || !Number.isFinite(parsedLimit) || parsedLimit <= 0
+                ? null
+                : Math.min(200, Math.round(parsedLimit));
+            return {
+              ...slot,
+              limit: normalizedLimit,
+              extraDishRate: Math.max(0, Math.round(Number(slot.extraDishRate) || 0)),
+            };
+          })
+        : [],
       inclusions: (pkg.inclusions ?? []).map((l) => l.trim()).filter(Boolean),
       exclusions: (pkg.exclusions ?? []).map((l) => l.trim()).filter(Boolean),
       ...(cleanFixed.length > 0 ? { fixedItems: cleanFixed } : {}),
@@ -538,6 +555,23 @@ function sanitizeBusinessForFirestore(biz: CatererBusiness) {
       ? biz.slipLanguage
       : ('en' as const);
 
+  const normalizedPackages = normalizePackagesForSave(biz.packages, catalogType);
+  const validPackageIds = new Set(normalizedPackages.map((p) => p.id));
+  const sanitizedDishes = (biz.dishes ?? []).slice(0, 400).map((dish) => {
+    const cleanPkgIds = Array.isArray(dish.packageIds)
+      ? Array.from(
+          new Set(
+            dish.packageIds
+              .map((id) => (typeof id === 'string' ? id.trim() : ''))
+              .filter((id) => id && validPackageIds.has(id))
+          )
+        )
+      : [];
+    const { packageIds: _ignored, ...rest } = dish;
+    void _ignored;
+    return cleanPkgIds.length > 0 ? { ...rest, packageIds: cleanPkgIds } : rest;
+  });
+
   return {
     slug: cleanSlug,
     brandName: (biz.brandName.trim() || 'Catering Business').slice(0, 80),
@@ -562,13 +596,16 @@ function sanitizeBusinessForFirestore(biz: CatererBusiness) {
     catalogType,
     allowSplitDietGuests: Boolean(biz.allowSplitDietGuests),
     allowMultiSession: Boolean(biz.allowMultiSession),
+    isPureVeg: Boolean(biz.isPureVeg),
+    dietOptionLabel: (biz.dietOptionLabel ?? '').trim().slice(0, 32),
+    lockMinGuests: Boolean(biz.lockMinGuests),
     slipLanguage,
     slipSections: sanitizeSlipSections(biz.slipSections),
     bulkItems: normalizeBulkItemsForSave(biz.bulkItems),
     isPublished: Boolean(biz.isPublished),
     gallery: safeGallery,
-    packages: normalizePackagesForSave(biz.packages, catalogType),
-    dishes: (biz.dishes ?? []).slice(0, 150),
+    packages: normalizedPackages,
+    dishes: sanitizedDishes,
     addOns: (biz.addOns ?? []).slice(0, 30),
   };
 }
@@ -627,6 +664,12 @@ function normalizeLoadedBusiness(id: string, raw: CatererBusiness): CatererBusin
         : 'packages',
     allowSplitDietGuests: Boolean(raw.allowSplitDietGuests),
     allowMultiSession: Boolean(raw.allowMultiSession),
+    isPureVeg: Boolean(raw.isPureVeg),
+    dietOptionLabel:
+      typeof raw.dietOptionLabel === 'string'
+        ? raw.dietOptionLabel.trim().slice(0, 32)
+        : '',
+    lockMinGuests: Boolean(raw.lockMinGuests),
     slipLanguage:
       raw.slipLanguage === 'hi' || raw.slipLanguage === 'hinglish'
         ? raw.slipLanguage
@@ -858,6 +901,9 @@ export async function saveBusinessForAdmin(
         catalogType: menuPayload.catalogType,
         allowSplitDietGuests: menuPayload.allowSplitDietGuests,
         allowMultiSession: menuPayload.allowMultiSession,
+        isPureVeg: menuPayload.isPureVeg,
+        dietOptionLabel: menuPayload.dietOptionLabel,
+        lockMinGuests: menuPayload.lockMinGuests,
         slipLanguage: menuPayload.slipLanguage,
         slipSections: menuPayload.slipSections,
         bulkItems: menuPayload.bulkItems,
@@ -911,6 +957,10 @@ export async function updateBusinessQuickSettingsForAdmin(
     themePreset?: CatererBusiness['themePreset'];
     customAccent?: CatererBusiness['customAccent'];
     slipSections?: CatererBusiness['slipSections'];
+    isPureVeg?: boolean;
+    dietOptionLabel?: string;
+    lockMinGuests?: boolean;
+    slipLanguage?: CatererBusiness['slipLanguage'];
   },
   user: User
 ): Promise<void> {
@@ -933,6 +983,21 @@ export async function updateBusinessQuickSettingsForAdmin(
   }
   if (patch.slipSections !== undefined) {
     updatePayload.slipSections = sanitizeSlipSections(patch.slipSections);
+  }
+  if (patch.isPureVeg !== undefined) {
+    updatePayload.isPureVeg = Boolean(patch.isPureVeg);
+  }
+  if (patch.dietOptionLabel !== undefined) {
+    updatePayload.dietOptionLabel = patch.dietOptionLabel.trim().slice(0, 32);
+  }
+  if (patch.lockMinGuests !== undefined) {
+    updatePayload.lockMinGuests = Boolean(patch.lockMinGuests);
+  }
+  if (patch.slipLanguage !== undefined) {
+    updatePayload.slipLanguage =
+      patch.slipLanguage === 'hi' || patch.slipLanguage === 'hinglish'
+        ? patch.slipLanguage
+        : 'en';
   }
   try {
     await updateDoc(doc(db, 'caterers', cleanSlug), updatePayload);
@@ -1252,6 +1317,9 @@ export async function saveBusinessForManager(
       catalogType: menuPayload.catalogType,
       allowSplitDietGuests: menuPayload.allowSplitDietGuests,
       allowMultiSession: menuPayload.allowMultiSession,
+      isPureVeg: menuPayload.isPureVeg,
+      dietOptionLabel: menuPayload.dietOptionLabel,
+      lockMinGuests: menuPayload.lockMinGuests,
       slipLanguage: menuPayload.slipLanguage,
       slipSections: menuPayload.slipSections,
       bulkItems: menuPayload.bulkItems,
