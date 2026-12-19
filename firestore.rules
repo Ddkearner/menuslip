@@ -40,7 +40,7 @@ service cloud.firestore {
 
     function isAdmin() {
       return isVerified() && (
-        request.auth.token.email == 'courso.000.pe@gmail.com' ||
+        (request.auth.token.email is string && request.auth.token.email.lower() == 'courso.000.pe@gmail.com') ||
         exists(/databases/$(database)/documents/admins/$(request.auth.uid))
       );
     }
@@ -55,6 +55,22 @@ service cloud.firestore {
       return listVal is list &&
         listVal.size() <= maxLen &&
         (listVal.size() == 0 || listVal[0] is map);
+    }
+
+    function isValidLogoUrl(url) {
+      return url is string &&
+        url.size() <= 120000 &&
+        (
+          url == '' ||
+          (url.size() >= 8 && url[0:8] == 'https://') ||
+          (url.size() >= 7 && url[0:7] == 'http://') ||
+          (url.size() >= 8 && url[0:8] == '/assets/') ||
+          (url.size() >= 12 && url[0:12] == '/src/assets/') ||
+          (url.size() >= 22 && url[0:22] == 'data:image/png;base64,') ||
+          (url.size() >= 23 && url[0:23] == 'data:image/webp;base64,') ||
+          (url.size() >= 23 && url[0:23] == 'data:image/jpeg;base64,') ||
+          (url.size() >= 22 && url[0:22] == 'data:image/jpg;base64,')
+        );
     }
 
     function isValidCaterer(data, catererId) {
@@ -79,16 +95,7 @@ service cloud.firestore {
         data.slug == catererId &&
         data.brandName is string && data.brandName.size() >= 1 && data.brandName.size() <= 80 &&
         data.city is string && data.city.size() >= 1 && data.city.size() <= 80 &&
-        (!('brandLogoUrl' in data) || (
-          data.brandLogoUrl is string &&
-          data.brandLogoUrl.size() <= 120000 &&
-          (
-            data.brandLogoUrl == '' ||
-            data.brandLogoUrl.matches('^https?://.*') ||
-            data.brandLogoUrl.matches('^/(src/)?assets/.*') ||
-            data.brandLogoUrl.matches('^data:image/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$')
-          )
-        )) &&
+        (!('brandLogoUrl' in data) || isValidLogoUrl(data.brandLogoUrl)) &&
         (!('headerBrandDisplay' in data) || data.headerBrandDisplay in ['logo-and-name', 'logo-only', 'name-only']) &&
         (!('headerLogoSize' in data) || data.headerLogoSize in ['sm', 'md', 'lg']) &&
         data.serviceWindowNote is string && data.serviceWindowNote.size() <= 160 &&

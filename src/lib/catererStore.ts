@@ -111,6 +111,17 @@ export function isSafeLogoSrc(raw: string): boolean {
   }
 }
 
+function normalizeLogoSrc(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  const src = raw.trim();
+  if (!isSafeLogoSrc(src)) return '';
+  const commaIdx = src.indexOf(',');
+  if (commaIdx > 0 && /^data:image\//i.test(src)) {
+    return `${src.slice(0, commaIdx).toLowerCase()}${src.slice(commaIdx)}`;
+  }
+  return src;
+}
+
 function sanitizeHeaderBrandDisplay(
   val: unknown
 ): CatererBusiness['headerBrandDisplay'] {
@@ -162,7 +173,7 @@ export function formatFriendlyError(error: unknown, fallback: string): string {
     return 'Daily database quota reached. Please try again after midnight Pacific or upgrade your Firebase plan.';
   }
   if (lower.includes('permission') || lower.includes('insufficient')) {
-    return 'Permission denied. Make sure you are signed in with an authorized admin account.';
+    return 'Permission denied while saving. Make sure you are signed in with an authorized account and try again.';
   }
   if (lower.includes('offline') || lower.includes('network') || lower.includes('failed to fetch')) {
     return 'Unable to reach the server. Check your internet connection and try again.';
@@ -610,10 +621,7 @@ function sanitizeBusinessForFirestore(biz: CatererBusiness) {
     slug: cleanSlug,
     brandName: (biz.brandName.trim() || 'Catering Business').slice(0, 80),
     city: (biz.city.trim() || 'Bengaluru').slice(0, 80),
-    brandLogoUrl:
-      typeof biz.brandLogoUrl === 'string' && isSafeLogoSrc(biz.brandLogoUrl)
-        ? biz.brandLogoUrl.trim()
-        : '',
+    brandLogoUrl: normalizeLogoSrc(biz.brandLogoUrl),
     headerBrandDisplay: sanitizeHeaderBrandDisplay(biz.headerBrandDisplay),
     headerLogoSize: sanitizeHeaderLogoSize(biz.headerLogoSize),
     serviceWindowNote: (biz.serviceWindowNote ?? '').trim().slice(0, 160),
@@ -698,10 +706,7 @@ function normalizeLoadedBusiness(id: string, raw: CatererBusiness): CatererBusin
   return {
     ...raw,
     slug: id,
-    brandLogoUrl:
-      typeof raw.brandLogoUrl === 'string' && isSafeLogoSrc(raw.brandLogoUrl)
-        ? raw.brandLogoUrl.trim()
-        : '',
+    brandLogoUrl: normalizeLogoSrc(raw.brandLogoUrl),
     headerBrandDisplay: sanitizeHeaderBrandDisplay(raw.headerBrandDisplay),
     headerLogoSize: sanitizeHeaderLogoSize(raw.headerLogoSize),
     catalogType:
@@ -924,12 +929,17 @@ export async function saveBusinessForAdmin(
   }
 
   const docPath = `caterers/${sanitized.slug}`;
+  const mediaPath = `caterers/${sanitized.slug}/media/gallery`;
   const docRef = doc(db, 'caterers', sanitized.slug);
   const mediaRef = doc(db, 'caterers', sanitized.slug, 'media', 'gallery');
+  let activePath = docPath;
+  let activeOp: OperationType = OperationType.WRITE;
 
   try {
+    activeOp = OperationType.GET;
     const existingSnap = await getDoc(docRef);
     if (existingSnap.exists()) {
+      activeOp = OperationType.UPDATE;
       await updateDoc(docRef, {
         brandName: menuPayload.brandName,
         city: menuPayload.city,
@@ -965,6 +975,7 @@ export async function saveBusinessForAdmin(
         updatedAt: serverTimestamp(),
       });
     } else {
+      activeOp = OperationType.CREATE;
       await setDoc(docRef, {
         ...menuPayload,
         ownerId: user.uid,
@@ -974,6 +985,8 @@ export async function saveBusinessForAdmin(
     }
 
     // Store photos in dedicated /media/gallery subcollection so customer slips stay ultra-lightweight
+    activePath = mediaPath;
+    activeOp = OperationType.WRITE;
     await setDoc(mediaRef, {
       photos,
       updatedAt: serverTimestamp(),
@@ -996,7 +1009,7 @@ export async function saveBusinessForAdmin(
       syncedToCloud: true,
     };
   } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, docPath);
+    handleFirestoreError(error, activeOp, activePath);
   }
 }
 
@@ -1052,9 +1065,7 @@ export async function updateBusinessQuickSettingsForAdmin(
         : 'en';
   }
   if (patch.brandLogoUrl !== undefined) {
-    updatePayload.brandLogoUrl = isSafeLogoSrc(patch.brandLogoUrl)
-      ? patch.brandLogoUrl.trim()
-      : '';
+    updatePayload.brandLogoUrl = normalizeLogoSrc(patch.brandLogoUrl);
   }
   if (patch.headerBrandDisplay !== undefined) {
     updatePayload.headerBrandDisplay = sanitizeHeaderBrandDisplay(
@@ -1361,8 +1372,11 @@ export async function saveBusinessForManager(
   }
 
   const docPath = `caterers/${sanitized.slug}`;
+  const mediaPath = `caterers/${sanitized.slug}/media/gallery`;
   const docRef = doc(db, 'caterers', sanitized.slug);
   const mediaRef = doc(db, 'caterers', sanitized.slug, 'media', 'gallery');
+  let activePath = docPath;
+  let activeOp: OperationType = OperationType.UPDATE;
 
   try {
     await updateDoc(docRef, {
@@ -1400,6 +1414,8 @@ export async function saveBusinessForManager(
       updatedAt: serverTimestamp(),
     });
 
+    activePath = mediaPath;
+    activeOp = OperationType.WRITE;
     await setDoc(mediaRef, {
       photos,
       updatedAt: serverTimestamp(),
@@ -1414,6 +1430,6 @@ export async function saveBusinessForManager(
       syncedToCloud: true,
     };
   } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, docPath);
+    handleFirestoreError(error, activeOp, activePath);
   }
 }
