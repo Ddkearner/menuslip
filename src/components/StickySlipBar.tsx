@@ -1,6 +1,7 @@
 import { ChevronRight } from 'lucide-react';
 import { formatINR } from '../lib/calculator';
 import { getSlipStrings } from '../lib/slipI18n';
+import { resolveSlipSections, type ResolvedSlipSections } from '../lib/slipSections';
 import type {
   CatererConfig,
   EstimateBreakdown,
@@ -11,6 +12,7 @@ interface StickySlipBarProps {
   config: CatererConfig;
   activePackage?: PackageDefinition;
   estimate: EstimateBreakdown;
+  sections?: ResolvedSlipSections;
   onOpenReceipt: () => void;
 }
 
@@ -18,23 +20,36 @@ export function StickySlipBar({
   config,
   activePackage,
   estimate,
+  sections: sectionsProp,
   onOpenReceipt,
 }: StickySlipBarProps) {
+  const sections = sectionsProp ?? resolveSlipSections(config.slipSections);
   const strings = getSlipStrings(config.slipLanguage);
   const dishProgress = estimate.bulkOrderMode
     ? `${estimate.totalBulkCount ?? 0} ${
-        (estimate.totalBulkCount ?? 0) === 1 ? 'item' : strings.itemsUnit
+        (estimate.totalBulkCount ?? 0) === 1 ? strings.itemSingular : strings.itemsUnit
       }`
     : estimate.totalAllowedDishes > 0
       ? `${estimate.totalSelectedDishes}/${estimate.totalAllowedDishes} ${strings.dishesUnit}`
       : `${estimate.totalSelectedDishes} ${
-          estimate.totalSelectedDishes === 1 ? 'dish' : strings.dishesUnit
+          estimate.totalSelectedDishes === 1 ? strings.dishSingular : strings.dishesUnit
         }`;
-  const guestLabel = estimate.enteredGuests === 1 ? 'guest' : 'guests';
+  const guestLabel =
+    estimate.enteredGuests === 1 ? strings.guestSingular : strings.guestsPlural;
   const perGuestEffective =
-    !estimate.bulkOrderMode && estimate.effectiveGuests > 0 && estimate.exactTotal > 0
+    sections.showGuestCount &&
+    !estimate.bulkOrderMode &&
+    estimate.effectiveGuests > 0 &&
+    estimate.exactTotal > 0
       ? Math.round(estimate.exactTotal / estimate.effectiveGuests)
       : 0;
+  const hasMrpOnlyItems = (estimate.selectedBulkItems ?? []).some(
+    (entry) => Boolean(entry.priceLabel && entry.unitRate === 0)
+  );
+  const mrpSampleLabel =
+    (estimate.selectedBulkItems ?? []).find((e) => e.priceLabel && e.unitRate === 0)
+      ?.priceLabel ?? 'MRP';
+  const showGuestMeta = sections.showGuestCount;
 
   return (
     <div className="fixed inset-x-0 bottom-0 z-30 flex justify-center pointer-events-none">
@@ -47,20 +62,24 @@ export function StickySlipBar({
           >
             <p className="truncate text-[12px] text-[var(--ink-secondary)] tabular-nums">
               {dishProgress}
-              {!estimate.bulkOrderMode ? (
-                <>
-                  {' '}
-                  ·{' '}
-                  {estimate.isSplitDiet
-                    ? `${estimate.vegGuests ?? 0}V + ${estimate.nonVegGuests ?? 0}NV`
-                    : `${estimate.enteredGuests} ${guestLabel}`}
-                  {estimate.isBelowMinGuests && config.operatingMode !== 'B'
-                    ? ` (min ${estimate.minGuests})`
-                    : ''}
-                </>
-              ) : (
-                <> · {estimate.enteredGuests} {guestLabel}</>
-              )}
+              {showGuestMeta &&
+                (!estimate.bulkOrderMode ? (
+                  <>
+                    {' '}
+                    ·{' '}
+                    {estimate.isSplitDiet
+                      ? `${estimate.vegGuests ?? 0}V + ${estimate.nonVegGuests ?? 0}NV`
+                      : `${estimate.enteredGuests} ${guestLabel}`}
+                    {estimate.isBelowMinGuests && config.operatingMode !== 'B'
+                      ? ` (${strings.minShort.toLowerCase()} ${estimate.minGuests})`
+                      : ''}
+                  </>
+                ) : (
+                  <>
+                    {' '}
+                    · {estimate.enteredGuests} {guestLabel}
+                  </>
+                ))}
             </p>
 
             {config.operatingMode === 'A' && (
@@ -69,16 +88,19 @@ export function StickySlipBar({
                   <>
                     {formatINR(estimate.exactTotal)}{' '}
                     <span className="text-[12px] font-normal text-[var(--ink-secondary)]">
-                      est.
+                      {strings.estShort}
+                      {hasMrpOnlyItems ? ` + ${mrpSampleLabel}` : ''}
                       {perGuestEffective > 0
-                        ? ` · ${formatINR(perGuestEffective)}/guest`
+                        ? ` · ${formatINR(perGuestEffective)}/${strings.guestSingular}`
                         : ''}
                     </span>
                   </>
+                ) : hasMrpOnlyItems ? (
+                  <span className="text-[14px] font-semibold">{mrpSampleLabel}</span>
                 ) : (
                   <span className="text-[14px] font-medium">
                     {estimate.bulkOrderMode
-                      ? 'Add items to estimate'
+                      ? strings.addItemsToEstimate
                       : strings.customQuoteLabel}
                   </span>
                 )}
@@ -89,16 +111,20 @@ export function StickySlipBar({
               <p className="mt-0.5 truncate text-[13.5px] min-[380px]:text-[15px] font-semibold tabular-nums text-[var(--ink-primary)]">
                 {estimate.rangeHigh > 0
                   ? `${formatINR(estimate.rangeLow)} – ${formatINR(estimate.rangeHigh)}`
-                  : estimate.bulkOrderMode
-                    ? 'Add items to estimate'
-                    : strings.customQuoteLabel}
+                  : hasMrpOnlyItems
+                    ? mrpSampleLabel
+                    : estimate.bulkOrderMode
+                      ? strings.addItemsToEstimate
+                      : strings.customQuoteLabel}
               </p>
             )}
 
             {config.operatingMode === 'B' && (
               <p className="mt-0.5 truncate text-[15px] font-semibold text-[var(--ink-primary)]">
                 {estimate.bulkOrderMode
-                  ? strings.bulkBoxesTab
+                  ? config.catalogType === 'bulk'
+                    ? strings.directMenuTab
+                    : strings.bulkBoxesTab
                   : activePackage?.name ?? strings.customQuoteLabel}
               </p>
             )}
@@ -110,7 +136,7 @@ export function StickySlipBar({
             className="slip-tap inline-flex h-[42px] shrink-0 items-center gap-1 rounded-[6px] bg-[var(--accent)] px-3.5 sm:px-4 text-[14px] font-medium text-[var(--accent-ink)] whitespace-nowrap cursor-pointer"
           >
             <span className="hidden min-[380px]:inline">{strings.reviewAndSend}</span>
-            <span className="min-[380px]:hidden">Review</span>
+            <span className="min-[380px]:hidden">{strings.reviewShort}</span>
             <ChevronRight className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>

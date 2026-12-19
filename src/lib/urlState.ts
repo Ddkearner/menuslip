@@ -79,6 +79,17 @@ export function getDefaultDietForConfig(config: CatererConfig): DietPreference {
 export function getDefaultSelection(config: CatererConfig): SelectionState {
   const defaultPkg =
     config.packages.find((p) => p.id === 'gold') ?? config.packages[0];
+  const showGuestCount = config.slipSections?.showGuestCount !== false;
+  const showPackages = config.slipSections?.showPackages !== false;
+  const hasBulkItems = (config.bulkItems?.length ?? 0) > 0;
+  const defaultOrderMode: OrderMode =
+    config.catalogType === 'bulk' || (config.catalogType === 'hybrid' && !showPackages && hasBulkItems)
+      ? 'bulk'
+      : 'packages';
+  const defaultGuestCount =
+    defaultOrderMode === 'bulk' || !showGuestCount
+      ? 1
+      : Math.max(50, defaultPkg?.minGuests ?? 50);
 
   return {
     context: {
@@ -87,12 +98,12 @@ export function getDefaultSelection(config: CatererConfig): SelectionState {
       mealSlot: '',
       locality: '',
       notes: '',
-      guestCount: Math.max(50, defaultPkg?.minGuests ?? 50),
+      guestCount: defaultGuestCount,
       diet: getDefaultDietForConfig(config),
       extraSessions: [],
     },
     packageId: defaultPkg?.id ?? '',
-    orderMode: config.catalogType === 'bulk' ? 'bulk' : 'packages',
+    orderMode: defaultOrderMode,
     selectedDishIds: [],
     bulkQuantities: {},
     selectedAddOnIds: [],
@@ -114,9 +125,17 @@ function decodeTokenToSelection(
     const validBulkMap = new Map((config.bulkItems ?? []).map((b) => [b.id, b]));
     const validAddOnSet = new Set(config.addOns.map((a) => a.id));
 
+    const showGuestCount = config.slipSections?.showGuestCount !== false;
+    const showDietFilter = config.slipSections?.showDietFilter !== false;
+    const showAddOns = config.slipSections?.showAddOns !== false;
+    const showPackages = config.slipSections?.showPackages !== false;
+    const showOrderModeTabs = config.slipSections?.showOrderModeTabs !== false;
+    const hasBulkItems = (config.bulkItems?.length ?? 0) > 0;
+
     const hasNonVegOrEgg = configHasNonVegOrEgg(config);
     let diet: DietPreference =
-      parsed.d === 'veg' || parsed.d === 'veg-nonveg' || parsed.d === 'jain'
+      showDietFilter &&
+      (parsed.d === 'veg' || parsed.d === 'veg-nonveg' || parsed.d === 'jain')
         ? parsed.d
         : fallback.context.diet;
     if (!hasNonVegOrEgg && diet === 'veg-nonveg') {
@@ -163,12 +182,19 @@ function decodeTokenToSelection(
     if (config.catalogType === 'bulk') {
       orderMode = 'bulk';
     } else if (config.catalogType === 'hybrid') {
-      orderMode = parsed.om === 'bulk' ? 'bulk' : 'packages';
+      if (!showPackages && hasBulkItems) {
+        orderMode = 'bulk';
+      } else if (!showOrderModeTabs && showPackages) {
+        orderMode = 'packages';
+      } else {
+        orderMode = parsed.om === 'bulk' ? 'bulk' : 'packages';
+      }
     } else {
       orderMode = 'packages';
     }
 
     const validSplit =
+      showGuestCount &&
       Boolean(config.allowSplitDietGuests) &&
       diet === 'veg-nonveg' &&
       (typeof parsed.vg === 'number' || typeof parsed.nvg === 'number');
@@ -179,11 +205,13 @@ function decodeTokenToSelection(
       ? Math.max(0, Math.min(2000, Math.round(parsed.nvg ?? 0)))
       : undefined;
 
-    const guestCount = validSplit
-      ? Math.max(1, (vegGuests ?? 0) + (nonVegGuests ?? 0))
-      : typeof parsed.g === 'number' && Number.isFinite(parsed.g) && parsed.g >= 1
-        ? Math.min(2000, Math.round(parsed.g))
-        : fallback.context.guestCount;
+    const guestCount = !showGuestCount
+      ? 1
+      : validSplit
+        ? Math.max(1, (vegGuests ?? 0) + (nonVegGuests ?? 0))
+        : typeof parsed.g === 'number' && Number.isFinite(parsed.g) && parsed.g >= 1
+          ? Math.min(2000, Math.round(parsed.g))
+          : fallback.context.guestCount;
 
     const extraSessions: EventSession[] =
       config.allowMultiSession && Array.isArray(parsed.es)
@@ -199,9 +227,12 @@ function decodeTokenToSelection(
               date: typeof s.date === 'string' ? s.date.slice(0, 20) : '',
               mealSlot: normalizeMealSlot(s.mealSlot),
               guests:
-                typeof s.guests === 'number' && Number.isFinite(s.guests) && s.guests >= 1
+                showGuestCount &&
+                typeof s.guests === 'number' &&
+                Number.isFinite(s.guests) &&
+                s.guests >= 1
                   ? Math.min(2000, Math.round(s.guests))
-                  : 50,
+                  : fallback.context.guestCount,
             }))
         : [];
 
@@ -221,11 +252,12 @@ function decodeTokenToSelection(
       orderMode,
       selectedDishIds,
       bulkQuantities,
-      selectedAddOnIds: Array.isArray(parsed.a)
-        ? parsed.a.filter((id) => validAddOnSet.has(id))
-        : [],
+      selectedAddOnIds:
+        showAddOns && Array.isArray(parsed.a)
+          ? parsed.a.filter((id) => validAddOnSet.has(id))
+          : [],
       unitAddOnQuantities:
-        parsed.u && typeof parsed.u === 'object'
+        showAddOns && parsed.u && typeof parsed.u === 'object'
           ? Object.fromEntries(
               Object.entries(parsed.u).filter(
                 ([k, v]) => validAddOnSet.has(k) && typeof v === 'number' && v > 0
@@ -366,8 +398,14 @@ export function parseInitialStateFromUrl(
   const notesParam = params.get('notes');
   const pkgParam = params.get('pkg')?.toLowerCase();
 
+  const showGuestCount = config.slipSections?.showGuestCount !== false;
+  const showDietFilter = config.slipSections?.showDietFilter !== false;
+  const showPackages = config.slipSections?.showPackages !== false;
+  const showOrderModeTabs = config.slipSections?.showOrderModeTabs !== false;
+  const hasBulkItems = (config.bulkItems?.length ?? 0) > 0;
+
   let guestCount = fallback.context.guestCount;
-  if (paxParam) {
+  if (showGuestCount && paxParam) {
     const num = Number.parseInt(paxParam, 10);
     if (Number.isFinite(num) && num >= 1 && num <= 2000) {
       guestCount = num;
@@ -376,20 +414,23 @@ export function parseInitialStateFromUrl(
 
   const hasNonVegOrEgg = configHasNonVegOrEgg(config);
   let diet: DietPreference = fallback.context.diet;
-  if (dietParam === 'veg' || dietParam === 'pure-veg') {
-    diet = 'veg';
-  } else if (dietParam === 'jain') {
-    diet = 'jain';
-  } else if (
-    hasNonVegOrEgg &&
-    (dietParam === 'nonveg' || dietParam === 'veg-nonveg' || dietParam === 'all')
-  ) {
-    diet = 'veg-nonveg';
+  if (showDietFilter) {
+    if (dietParam === 'veg' || dietParam === 'pure-veg') {
+      diet = 'veg';
+    } else if (dietParam === 'jain') {
+      diet = 'jain';
+    } else if (
+      hasNonVegOrEgg &&
+      (dietParam === 'nonveg' || dietParam === 'veg-nonveg' || dietParam === 'all')
+    ) {
+      diet = 'veg-nonveg';
+    }
   }
 
   let vegGuests: number | undefined;
   let nonVegGuests: number | undefined;
   if (
+    showGuestCount &&
     config.allowSplitDietGuests &&
     diet === 'veg-nonveg' &&
     (vgParam !== null || nvgParam !== null)
@@ -404,8 +445,14 @@ export function parseInitialStateFromUrl(
   let orderMode: OrderMode = fallback.orderMode ?? 'packages';
   if (config.catalogType === 'bulk') {
     orderMode = 'bulk';
-  } else if (config.catalogType === 'hybrid' && modeParam === 'bulk') {
-    orderMode = 'bulk';
+  } else if (config.catalogType === 'hybrid') {
+    if (!showPackages && hasBulkItems) {
+      orderMode = 'bulk';
+    } else if (!showOrderModeTabs && showPackages) {
+      orderMode = 'packages';
+    } else if (modeParam === 'bulk') {
+      orderMode = 'bulk';
+    }
   }
 
   let packageId = fallback.packageId;

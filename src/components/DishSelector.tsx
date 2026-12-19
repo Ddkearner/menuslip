@@ -444,6 +444,7 @@ export function DishSelector({
                     )}
 
                     {!normalizedQuery &&
+                      !sections.menuExpandAll &&
                       isSlotFull &&
                       (() => {
                         const currentIdx = slotsWithMatches.findIndex(

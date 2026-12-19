@@ -70,7 +70,10 @@ export function PackageSelector({
             config.packages.length > 1 &&
             config.packages.length % 2 === 1 &&
             idx === config.packages.length - 1;
-          const effectiveGuests = Math.max(guestCount, pkg.minGuests);
+          const showGuestCount = config.slipSections?.showGuestCount !== false;
+          const effectiveGuests = showGuestCount
+            ? Math.max(guestCount, pkg.minGuests)
+            : Math.max(1, pkg.minGuests || 1);
           const { rate } = resolveGuestSlab(pkg, effectiveGuests);
           const lowestSlabRate =
             pkg.slabs.length > 0

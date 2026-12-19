@@ -19,6 +19,7 @@ import {
 import { formatINR, formatQty } from '../lib/calculator';
 import { getSlipStrings } from '../lib/slipI18n';
 import { formatEventDate } from '../lib/whatsapp';
+import { resolveSlipSections, type ResolvedSlipSections } from '../lib/slipSections';
 import type {
   CatererConfig,
   EstimateBreakdown,
@@ -42,6 +43,7 @@ interface ReceiptDrawerProps {
   activePackage?: PackageDefinition;
   context: EventContext;
   estimate: EstimateBreakdown;
+  sections?: ResolvedSlipSections;
   catererWhatsAppHref: string;
   groupShareHref: string;
   copiedState: 'none' | 'link' | 'text';
@@ -65,6 +67,7 @@ export function ReceiptDrawer({
   activePackage,
   context,
   estimate,
+  sections: sectionsProp,
   catererWhatsAppHref,
   groupShareHref,
   copiedState,
@@ -72,6 +75,7 @@ export function ReceiptDrawer({
   onCopyShareLink,
   onClose,
 }: ReceiptDrawerProps) {
+  const sections = sectionsProp ?? resolveSlipSections(config.slipSections);
   const prefersReducedMotion = useReducedMotion();
   const dragControls = useDragControls();
   const [detailsExpanded, setDetailsExpanded] = useState(false);
@@ -114,9 +118,17 @@ export function ReceiptDrawer({
   const hasValidWhatsApp =
     (config.whatsappNumber ?? '').replace(/[^\d]/g, '').length >= 6;
 
-  const enteredGuestLabel = estimate.enteredGuests === 1 ? 'guest' : 'guests';
+  const hasMrpOnlyItems = (estimate.selectedBulkItems ?? []).some(
+    (entry) => Boolean(entry.priceLabel && entry.unitRate === 0)
+  );
+  const mrpSampleLabel =
+    (estimate.selectedBulkItems ?? []).find((e) => e.priceLabel && e.unitRate === 0)
+      ?.priceLabel ?? 'MRP';
+
+  const enteredGuestLabel =
+    estimate.enteredGuests === 1 ? strings.guestSingular : strings.guestsPlural;
   const effectiveGuestLabel =
-    estimate.effectiveGuests === 1 ? 'guest' : 'guests';
+    estimate.effectiveGuests === 1 ? strings.guestSingular : strings.guestsPlural;
 
   const selectedAddOnNames = [
     ...estimate.selectedFlatAddOns.map((f) => f.name),
@@ -141,7 +153,7 @@ export function ReceiptDrawer({
       label: '',
       date: context.eventDate || '',
       mealSlot: '',
-      guests: context.guestCount || 50,
+      guests: sections.showGuestCount ? context.guestCount || 1 : 1,
     };
     onUpdateContext({ extraSessions: [...extraSessions, next] });
   };
@@ -215,11 +227,23 @@ export function ReceiptDrawer({
                   </h2>
                   <p className="mt-0.5 truncate text-[12.5px] text-[var(--ink-secondary)] tabular-nums">
                     {estimate.bulkOrderMode
-                      ? `${strings.bulkBoxesTab} · ${estimate.totalBulkCount ?? 0} ${strings.itemsUnit}`
-                      : `${activePackage?.name ?? 'Menu'} · ${
-                          estimate.isSplitDiet
-                            ? `${estimate.vegGuests ?? 0} Veg + ${estimate.nonVegGuests ?? 0} Non-Veg`
-                            : `${estimate.enteredGuests} ${enteredGuestLabel}`
+                      ? `${
+                          config.catalogType === 'bulk'
+                            ? strings.directMenuTab
+                            : strings.bulkBoxesTab
+                        } · ${estimate.totalBulkCount ?? 0} ${
+                          (estimate.totalBulkCount ?? 0) === 1
+                            ? strings.itemSingular
+                            : strings.itemsUnit
+                        }`
+                      : `${activePackage?.name ?? strings.menuTitle}${
+                          sections.showGuestCount
+                            ? ` · ${
+                                estimate.isSplitDiet
+                                  ? `${estimate.vegGuests ?? 0} ${strings.vegDiet} + ${estimate.nonVegGuests ?? 0} ${strings.nonVegGuests}`
+                                  : `${estimate.enteredGuests} ${enteredGuestLabel}`
+                              }`
+                            : ''
                         }`}
                   </p>
                 </div>
@@ -254,16 +278,16 @@ export function ReceiptDrawer({
                     <span className="truncate text-[12.5px] font-medium text-[var(--ink-primary)]">
                       {eventSummaryParts.length > 0
                         ? eventSummaryParts.join(' · ')
-                        : 'Add date, venue, meal time or notes (optional)'}
+                        : strings.eventDetailsHint}
                     </span>
                   </span>
                   <span className="inline-flex shrink-0 items-center gap-1 text-[12px] font-medium text-[var(--accent)]">
                     <span>
                       {detailsExpanded
-                        ? 'Done'
+                        ? strings.doneLabel
                         : eventSummaryParts.length > 0
-                          ? 'Edit'
-                          : 'Add'}
+                          ? strings.editLabel
+                          : strings.addDetailsLabel}
                     </span>
                     <ChevronDown
                       className={`h-3.5 w-3.5 transition-transform ${
@@ -417,7 +441,11 @@ export function ReceiptDrawer({
                                     />
                                   </button>
                                 </div>
-                                <div className="grid grid-cols-3 gap-1.5">
+                                <div
+                                  className={`grid gap-1.5 ${
+                                    sections.showGuestCount ? 'grid-cols-3' : 'grid-cols-2'
+                                  }`}
+                                >
                                   <input
                                     type="date"
                                     min={todayIso}
@@ -445,26 +473,28 @@ export function ReceiptDrawer({
                                       </option>
                                     ))}
                                   </select>
-                                  <input
-                                    type="number"
-                                    min={1}
-                                    max={2000}
-                                    placeholder="Guests"
-                                    value={sess.guests}
-                                    onChange={(e) =>
-                                      handleUpdateSession(sess.id, {
-                                        guests: Math.max(
-                                          1,
-                                          Math.min(
-                                            2000,
-                                            Number.parseInt(e.target.value, 10) ||
-                                              1
-                                          )
-                                        ),
-                                      })
-                                    }
-                                    className="h-[34px] min-w-0 rounded-[5px] border border-[var(--slip-border)] bg-[var(--slip-surface)] px-2 text-[14px] sm:text-[12px] tabular-nums text-[var(--ink-primary)]"
-                                  />
+                                  {sections.showGuestCount && (
+                                    <input
+                                      type="number"
+                                      min={1}
+                                      max={2000}
+                                      placeholder={strings.guests}
+                                      value={sess.guests}
+                                      onChange={(e) =>
+                                        handleUpdateSession(sess.id, {
+                                          guests: Math.max(
+                                            1,
+                                            Math.min(
+                                              2000,
+                                              Number.parseInt(e.target.value, 10) ||
+                                                1
+                                            )
+                                          ),
+                                        })
+                                      }
+                                      className="h-[34px] min-w-0 rounded-[5px] border border-[var(--slip-border)] bg-[var(--slip-surface)] px-2 text-[14px] sm:text-[12px] tabular-nums text-[var(--ink-primary)]"
+                                    />
+                                  )}
                                 </div>
                               </div>
                             ))}
@@ -497,28 +527,33 @@ export function ReceiptDrawer({
               </div>
 
               {/* Cost Summary Right Up Top When Available */}
-              {config.operatingMode === 'A' && estimate.exactTotal > 0 && (
+              {config.operatingMode === 'A' && (estimate.exactTotal > 0 || hasMrpOnlyItems) && (
                 <div className="rounded-[6px] border border-[var(--slip-border)] bg-[var(--slip-highlight)] px-3 py-2.5 space-y-1 text-[13px] tabular-nums">
-                  <div className="flex justify-between gap-2 text-[var(--ink-secondary)]">
-                    <span>
-                      {estimate.bulkOrderMode
-                        ? `Items (${estimate.totalBulkCount ?? 0})`
-                        : estimate.isSplitDiet
-                          ? `Food (${estimate.vegGuests ?? 0} Veg + ${estimate.nonVegGuests ?? 0} Non-Veg${
-                              estimate.isBelowMinGuests
-                                ? ` · min ${estimate.minGuests}`
-                                : ''
-                            })`
-                          : `Food (${estimate.effectiveGuests} ${effectiveGuestLabel}${
-                              estimate.isBelowMinGuests ? ' min.' : ''
-                            })`}
-                    </span>
-                    <span className="shrink-0 text-[var(--ink-primary)]">
-                      {formatINR(foodTotal)}
-                    </span>
-                  </div>
+                  {estimate.exactTotal > 0 && (
+                    <div className="flex justify-between gap-2 text-[var(--ink-secondary)]">
+                      <span>
+                        {estimate.bulkOrderMode
+                          ? `${strings.itemsUnit} (${estimate.totalBulkCount ?? 0})`
+                          : !sections.showGuestCount
+                            ? strings.food
+                            : estimate.isSplitDiet
+                              ? `${strings.food} (${estimate.vegGuests ?? 0} ${strings.vegDiet} + ${estimate.nonVegGuests ?? 0} ${strings.nonVegGuests}${
+                                  estimate.isBelowMinGuests
+                                    ? ` · ${strings.minShort.toLowerCase()} ${estimate.minGuests}`
+                                    : ''
+                                })`
+                              : `${strings.food} (${estimate.effectiveGuests} ${effectiveGuestLabel}${
+                                  estimate.isBelowMinGuests ? ` ${strings.minShort.toLowerCase()}.` : ''
+                                })`}
+                      </span>
+                      <span className="shrink-0 text-[var(--ink-primary)]">
+                        {formatINR(foodTotal)}
+                      </span>
+                    </div>
+                  )}
 
-                  {estimate.isSplitDiet &&
+                  {sections.showGuestCount &&
+                    estimate.isSplitDiet &&
                     estimate.nonVegPlateRate &&
                     estimate.nonVegPlateRate > estimate.baseRatePerGuest && (
                       <p className="text-[11.5px] text-[var(--ink-secondary)]">
@@ -527,7 +562,8 @@ export function ReceiptDrawer({
                       </p>
                     )}
 
-                  {!estimate.bulkOrderMode &&
+                  {sections.showGuestCount &&
+                    !estimate.bulkOrderMode &&
                     estimate.isBelowMinGuests &&
                     activePackage && (
                       <p className="text-[11.5px] text-[var(--ink-secondary)]">
@@ -554,7 +590,7 @@ export function ReceiptDrawer({
                     </div>
                   )}
 
-                  {!estimate.taxInclusive && (
+                  {!estimate.taxInclusive && estimate.taxRate > 0 && estimate.exactTotal > 0 && (
                     <div className="flex justify-between text-[var(--ink-secondary)]">
                       <span>GST ({Math.round(estimate.taxRate * 100)}%)</span>
                       <span className="text-[var(--ink-primary)]">
@@ -566,13 +602,17 @@ export function ReceiptDrawer({
                   <div className="flex justify-between border-t border-[var(--slip-divider)] pt-1.5 text-[15px] font-semibold text-[var(--ink-primary)]">
                     <span>
                       {strings.estimateLabel}
-                      {estimate.taxInclusive ? (
+                      {estimate.taxInclusive && estimate.exactTotal > 0 ? (
                         <span className="ml-1.5 text-[11px] font-normal text-[var(--ink-secondary)]">
                           (incl. GST)
                         </span>
                       ) : null}
                     </span>
-                    <span>{formatINR(estimate.exactTotal)}</span>
+                    <span>
+                      {estimate.exactTotal > 0
+                        ? `${formatINR(estimate.exactTotal)}${hasMrpOnlyItems ? ` + ${mrpSampleLabel}` : ''}`
+                        : mrpSampleLabel}
+                    </span>
                   </div>
 
                   {hasQuoteItems && (
@@ -587,8 +627,10 @@ export function ReceiptDrawer({
                 <div className="rounded-[6px] border border-[var(--slip-border)] bg-[var(--slip-highlight)] px-3 py-2.5 tabular-nums">
                   <p className="text-[12px] text-[var(--ink-secondary)]">
                     {strings.estimatedRangeLabel}
-                    {!estimate.bulkOrderMode && estimate.isBelowMinGuests
-                      ? ` (min. ${estimate.minGuests} guests)`
+                    {sections.showGuestCount &&
+                    !estimate.bulkOrderMode &&
+                    estimate.isBelowMinGuests
+                      ? ` (${strings.minShort.toLowerCase()}. ${estimate.minGuests} ${strings.guestsPlural})`
                       : ''}
                   </p>
                   <p className="mt-0.5 text-[17px] font-semibold text-[var(--ink-primary)]">
@@ -638,7 +680,9 @@ export function ReceiptDrawer({
                               </p>
                               <p className="text-[12px] text-[var(--ink-secondary)] tabular-nums">
                                 {formatQty(entry.quantity)}
-                                {entry.variantLabel ? '' : ` ${entry.item.unitLabel}`}
+                                {!entry.variantLabel && entry.item.unitLabel.trim()
+                                  ? ` ${entry.item.unitLabel.trim()}`
+                                  : ''}
                                 {config.operatingMode === 'A' && !isMrpOnly && entry.unitRate > 0
                                   ? ` × ${formatINR(entry.unitRate)}`
                                   : ''}

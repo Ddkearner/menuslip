@@ -117,12 +117,9 @@ export function BulkItemSelector({
 
   useEffect(() => {
     if (sections.menuExpandAll) return;
-    if (groupedCategories.length === 0) return;
-    if (
-      openCategory === null ||
-      !groupedCategories.some((g) => g.category === openCategory)
-    ) {
-      setOpenCategory(groupedCategories[0].category);
+    if (openCategory === null) return;
+    if (!groupedCategories.some((g) => g.category === openCategory)) {
+      setOpenCategory(groupedCategories[0]?.category ?? null);
     }
   }, [groupedCategories, openCategory, sections.menuExpandAll]);
 
@@ -185,7 +182,9 @@ export function BulkItemSelector({
           id="bulk-menu-heading"
           className="text-[13px] font-medium text-[var(--ink-secondary)]"
         >
-          {strings.bulkMenuHeading}
+          {config.catalogType === 'bulk'
+            ? strings.directMenuHeading
+            : strings.bulkMenuHeading}
         </h2>
 
         {sections.showSearch && items.length > 4 && (
@@ -205,7 +204,14 @@ export function BulkItemSelector({
             ) : (
               <Search className="h-3.5 w-3.5" aria-hidden="true" />
             )}
-            <span>{showSearch ? '×' : strings.searchBulkItems.replace('...', '')}</span>
+            <span>
+              {showSearch
+                ? '×'
+                : (config.catalogType === 'bulk'
+                    ? strings.searchMenuShort
+                    : strings.searchBulkItems
+                  ).replace('...', '')}
+            </span>
           </button>
         )}
       </div>
@@ -217,7 +223,11 @@ export function BulkItemSelector({
             autoFocus
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder={strings.searchBulkItems}
+            placeholder={
+              config.catalogType === 'bulk'
+                ? strings.searchMenuShort
+                : strings.searchBulkItems
+            }
             aria-label="Search menu items"
             className="h-[40px] w-full rounded-[6px] border border-[var(--slip-border)] bg-[var(--slip-surface)] px-3.5 text-[14px] text-[var(--ink-primary)] placeholder:text-[var(--ink-secondary)]/70"
           />

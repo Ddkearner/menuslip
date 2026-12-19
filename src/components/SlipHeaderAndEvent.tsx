@@ -68,8 +68,8 @@ export function SlipHeaderAndEvent({
     (config.bulkItems ?? []).some((b) => b.diet === 'veg' && b.jainAvailable);
 
   const dietOptions: Array<{ value: DietPreference; label: string }> = [
-    { value: 'veg-nonveg', label: 'All' },
-    { value: 'veg', label: 'Veg' },
+    { value: 'veg-nonveg', label: strings.allDiet },
+    { value: 'veg', label: strings.vegDiet },
     { value: 'jain', label: strings.jain },
   ];
 
@@ -230,12 +230,12 @@ export function SlipHeaderAndEvent({
               </label>
               {estimate.isBelowMinGuests && !estimate.bulkOrderMode && (
                 <p className="text-[11px] text-[var(--ink-secondary)] tabular-nums">
-                  {strings.minShort} {estimate.minGuests} guests billed
+                  {strings.minShort} {estimate.minGuests} {strings.guestsBilled}
                 </p>
               )}
               {estimate.bulkOrderMode && (
                 <p className="text-[11px] text-[var(--ink-secondary)]">
-                  For reference
+                  {strings.forReference}
                 </p>
               )}
             </div>
@@ -439,7 +439,7 @@ export function SlipHeaderAndEvent({
               </div>
             ) : (
               <span className="text-[13px] font-medium text-[var(--ink-secondary)]">
-                {!hasNonVegOrEgg ? strings.pureVeg : 'All'}
+                {!hasNonVegOrEgg ? strings.pureVeg : strings.allDiet}
               </span>
             )}
           </div>
@@ -459,33 +459,34 @@ export function SlipHeaderAndEvent({
         )}
 
         {/* Quiet Prefilled Event Summary (only shown when date, meal, area, or occasion is filled) */}
-        {(context.eventDate ||
-          context.mealSlot ||
-          context.locality.trim() ||
-          context.eventType.trim()) && (
-          <button
-            type="button"
-            onClick={onOpenEventDetails}
-            className="mt-3 flex w-full items-center justify-between gap-2 border-t border-[var(--slip-divider)] pt-3 text-left text-[12.5px] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] cursor-pointer"
-          >
-            <span className="flex min-w-0 items-center gap-1.5 truncate">
-              <Calendar className="h-3.5 w-3.5 shrink-0 opacity-75" aria-hidden="true" />
-              <span className="truncate">
-                {[
-                  context.eventDate ? formatEventDate(context.eventDate) : '',
-                  context.mealSlot || '',
-                  context.locality.trim(),
-                  context.eventType.trim(),
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
+        {onOpenEventDetails &&
+          (context.eventDate ||
+            context.mealSlot ||
+            context.locality.trim() ||
+            context.eventType.trim()) && (
+            <button
+              type="button"
+              onClick={onOpenEventDetails}
+              className="mt-3 flex w-full items-center justify-between gap-2 border-t border-[var(--slip-divider)] pt-3 text-left text-[12.5px] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] cursor-pointer"
+            >
+              <span className="flex min-w-0 items-center gap-1.5 truncate">
+                <Calendar className="h-3.5 w-3.5 shrink-0 opacity-75" aria-hidden="true" />
+                <span className="truncate">
+                  {[
+                    context.eventDate ? formatEventDate(context.eventDate) : '',
+                    context.mealSlot || '',
+                    context.locality.trim(),
+                    context.eventType.trim(),
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </span>
               </span>
-            </span>
-            <span className="shrink-0 font-medium text-[var(--accent)]">
-              Edit
-            </span>
-          </button>
-        )}
+              <span className="shrink-0 font-medium text-[var(--accent)]">
+                {strings.editLabel}
+              </span>
+            </button>
+          )}
         </div>
       )}
     </header>

@@ -72,6 +72,9 @@ export function calculateEstimate(
   selection: SelectionState
 ): EstimateBreakdown {
   const bulkOrderMode = isBulkOrderActive(config, selection);
+  const showGuestCount = config.slipSections?.showGuestCount !== false;
+  const showAddOns = config.slipSections?.showAddOns !== false;
+  const showDietFilter = config.slipSections?.showDietFilter !== false;
 
   // Add-on helper shared by both Package and Bulk modes
   const computeAddOns = (effectiveGuestsForAddOns: number) => {
@@ -83,6 +86,19 @@ export function calculateEstimate(
     let fixedFeeSubtotal = 0;
     let perGuestAddOnRate = 0;
     let unitAddOnSubtotal = 0;
+
+    if (!showAddOns) {
+      return {
+        selectedFlatAddOns,
+        selectedPerGuestAddOns,
+        selectedUnitAddOns,
+        quoteRequiredAddOns,
+        fixedFeeSubtotal,
+        perGuestAddOnRate,
+        perGuestAddOnSubtotal: 0,
+        unitAddOnSubtotal,
+      };
+    }
 
     for (const addOn of config.addOns) {
       if (addOn.type === 'unit') {
@@ -122,14 +138,22 @@ export function calculateEstimate(
   };
 
   if (bulkOrderMode) {
-    const enteredGuests = Math.max(1, Math.floor(selection.context.guestCount || 1));
+    const enteredGuests = showGuestCount
+      ? Math.max(1, Math.floor(selection.context.guestCount || 1))
+      : 1;
     const bulkQuantities = selection.bulkQuantities ?? {};
     const selectedBulkItems: SelectedBulkLine[] = [];
     let bulkSubtotal = 0;
 
     for (const item of config.bulkItems ?? []) {
-      if (selection.context.diet === 'veg' && item.diet !== 'veg') continue;
-      if (selection.context.diet === 'jain' && (item.diet !== 'veg' || !item.jainAvailable)) {
+      if (showDietFilter && selection.context.diet === 'veg' && item.diet !== 'veg') {
+        continue;
+      }
+      if (
+        showDietFilter &&
+        selection.context.diet === 'jain' &&
+        (item.diet !== 'veg' || !item.jainAvailable)
+      ) {
         continue;
       }
 
@@ -228,7 +252,8 @@ export function calculateEstimate(
   }
 
   const isSplitDiet = Boolean(
-    config.allowSplitDietGuests &&
+    showGuestCount &&
+      config.allowSplitDietGuests &&
       selection.context.diet === 'veg-nonveg' &&
       (selection.context.vegGuests !== undefined ||
         selection.context.nonVegGuests !== undefined)
@@ -240,9 +265,11 @@ export function calculateEstimate(
     ? Math.max(0, Math.floor(selection.context.nonVegGuests ?? 0))
     : 0;
 
-  const enteredGuests = isSplitDiet
-    ? Math.max(1, splitVegGuests + splitNonVegGuests)
-    : Math.max(1, Math.floor(selection.context.guestCount || 1));
+  const enteredGuests = !showGuestCount
+    ? 1
+    : isSplitDiet
+      ? Math.max(1, splitVegGuests + splitNonVegGuests)
+      : Math.max(1, Math.floor(selection.context.guestCount || 1));
 
   const pkg =
     config.packages.find((p) => p.id === selection.packageId) ?? config.packages[0];
@@ -302,6 +329,7 @@ export function calculateEstimate(
   for (const slot of pkg.slots) {
     const hasEligibleDish = config.dishes.some((d) => {
       if (d.categoryId !== slot.categoryId) return false;
+      if (!showDietFilter) return true;
       if (selection.context.diet === 'veg') return d.diet === 'veg';
       if (selection.context.diet === 'jain') return d.diet === 'veg' && d.jainAvailable;
       return true;

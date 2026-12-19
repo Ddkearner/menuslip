@@ -224,22 +224,70 @@ export function CustomerSlipView({
     };
   }, [resolvedTheme.deskBg]);
 
+  const sections = useMemo(
+    () => resolveSlipSections(effectiveConfig.slipSections),
+    [effectiveConfig.slipSections]
+  );
+
+  const effectiveSelection = useMemo<SelectionState>(() => {
+    const defaultDiet = getDefaultDietForConfig(effectiveConfig);
+    const hasBulkItems = (effectiveConfig.bulkItems?.length ?? 0) > 0;
+    let nextOrderMode: OrderMode = selection.orderMode ?? 'packages';
+    if (effectiveConfig.catalogType === 'bulk') {
+      nextOrderMode = 'bulk';
+    } else if (effectiveConfig.catalogType === 'hybrid') {
+      if (!sections.showPackages && hasBulkItems) {
+        nextOrderMode = 'bulk';
+      } else if (!sections.showOrderModeTabs && sections.showPackages) {
+        nextOrderMode = 'packages';
+      }
+    } else {
+      nextOrderMode = 'packages';
+    }
+
+    const nextDiet = sections.showDietFilter ? selection.context.diet : defaultDiet;
+    const nextGuestCount = sections.showGuestCount ? selection.context.guestCount : 1;
+    const nextContext: EventContext = {
+      ...selection.context,
+      diet: nextDiet,
+      guestCount: nextGuestCount,
+      ...(sections.showGuestCount
+        ? {}
+        : { vegGuests: undefined, nonVegGuests: undefined }),
+    };
+
+    return {
+      ...selection,
+      orderMode: nextOrderMode,
+      context: nextContext,
+      selectedAddOnIds: sections.showAddOns ? selection.selectedAddOnIds : [],
+      unitAddOnQuantities: sections.showAddOns ? selection.unitAddOnQuantities : {},
+    };
+  }, [effectiveConfig, selection, sections]);
+
   const activePackage = useMemo(
     () =>
-      effectiveConfig.packages.find((p) => p.id === selection.packageId) ??
+      effectiveConfig.packages.find((p) => p.id === effectiveSelection.packageId) ??
       effectiveConfig.packages[0],
-    [effectiveConfig.packages, selection.packageId]
+    [effectiveConfig.packages, effectiveSelection.packageId]
   );
 
   const estimate = useMemo(
-    () => calculateEstimate(effectiveConfig, selection),
-    [effectiveConfig, selection]
+    () => calculateEstimate(effectiveConfig, effectiveSelection),
+    [effectiveConfig, effectiveSelection]
   );
 
   const shareUrl = useMemo(
-    () => buildShareableUrl(selection, business.slug),
-    [selection, business.slug]
+    () => buildShareableUrl(effectiveSelection, business.slug),
+    [effectiveSelection, business.slug]
   );
+
+  useEffect(() => {
+    if (!sections.showBottomBar && receiptOpen) {
+      setReceiptOpen(false);
+      setReceiptFocusDetails(false);
+    }
+  }, [sections.showBottomBar, receiptOpen]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -284,14 +332,26 @@ export function CustomerSlipView({
 
   const catererSummary = useMemo(
     () =>
-      buildStructuredSummary(effectiveConfig, selection, estimate, shareUrl, false),
-    [effectiveConfig, selection, estimate, shareUrl]
+      buildStructuredSummary(
+        effectiveConfig,
+        effectiveSelection,
+        estimate,
+        shareUrl,
+        false
+      ),
+    [effectiveConfig, effectiveSelection, estimate, shareUrl]
   );
 
   const groupSummary = useMemo(
     () =>
-      buildStructuredSummary(effectiveConfig, selection, estimate, shareUrl, true),
-    [effectiveConfig, selection, estimate, shareUrl]
+      buildStructuredSummary(
+        effectiveConfig,
+        effectiveSelection,
+        estimate,
+        shareUrl,
+        true
+      ),
+    [effectiveConfig, effectiveSelection, estimate, shareUrl]
   );
 
   const catererWhatsAppHref = useMemo(
@@ -530,9 +590,8 @@ export function CustomerSlipView({
     );
   }
 
-  const sections = resolveSlipSections(effectiveConfig.slipSections);
   const strings = getSlipStrings(effectiveConfig.slipLanguage);
-  const bulkModeActive = isBulkOrderActive(effectiveConfig, selection);
+  const bulkModeActive = isBulkOrderActive(effectiveConfig, effectiveSelection);
   const currentOrderMode: OrderMode = bulkModeActive ? 'bulk' : 'packages';
   const showAnyTopSection =
     sections.showHeader ||
@@ -636,17 +695,21 @@ export function CustomerSlipView({
         {showAnyTopSection && (
           <SlipHeaderAndEvent
             config={effectiveConfig}
-            context={selection.context}
+            context={effectiveSelection.context}
             orderMode={currentOrderMode}
             estimate={estimate}
             sections={sections}
             onUpdateContext={handleUpdateContext}
             onChangeOrderMode={handleChangeOrderMode}
             onOpenPhotos={handleOpenPhotosPage}
-            onOpenEventDetails={() => {
-              setReceiptFocusDetails(true);
-              setReceiptOpen(true);
-            }}
+            onOpenEventDetails={
+              sections.showBottomBar
+                ? () => {
+                    setReceiptFocusDetails(true);
+                    setReceiptOpen(true);
+                  }
+                : undefined
+            }
           />
         )}
 
@@ -660,8 +723,8 @@ export function CustomerSlipView({
           {bulkModeActive ? (
             <BulkItemSelector
               config={effectiveConfig}
-              contextDiet={selection.context.diet}
-              bulkQuantities={selection.bulkQuantities ?? {}}
+              contextDiet={effectiveSelection.context.diet}
+              bulkQuantities={effectiveSelection.bulkQuantities ?? {}}
               sections={sections}
               onChangeBulkQuantity={handleChangeBulkQuantity}
             />
@@ -671,9 +734,9 @@ export function CustomerSlipView({
                 {sections.showPackages && (
                   <PackageSelector
                     config={effectiveConfig}
-                    selectedPackageId={selection.packageId}
-                    guestCount={selection.context.guestCount}
-                    contextDiet={selection.context.diet}
+                    selectedPackageId={effectiveSelection.packageId}
+                    guestCount={effectiveSelection.context.guestCount}
+                    contextDiet={effectiveSelection.context.diet}
                     onSelectPackage={handleSelectPackage}
                   />
                 )}
@@ -681,8 +744,8 @@ export function CustomerSlipView({
                 <DishSelector
                   config={effectiveConfig}
                   activePackage={activePackage}
-                  contextDiet={selection.context.diet}
-                  selectedDishIds={selection.selectedDishIds}
+                  contextDiet={effectiveSelection.context.diet}
+                  selectedDishIds={effectiveSelection.selectedDishIds}
                   estimate={estimate}
                   sections={sections}
                   onToggleDish={handleToggleDish}
@@ -694,8 +757,8 @@ export function CustomerSlipView({
           {sections.showAddOns && (
             <AddOnSelector
               config={effectiveConfig}
-              selectedAddOnIds={selection.selectedAddOnIds}
-              unitQuantities={selection.unitAddOnQuantities}
+              selectedAddOnIds={effectiveSelection.selectedAddOnIds}
+              unitQuantities={effectiveSelection.unitAddOnQuantities}
               onToggleAddOn={handleToggleAddOn}
               onChangeUnitQuantity={handleChangeUnitQuantity}
             />
@@ -715,7 +778,7 @@ export function CustomerSlipView({
                     : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
                 }`}
               >
-                {confirmReset ? 'Tap again to reset' : strings.resetSlip}
+                {confirmReset ? strings.tapAgainToReset : strings.resetSlip}
               </button>
               <span>Menuslip</span>
             </div>
@@ -728,6 +791,7 @@ export function CustomerSlipView({
           config={effectiveConfig}
           activePackage={activePackage}
           estimate={estimate}
+          sections={sections}
           onOpenReceipt={() => {
             setReceiptFocusDetails(false);
             setReceiptOpen(true);
@@ -736,12 +800,13 @@ export function CustomerSlipView({
       )}
 
       <ReceiptDrawer
-        open={receiptOpen}
+        open={sections.showBottomBar && receiptOpen}
         defaultExpandDetails={receiptFocusDetails}
         config={effectiveConfig}
         activePackage={activePackage}
-        context={selection.context}
+        context={effectiveSelection.context}
         estimate={estimate}
+        sections={sections}
         catererWhatsAppHref={catererWhatsAppHref}
         groupShareHref={groupShareWhatsAppHref}
         copiedState={copiedState}
