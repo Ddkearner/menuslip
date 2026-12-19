@@ -68,6 +68,56 @@ export interface CompressBatchOutput {
   skippedForBudget: number;
 }
 
+export const MAX_LOGO_CHARS = 96_000;
+
+export async function compressLogoImage(file: File): Promise<string> {
+  if (!file.type.startsWith('image/')) {
+    throw new Error('Please choose an image file (PNG, JPG, or WebP).');
+  }
+
+  const img = await readFileAsImage(file);
+  const attempts: Array<{ maxW: number; maxH: number; type: 'image/webp' | 'image/png' | 'image/jpeg'; quality?: number }> = [
+    { maxW: 360, maxH: 180, type: 'image/webp', quality: 0.86 },
+    { maxW: 320, maxH: 160, type: 'image/png' },
+    { maxW: 280, maxH: 140, type: 'image/webp', quality: 0.72 },
+    { maxW: 220, maxH: 110, type: 'image/webp', quality: 0.6 },
+    { maxW: 240, maxH: 120, type: 'image/jpeg', quality: 0.78 },
+  ];
+
+  let last = '';
+  for (const pass of attempts) {
+    const scale = Math.min(1, pass.maxW / Math.max(img.width, 1), pass.maxH / Math.max(img.height, 1));
+    const width = Math.max(1, Math.round(img.width * scale));
+    const height = Math.max(1, Math.round(img.height * scale));
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Canvas unavailable');
+    if (pass.type === 'image/jpeg') {
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, width, height);
+    } else {
+      ctx.clearRect(0, 0, width, height);
+    }
+    ctx.drawImage(img, 0, 0, width, height);
+    const dataUrl =
+      pass.type === 'image/png'
+        ? canvas.toDataURL('image/png')
+        : canvas.toDataURL(pass.type, pass.quality ?? 0.8);
+    // Only accept WebP output when the browser actually encodes image/webp (Safari fallback returns image/png)
+    last = dataUrl;
+    if (dataUrl.length <= MAX_LOGO_CHARS && /^data:image\/(jpeg|jpg|png|webp);base64,/i.test(dataUrl)) {
+      return dataUrl;
+    }
+  }
+
+  if (last.length > MAX_LOGO_CHARS) {
+    throw new Error('Logo image is too large. Please use a smaller PNG/JPG/WebP or paste an https:// logo link.');
+  }
+  return last;
+}
+
 export async function compressGalleryImages(
   files: FileList | File[],
   maxCount: number,

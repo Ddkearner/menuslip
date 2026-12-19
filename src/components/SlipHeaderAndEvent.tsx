@@ -45,10 +45,15 @@ export function SlipHeaderAndEvent({
   const sections = sectionsProp ?? resolveSlipSections(config.slipSections);
   const strings = getSlipStrings(config.slipLanguage);
   const [guestInput, setGuestInput] = useState(String(context.guestCount));
+  const [logoFailed, setLogoFailed] = useState(false);
 
   useEffect(() => {
     setGuestInput(String(context.guestCount));
   }, [context.guestCount]);
+
+  useEffect(() => {
+    setLogoFailed(false);
+  }, [config.brandLogoUrl]);
 
   const effectiveMinGuests =
     config.lockMinGuests && !estimate.bulkOrderMode
@@ -166,17 +171,60 @@ export function SlipHeaderAndEvent({
 
   return (
     <header className="space-y-3.5">
-      {/* Quiet Top Bar: Brand + Photos + Call + WhatsApp */}
-      {sections.showHeader && (
-        <div className="flex items-start justify-between gap-2.5 border-b border-[var(--slip-border)] bg-[var(--slip-surface)] px-4 py-3.5">
-          <div className="min-w-0 flex-1">
-            <h1 className="font-serif-brand line-clamp-2 break-words text-[18px] sm:text-[20px] leading-[1.2] font-medium tracking-[-0.01em] text-[var(--ink-primary)]">
-              {config.brandName}
-            </h1>
-            {config.city && (
-              <p className="mt-0.5 truncate text-[12px] text-[var(--ink-secondary)]">
-                {config.city}
-              </p>
+      {/* Quiet Top Bar: Brand / Logo + Photos + Call + WhatsApp */}
+      {sections.showHeader && (() => {
+        const logoUrl = (config.brandLogoUrl ?? '').trim();
+        const displayMode =
+          config.headerBrandDisplay ?? (logoUrl ? 'logo-and-name' : 'name-only');
+        const logoSize = config.headerLogoSize ?? 'md';
+        const showLogo =
+          Boolean(logoUrl) && !logoFailed && displayMode !== 'name-only';
+        const showBrandText = displayMode !== 'logo-only' || !showLogo;
+        const logoSizeClass =
+          displayMode === 'logo-only'
+            ? logoSize === 'sm'
+              ? 'h-[34px] max-w-[155px]'
+              : logoSize === 'lg'
+                ? 'h-[54px] max-w-[230px]'
+                : 'h-[44px] max-w-[190px]'
+            : logoSize === 'sm'
+              ? 'h-[30px] max-w-[110px]'
+              : logoSize === 'lg'
+                ? 'h-[48px] max-w-[155px]'
+                : 'h-[38px] max-w-[132px]';
+
+        return (
+        <div className="flex items-center justify-between gap-2.5 border-b border-[var(--slip-border)] bg-[var(--slip-surface)] px-4 py-3.5">
+          <div className="flex min-w-0 flex-1 items-center gap-2.5">
+            {showLogo && (
+              <img
+                src={logoUrl}
+                alt={config.brandName}
+                referrerPolicy="no-referrer"
+                onError={() => setLogoFailed(true)}
+                className={`${logoSizeClass} w-auto shrink-0 object-contain`}
+              />
+            )}
+            {showBrandText ? (
+              <div className="min-w-0 flex-1">
+                <h1 className="font-serif-brand line-clamp-2 break-words text-[18px] sm:text-[20px] leading-[1.2] font-medium tracking-[-0.01em] text-[var(--ink-primary)]">
+                  {config.brandName}
+                </h1>
+                {config.city && (
+                  <p className="mt-0.5 truncate text-[12px] text-[var(--ink-secondary)]">
+                    {config.city}
+                  </p>
+                )}
+              </div>
+            ) : (
+              <div className="min-w-0 flex-1">
+                <h1 className="sr-only">{config.brandName}</h1>
+                {config.city && (
+                  <p className="truncate text-[12px] text-[var(--ink-secondary)]">
+                    {config.city}
+                  </p>
+                )}
+              </div>
             )}
           </div>
 
@@ -226,7 +274,8 @@ export function SlipHeaderAndEvent({
             </div>
           )}
         </div>
-      )}
+        );
+      })()}
 
       {/* Hybrid Order Mode Switcher */}
       {showModeTabs && (

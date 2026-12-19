@@ -3325,17 +3325,28 @@ export function BusinessEditor({
       {/* STEP 7: Secondary Quick Link Builder (Manager Portal) */}
       {step === 7 && portalMode && <StaffPrefillBuilder business={business} />}
 
-      {/* STEP 8: Sections Customizer (Superadmin full / Manager simplified Customize) */}
+      {/* STEP 8: Sections & Branding Customizer (Superadmin full / Manager simplified Customize) */}
       {step === 8 && (
         <section className="py-5 sm:py-7">
           <div className="mx-auto max-w-[820px] px-4 space-y-4">
             <SectionCustomizerCard
               simplified={portalMode}
+              showBrandingTextFields={portalMode}
               slipSections={business.slipSections}
               onChange={(nextSections) =>
                 onChange({ ...business, slipSections: nextSections })
               }
+              previewSurface={resolvedTheme.slipSurface}
+              previewInk={resolvedTheme.inkPrimary}
+              previewSubInk={resolvedTheme.inkSecondary}
+              previewBorder={resolvedTheme.slipBorder}
+              previewAccent={resolvedTheme.accent}
               options={{
+                brandName: business.brandName,
+                city: business.city,
+                brandLogoUrl: business.brandLogoUrl,
+                headerBrandDisplay: business.headerBrandDisplay,
+                headerLogoSize: business.headerLogoSize,
                 isPureVeg: business.isPureVeg,
                 dietOptionLabel: business.dietOptionLabel,
                 lockMinGuests: business.lockMinGuests,
@@ -3346,6 +3357,19 @@ export function BusinessEditor({
               onChangeOptions={(patch) =>
                 onChange({
                   ...business,
+                  ...(patch.brandName !== undefined
+                    ? { brandName: patch.brandName }
+                    : {}),
+                  ...(patch.city !== undefined ? { city: patch.city } : {}),
+                  ...(patch.brandLogoUrl !== undefined
+                    ? { brandLogoUrl: patch.brandLogoUrl }
+                    : {}),
+                  ...(patch.headerBrandDisplay !== undefined
+                    ? { headerBrandDisplay: patch.headerBrandDisplay }
+                    : {}),
+                  ...(patch.headerLogoSize !== undefined
+                    ? { headerLogoSize: patch.headerLogoSize }
+                    : {}),
                   ...(patch.isPureVeg !== undefined
                     ? { isPureVeg: patch.isPureVeg }
                     : {}),
@@ -3363,18 +3387,43 @@ export function BusinessEditor({
             />
 
             {portalMode && (
-              <div className="rounded-[18px] border border-[#e0e0e0] bg-white p-5 space-y-3">
-                <div>
-                  <p className="text-[14px] font-semibold text-[#1d1d1f]">
-                    Color Theme
-                  </p>
-                  <p className="mt-0.5 text-[12px] text-[#7a7a7a]">
-                    Pick a look for your customer menu slip.
-                  </p>
+              <div className="rounded-[18px] border border-[#e0e0e0] bg-white p-5 space-y-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="text-[14px] font-semibold text-[#1d1d1f]">
+                      Color Theme &amp; Brand Accent
+                    </p>
+                    <p className="mt-0.5 text-[12px] text-[#7a7a7a]">
+                      Pick a look or match your brand color.
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <label className="inline-flex items-center gap-2 text-[12px] text-[#333333] cursor-pointer">
+                      <input
+                        type="color"
+                        aria-label="Custom brand accent color"
+                        value={resolvedTheme.accent}
+                        onChange={(e) =>
+                          onChange({ ...business, customAccent: e.target.value })
+                        }
+                        className="h-[28px] w-[32px] cursor-pointer rounded-[6px] border border-[#e0e0e0] bg-white p-0.5"
+                      />
+                      <span>Accent</span>
+                    </label>
+                    {business.customAccent && (
+                      <button
+                        type="button"
+                        onClick={() => onChange({ ...business, customAccent: '' })}
+                        className="text-[12px] font-medium text-[#0066cc] hover:underline cursor-pointer"
+                      >
+                        Reset
+                      </button>
+                    )}
+                  </div>
                 </div>
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-5">
                   {SLIP_THEMES.map((t) => {
-                    const active = business.themePreset === t.id;
+                    const active = (business.themePreset ?? 'forest') === t.id;
                     return (
                       <button
                         key={t.id}

@@ -126,9 +126,16 @@ export type ThemePresetId =
   | 'saffron'
   | 'obsidian';
 
+export type HeaderBrandDisplay = 'logo-and-name' | 'logo-only' | 'name-only';
+
+export type HeaderLogoSize = 'sm' | 'md' | 'lg';
+
 export interface CatererConfig {
   brandName: string;
   city: string;
+  brandLogoUrl?: string;
+  headerBrandDisplay?: HeaderBrandDisplay;
+  headerLogoSize?: HeaderLogoSize;
   serviceWindowNote: string;
   whatsappNumber: string;
   displayPhone: string;

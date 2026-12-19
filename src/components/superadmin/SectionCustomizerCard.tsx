@@ -5,9 +5,20 @@ import {
   type SlipSectionKey,
 } from '../../lib/slipSections';
 import { normalizeWhatsAppDigits } from '../../lib/whatsapp';
-import type { SlipLanguage, SlipSections } from '../../types/menuslip';
+import type {
+  HeaderBrandDisplay,
+  HeaderLogoSize,
+  SlipLanguage,
+  SlipSections,
+} from '../../types/menuslip';
+import { HeaderBrandingCard } from './HeaderBrandingCard';
 
 export interface SlipQuickOptions {
+  brandName?: string;
+  city?: string;
+  brandLogoUrl?: string;
+  headerBrandDisplay?: HeaderBrandDisplay;
+  headerLogoSize?: HeaderLogoSize;
   isPureVeg?: boolean;
   dietOptionLabel?: string;
   lockMinGuests?: boolean;
@@ -22,6 +33,12 @@ interface SectionCustomizerCardProps {
   options?: SlipQuickOptions;
   onChangeOptions?: (patch: Partial<SlipQuickOptions>) => void;
   simplified?: boolean;
+  showBrandingTextFields?: boolean;
+  previewSurface?: string;
+  previewInk?: string;
+  previewSubInk?: string;
+  previewBorder?: string;
+  previewAccent?: string;
 }
 
 const SECTION_GROUPS: Array<{
@@ -180,6 +197,12 @@ export function SectionCustomizerCard({
   options,
   onChangeOptions,
   simplified = false,
+  showBrandingTextFields = false,
+  previewSurface,
+  previewInk,
+  previewSubInk,
+  previewBorder,
+  previewAccent,
 }: SectionCustomizerCardProps) {
   const resolved = resolveSlipSections(slipSections);
 
@@ -212,6 +235,26 @@ export function SectionCustomizerCard({
 
   return (
     <div className="rounded-[18px] border border-[#e0e0e0] bg-white p-5 space-y-5">
+      {/* Header Logo & Branding Controls */}
+      {options && onChangeOptions && (
+        <HeaderBrandingCard
+          value={{
+            brandName: options.brandName,
+            city: options.city,
+            brandLogoUrl: options.brandLogoUrl,
+            headerBrandDisplay: options.headerBrandDisplay,
+            headerLogoSize: options.headerLogoSize,
+          }}
+          onChange={onChangeOptions}
+          showTextFields={showBrandingTextFields}
+          previewSurface={previewSurface}
+          previewInk={previewInk}
+          previewSubInk={previewSubInk}
+          previewBorder={previewBorder}
+          previewAccent={previewAccent}
+        />
+      )}
+
       {/* Diet, Language & Guest Controls — surfaced right here so nobody has to hunt inside Pricing */}
       {options && onChangeOptions && (
         <div className="space-y-3 border-b border-[#f0f0f0] pb-5">

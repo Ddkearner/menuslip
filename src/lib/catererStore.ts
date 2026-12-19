@@ -95,6 +95,40 @@ export function isSafeImageSrc(raw: string): boolean {
   }
 }
 
+export function isSafeLogoSrc(raw: string): boolean {
+  const src = raw.trim();
+  if (!src) return false;
+  if (src.length > 120_000) return false;
+  if (src.startsWith('/src/assets/') || src.startsWith('/assets/')) return true;
+  if (/^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/i.test(src)) {
+    return true;
+  }
+  try {
+    const parsed = new URL(src);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
+
+function sanitizeHeaderBrandDisplay(
+  val: unknown
+): CatererBusiness['headerBrandDisplay'] {
+  if (val === 'logo-only' || val === 'name-only' || val === 'logo-and-name') {
+    return val;
+  }
+  return 'logo-and-name';
+}
+
+function sanitizeHeaderLogoSize(
+  val: unknown
+): CatererBusiness['headerLogoSize'] {
+  if (val === 'sm' || val === 'md' || val === 'lg') {
+    return val;
+  }
+  return 'md';
+}
+
 export function formatFriendlyError(error: unknown, fallback: string): string {
   const raw = error instanceof Error ? error.message : String(error ?? '');
   let inner = raw;
@@ -576,6 +610,12 @@ function sanitizeBusinessForFirestore(biz: CatererBusiness) {
     slug: cleanSlug,
     brandName: (biz.brandName.trim() || 'Catering Business').slice(0, 80),
     city: (biz.city.trim() || 'Bengaluru').slice(0, 80),
+    brandLogoUrl:
+      typeof biz.brandLogoUrl === 'string' && isSafeLogoSrc(biz.brandLogoUrl)
+        ? biz.brandLogoUrl.trim()
+        : '',
+    headerBrandDisplay: sanitizeHeaderBrandDisplay(biz.headerBrandDisplay),
+    headerLogoSize: sanitizeHeaderLogoSize(biz.headerLogoSize),
     serviceWindowNote: (biz.serviceWindowNote ?? '').trim().slice(0, 160),
     whatsappNumber: safeWa,
     displayPhone: safePhone,
@@ -658,6 +698,12 @@ function normalizeLoadedBusiness(id: string, raw: CatererBusiness): CatererBusin
   return {
     ...raw,
     slug: id,
+    brandLogoUrl:
+      typeof raw.brandLogoUrl === 'string' && isSafeLogoSrc(raw.brandLogoUrl)
+        ? raw.brandLogoUrl.trim()
+        : '',
+    headerBrandDisplay: sanitizeHeaderBrandDisplay(raw.headerBrandDisplay),
+    headerLogoSize: sanitizeHeaderLogoSize(raw.headerLogoSize),
     catalogType:
       raw.catalogType === 'bulk' || raw.catalogType === 'hybrid'
         ? raw.catalogType
@@ -887,6 +933,9 @@ export async function saveBusinessForAdmin(
       await updateDoc(docRef, {
         brandName: menuPayload.brandName,
         city: menuPayload.city,
+        brandLogoUrl: menuPayload.brandLogoUrl,
+        headerBrandDisplay: menuPayload.headerBrandDisplay,
+        headerLogoSize: menuPayload.headerLogoSize,
         serviceWindowNote: menuPayload.serviceWindowNote,
         whatsappNumber: menuPayload.whatsappNumber,
         displayPhone: menuPayload.displayPhone,
@@ -961,6 +1010,9 @@ export async function updateBusinessQuickSettingsForAdmin(
     dietOptionLabel?: string;
     lockMinGuests?: boolean;
     slipLanguage?: CatererBusiness['slipLanguage'];
+    brandLogoUrl?: string;
+    headerBrandDisplay?: CatererBusiness['headerBrandDisplay'];
+    headerLogoSize?: CatererBusiness['headerLogoSize'];
   },
   user: User
 ): Promise<void> {
@@ -998,6 +1050,19 @@ export async function updateBusinessQuickSettingsForAdmin(
       patch.slipLanguage === 'hi' || patch.slipLanguage === 'hinglish'
         ? patch.slipLanguage
         : 'en';
+  }
+  if (patch.brandLogoUrl !== undefined) {
+    updatePayload.brandLogoUrl = isSafeLogoSrc(patch.brandLogoUrl)
+      ? patch.brandLogoUrl.trim()
+      : '';
+  }
+  if (patch.headerBrandDisplay !== undefined) {
+    updatePayload.headerBrandDisplay = sanitizeHeaderBrandDisplay(
+      patch.headerBrandDisplay
+    );
+  }
+  if (patch.headerLogoSize !== undefined) {
+    updatePayload.headerLogoSize = sanitizeHeaderLogoSize(patch.headerLogoSize);
   }
   try {
     await updateDoc(doc(db, 'caterers', cleanSlug), updatePayload);
@@ -1303,6 +1368,9 @@ export async function saveBusinessForManager(
     await updateDoc(docRef, {
       brandName: menuPayload.brandName,
       city: menuPayload.city,
+      brandLogoUrl: menuPayload.brandLogoUrl,
+      headerBrandDisplay: menuPayload.headerBrandDisplay,
+      headerLogoSize: menuPayload.headerLogoSize,
       serviceWindowNote: menuPayload.serviceWindowNote,
       whatsappNumber: menuPayload.whatsappNumber,
       displayPhone: menuPayload.displayPhone,

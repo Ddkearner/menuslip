@@ -475,6 +475,11 @@ export function SuperadminApp({
     setSectionsModalSlug(biz.slug);
     setDraftSections(resolveSlipSections(biz.slipSections));
     setDraftQuickOptions({
+      brandName: biz.brandName,
+      city: biz.city,
+      brandLogoUrl: biz.brandLogoUrl ?? '',
+      headerBrandDisplay: biz.headerBrandDisplay ?? (biz.brandLogoUrl ? 'logo-and-name' : 'name-only'),
+      headerLogoSize: biz.headerLogoSize ?? 'md',
       isPureVeg: Boolean(biz.isPureVeg),
       dietOptionLabel: biz.dietOptionLabel ?? '',
       lockMinGuests: Boolean(biz.lockMinGuests),
@@ -493,6 +498,9 @@ export function SuperadminApp({
         .trim()
         .slice(0, 32);
       const nextLang = draftQuickOptions.slipLanguage ?? 'en';
+      const nextLogoUrl = (draftQuickOptions.brandLogoUrl ?? '').trim();
+      const nextDisplay = draftQuickOptions.headerBrandDisplay ?? (nextLogoUrl ? 'logo-and-name' : 'name-only');
+      const nextLogoSize = draftQuickOptions.headerLogoSize ?? 'md';
       await updateBusinessQuickSettingsForAdmin(
         sectionsModalSlug,
         {
@@ -501,6 +509,9 @@ export function SuperadminApp({
           dietOptionLabel: cleanDietLabel,
           lockMinGuests: Boolean(draftQuickOptions.lockMinGuests),
           slipLanguage: nextLang,
+          brandLogoUrl: nextLogoUrl,
+          headerBrandDisplay: nextDisplay,
+          headerLogoSize: nextLogoSize,
         },
         user
       );
@@ -514,6 +525,9 @@ export function SuperadminApp({
                 dietOptionLabel: cleanDietLabel,
                 lockMinGuests: Boolean(draftQuickOptions.lockMinGuests),
                 slipLanguage: nextLang,
+                brandLogoUrl: nextLogoUrl,
+                headerBrandDisplay: nextDisplay,
+                headerLogoSize: nextLogoSize,
               }
             : b
         )
@@ -1732,6 +1746,19 @@ export function SuperadminApp({
                 onChangeOptions={(patch) =>
                   setDraftQuickOptions((prev) => ({ ...prev, ...patch }))
                 }
+                {...(() => {
+                  const t = resolveSlipTheme(
+                    sectionsModalBusiness.themePreset,
+                    sectionsModalBusiness.customAccent
+                  );
+                  return {
+                    previewSurface: t.slipSurface,
+                    previewInk: t.inkPrimary,
+                    previewSubInk: t.inkSecondary,
+                    previewBorder: t.slipBorder,
+                    previewAccent: t.accent,
+                  };
+                })()}
               />
             </div>
 

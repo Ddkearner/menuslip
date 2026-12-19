@@ -24,6 +24,21 @@
           "maxLength": 80,
           "description": "Primary service city."
         },
+        "brandLogoUrl": {
+          "type": "string",
+          "maxLength": 120000,
+          "description": "Optional business header logo URL (https/http, local /assets path, or compact compressed PNG/WebP/JPEG data URL)."
+        },
+        "headerBrandDisplay": {
+          "type": "string",
+          "enum": ["logo-and-name", "logo-only", "name-only"],
+          "description": "Controls whether the customer slip header renders logo + name, logo only, or name only."
+        },
+        "headerLogoSize": {
+          "type": "string",
+          "enum": ["sm", "md", "lg"],
+          "description": "Preferred visual height for the business logo in the slip header."
+        },
         "serviceWindowNote": {
           "type": "string",
           "maxLength": 160,

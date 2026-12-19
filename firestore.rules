@@ -66,7 +66,8 @@ service cloud.firestore {
           'ownerId', 'createdAt', 'updatedAt'
         ]) &&
         data.keys().hasOnly([
-          'slug', 'brandName', 'city', 'serviceWindowNote', 'whatsappNumber',
+          'slug', 'brandName', 'city', 'brandLogoUrl', 'headerBrandDisplay',
+          'headerLogoSize', 'serviceWindowNote', 'whatsappNumber',
           'displayPhone', 'operatingMode', 'rangeVariance', 'taxInclusive',
           'taxRate', 'dishBoundaryMode', 'disclaimer', 'themePreset',
           'customAccent', 'isPublished', 'gallery', 'galleryCount', 'packages', 'dishes',
@@ -78,6 +79,18 @@ service cloud.firestore {
         data.slug == catererId &&
         data.brandName is string && data.brandName.size() >= 1 && data.brandName.size() <= 80 &&
         data.city is string && data.city.size() >= 1 && data.city.size() <= 80 &&
+        (!('brandLogoUrl' in data) || (
+          data.brandLogoUrl is string &&
+          data.brandLogoUrl.size() <= 120000 &&
+          (
+            data.brandLogoUrl == '' ||
+            data.brandLogoUrl.matches('^https?://.*') ||
+            data.brandLogoUrl.matches('^/(src/)?assets/.*') ||
+            data.brandLogoUrl.matches('^data:image/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$')
+          )
+        )) &&
+        (!('headerBrandDisplay' in data) || data.headerBrandDisplay in ['logo-and-name', 'logo-only', 'name-only']) &&
+        (!('headerLogoSize' in data) || data.headerLogoSize in ['sm', 'md', 'lg']) &&
         data.serviceWindowNote is string && data.serviceWindowNote.size() <= 160 &&
         data.whatsappNumber is string && data.whatsappNumber.size() >= 6 && data.whatsappNumber.size() <= 20 &&
         data.displayPhone is string && data.displayPhone.size() >= 6 && data.displayPhone.size() <= 24 &&
@@ -203,7 +216,8 @@ service cloud.firestore {
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time &&
         incoming().diff(existing()).affectedKeys().hasOnly([
-          'brandName', 'city', 'serviceWindowNote', 'whatsappNumber',
+          'brandName', 'city', 'brandLogoUrl', 'headerBrandDisplay',
+          'headerLogoSize', 'serviceWindowNote', 'whatsappNumber',
           'displayPhone', 'operatingMode', 'rangeVariance', 'taxInclusive',
           'taxRate', 'dishBoundaryMode', 'disclaimer', 'themePreset',
           'customAccent', 'isPublished', 'gallery', 'galleryCount', 'packages', 'dishes',
