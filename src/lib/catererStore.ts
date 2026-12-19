@@ -34,6 +34,7 @@ import {
   readCachedGallery,
   writeCachedGallery,
 } from './slipCache';
+import { sanitizeSlipSections } from './slipSections';
 
 const NETWORK_TIMEOUT_MS = 10_000;
 
@@ -389,7 +390,10 @@ const VALID_THEME_PRESETS = new Set([
   'obsidian',
 ]);
 
-function normalizePackagesForSave(rawPackages: PackageDefinition[]): PackageDefinition[] {
+function normalizePackagesForSave(
+  rawPackages: PackageDefinition[],
+  catalogType: 'packages' | 'bulk' | 'hybrid' = 'packages'
+): PackageDefinition[] {
   const safeList = (rawPackages ?? []).slice(0, 8).map((pkg) => {
     const cleanFixed = (pkg.fixedItems ?? [])
       .map((l) => (typeof l === 'string' ? l.trim().slice(0, 80) : ''))
@@ -427,6 +431,7 @@ function normalizePackagesForSave(rawPackages: PackageDefinition[]): PackageDefi
   });
 
   if (safeList.length > 0) return safeList;
+  if (catalogType === 'bulk') return [];
   return createBlankBusinessTemplate('Standard', 'Bengaluru', '+91 98450 00000').packages;
 }
 
@@ -452,15 +457,36 @@ function normalizeBulkItemsForSave(
         item.diet === 'non-veg' || item.diet === 'egg' ? item.diet : ('veg' as const);
       const servesHint = (item.servesHint ?? '').trim().slice(0, 60);
       const note = (item.note ?? '').trim().slice(0, 120);
+      const priceLabel = (item.priceLabel ?? '').trim().slice(0, 24);
+      const variants = Array.isArray(item.variants)
+        ? item.variants
+            .filter((v) => v && typeof v.label === 'string' && v.label.trim())
+            .slice(0, 6)
+            .map((v, vIdx) => {
+              const vPriceLabel = (v.priceLabel ?? '').trim().slice(0, 24);
+              const rawId = (v.id ?? '').trim().slice(0, 32);
+              const safeId = rawId
+                ? rawId.replace(/::/g, '-')
+                : `v-${vIdx + 1}`;
+              return {
+                id: safeId,
+                label: v.label.trim().slice(0, 32),
+                rate: Math.max(0, Math.round(Number(v.rate) || 0)),
+                ...(vPriceLabel ? { priceLabel: vPriceLabel } : {}),
+              };
+            })
+        : [];
 
       return {
-        id: (item.id ?? `bulk-${idx + 1}`).trim().slice(0, 64) || `bulk-${idx + 1}`,
+        id: (item.id ?? `bulk-${idx + 1}`).trim().slice(0, 64).replace(/::/g, '-') || `bulk-${idx + 1}`,
         category: (item.category ?? '').trim().slice(0, 48) || 'Specials',
         name: item.name.trim().slice(0, 80),
         diet,
         jainAvailable: diet === 'veg' ? Boolean(item.jainAvailable) : false,
-        unitLabel: (item.unitLabel ?? '').trim().slice(0, 24) || 'kg',
+        unitLabel: (item.unitLabel ?? '').trim().slice(0, 24) || 'plate',
         rate: Math.max(0, Math.round(Number(item.rate) || 0)),
+        ...(priceLabel ? { priceLabel } : {}),
+        ...(variants.length > 0 ? { variants } : {}),
         minQty,
         step,
         ...(servesHint ? { servesHint } : {}),
@@ -537,10 +563,11 @@ function sanitizeBusinessForFirestore(biz: CatererBusiness) {
     allowSplitDietGuests: Boolean(biz.allowSplitDietGuests),
     allowMultiSession: Boolean(biz.allowMultiSession),
     slipLanguage,
+    slipSections: sanitizeSlipSections(biz.slipSections),
     bulkItems: normalizeBulkItemsForSave(biz.bulkItems),
     isPublished: Boolean(biz.isPublished),
     gallery: safeGallery,
-    packages: normalizePackagesForSave(biz.packages),
+    packages: normalizePackagesForSave(biz.packages, catalogType),
     dishes: (biz.dishes ?? []).slice(0, 150),
     addOns: (biz.addOns ?? []).slice(0, 30),
   };
@@ -604,6 +631,7 @@ function normalizeLoadedBusiness(id: string, raw: CatererBusiness): CatererBusin
       raw.slipLanguage === 'hi' || raw.slipLanguage === 'hinglish'
         ? raw.slipLanguage
         : 'en',
+    slipSections: sanitizeSlipSections(raw.slipSections),
     bulkItems: Array.isArray(raw.bulkItems) ? raw.bulkItems : [],
     gallery: inlineGallery,
     galleryCount,
@@ -831,6 +859,7 @@ export async function saveBusinessForAdmin(
         allowSplitDietGuests: menuPayload.allowSplitDietGuests,
         allowMultiSession: menuPayload.allowMultiSession,
         slipLanguage: menuPayload.slipLanguage,
+        slipSections: menuPayload.slipSections,
         bulkItems: menuPayload.bulkItems,
         isPublished: menuPayload.isPublished,
         gallery: [],
@@ -1188,6 +1217,7 @@ export async function saveBusinessForManager(
       allowSplitDietGuests: menuPayload.allowSplitDietGuests,
       allowMultiSession: menuPayload.allowMultiSession,
       slipLanguage: menuPayload.slipLanguage,
+      slipSections: menuPayload.slipSections,
       bulkItems: menuPayload.bulkItems,
       isPublished: menuPayload.isPublished,
       gallery: [],

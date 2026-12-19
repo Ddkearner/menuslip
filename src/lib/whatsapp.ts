@@ -9,7 +9,12 @@ import { configHasNonVegOrEgg } from './urlState';
 
 const MAX_WHATSAPP_ENCODED_LEN = 1850;
 
-export function formatDietLabel(diet: DietPreference): string {
+export function formatDietLabel(diet: DietPreference, isHindi = false): string {
+  if (isHindi) {
+    if (diet === 'veg') return 'शुद्ध शाकाहारी';
+    if (diet === 'jain') return 'जैन';
+    return 'सभी (शाकाहारी + मांसाहारी)';
+  }
   if (diet === 'veg') return 'Pure Veg';
   if (diet === 'jain') return 'Jain';
   return 'All (Veg + Non-Veg)';
@@ -39,55 +44,74 @@ export function buildStructuredSummary(
 ): string {
   const pkg =
     config.packages.find((p) => p.id === selection.packageId) ?? config.packages[0];
+  const isHindi = config.slipLanguage === 'hi';
+  const showGuests = config.slipSections?.showGuestCount !== false;
+  const showDiet = config.slipSections?.showDietFilter !== false;
 
   const lines: string[] = [];
 
   lines.push(
     forGroupShare
-      ? `*${config.brandName} — Menu Slip (Group Review)*`
-      : `*${config.brandName} — Catering Menu Slip*`
+      ? `*${config.brandName} — ${isHindi ? 'मेनू स्लिप (ग्रुप समीक्षा)' : 'Menu Slip (Group Review)'}*`
+      : `*${config.brandName} — ${isHindi ? 'ऑर्डर स्लिप' : 'Menu Slip'}*`
   );
   lines.push('');
 
   // 1. Event details
-  lines.push('*Event Details*');
+  const detailLines: string[] = [];
   if (selection.context.eventType) {
-    lines.push(`- Occasion: ${selection.context.eventType}`);
+    detailLines.push(`- ${isHindi ? 'अवसर' : 'Occasion'}: ${selection.context.eventType}`);
   }
-  const dateDisplay = formatEventDate(selection.context.eventDate);
-  lines.push(
-    selection.context.mealSlot
-      ? `- Date & Meal: ${dateDisplay} (${selection.context.mealSlot})`
-      : `- Date: ${dateDisplay}`
-  );
-  lines.push(
-    `- Area: ${selection.context.locality.trim() || 'To be confirmed'}`
-  );
-  if (estimate.isSplitDiet) {
-    lines.push(
-      `- Guests: ${estimate.enteredGuests} pax (${estimate.vegGuests ?? 0} Veg + ${estimate.nonVegGuests ?? 0} Non-Veg)${
-        estimate.isBelowMinGuests
-          ? ` [Min billing: ${estimate.minGuests} pax]`
-          : ''
-      }`
-    );
-  } else {
-    lines.push(
-      `- Guests: ${estimate.enteredGuests} pax${
-        !estimate.bulkOrderMode && estimate.isBelowMinGuests
-          ? ` (Minimum billing: ${estimate.minGuests} pax)`
-          : ''
-      }`
+  if (selection.context.eventDate || !estimate.bulkOrderMode) {
+    const dateDisplay = formatEventDate(selection.context.eventDate);
+    if (selection.context.eventDate) {
+      detailLines.push(
+        selection.context.mealSlot
+          ? `- ${isHindi ? 'तारीख और समय' : 'Date & Meal'}: ${dateDisplay} (${selection.context.mealSlot})`
+          : `- ${isHindi ? 'तारीख' : 'Date'}: ${dateDisplay}`
+      );
+    } else {
+      detailLines.push(`- ${isHindi ? 'तारीख' : 'Date'}: ${isHindi ? 'तय नहीं' : 'To be decided'}`);
+    }
+  }
+  if (selection.context.locality.trim() || !estimate.bulkOrderMode) {
+    detailLines.push(
+      `- ${isHindi ? 'पता' : 'Area'}: ${selection.context.locality.trim() || (isHindi ? 'तय नहीं' : 'To be confirmed')}`
     );
   }
-  const hasNonVegOrEgg = configHasNonVegOrEgg(config);
-  const effectiveDiet: DietPreference =
-    !hasNonVegOrEgg && selection.context.diet === 'veg-nonveg'
-      ? 'veg'
-      : selection.context.diet;
-  lines.push(`- Diet: ${formatDietLabel(effectiveDiet)}`);
+  if (showGuests) {
+    if (estimate.isSplitDiet) {
+      detailLines.push(
+        `- ${isHindi ? 'मेहमान' : 'Guests'}: ${estimate.enteredGuests} (${estimate.vegGuests ?? 0} ${isHindi ? 'शाकाहारी' : 'Veg'} + ${estimate.nonVegGuests ?? 0} ${isHindi ? 'मांसाहारी' : 'Non-Veg'})${
+          estimate.isBelowMinGuests
+            ? ` [${isHindi ? 'न्यूनतम' : 'Min billing'}: ${estimate.minGuests}]`
+            : ''
+        }`
+      );
+    } else {
+      detailLines.push(
+        `- ${isHindi ? 'मेहमान' : 'Guests'}: ${estimate.enteredGuests}${
+          !estimate.bulkOrderMode && estimate.isBelowMinGuests
+            ? ` (${isHindi ? 'न्यूनतम बिलिंग' : 'Minimum billing'}: ${estimate.minGuests})`
+            : ''
+        }`
+      );
+    }
+  }
+  if (showDiet) {
+    const hasNonVegOrEgg = configHasNonVegOrEgg(config);
+    const effectiveDiet: DietPreference =
+      !hasNonVegOrEgg && selection.context.diet === 'veg-nonveg'
+        ? 'veg'
+        : selection.context.diet;
+    detailLines.push(`- ${isHindi ? 'भोजन' : 'Diet'}: ${formatDietLabel(effectiveDiet, isHindi)}`);
+  }
   if (selection.context.notes?.trim()) {
-    lines.push(`- Notes: ${selection.context.notes.trim()}`);
+    detailLines.push(`- ${isHindi ? 'विशेष निर्देश' : 'Notes'}: ${selection.context.notes.trim()}`);
+  }
+  if (detailLines.length > 0) {
+    lines.push(isHindi ? '*विवरण*' : '*Event Details*');
+    lines.push(...detailLines);
   }
 
   // Optional multi-function wedding/event sessions
@@ -96,34 +120,42 @@ export function buildStructuredSummary(
   );
   if (extraSessions.length > 0) {
     lines.push('');
-    lines.push('*Additional Functions / Meals*');
+    lines.push(isHindi ? '*अन्य समारोह / भोजन*' : '*Additional Functions / Meals*');
     for (const s of extraSessions) {
-      const sDate = s.date ? formatEventDate(s.date) : 'Date TBD';
+      const sDate = s.date ? formatEventDate(s.date) : isHindi ? 'तारीख तय नहीं' : 'Date TBD';
       const sMeal = s.mealSlot ? ` (${s.mealSlot})` : '';
-      lines.push(`- ${s.label.trim()}: ${sDate}${sMeal} — ${s.guests} pax`);
+      lines.push(`- ${s.label.trim()}: ${sDate}${sMeal} — ${s.guests}`);
     }
   }
-  lines.push('');
-
-  // 2 & 3. Either Bulk/By-KG/Box Order OR Per-Plate Package & Dishes
-  if (estimate.bulkOrderMode) {
-    lines.push('*Order Type:* Bulk / By-KG / Boxes');
+  if (detailLines.length > 0 || extraSessions.length > 0) {
     lines.push('');
-    lines.push('*Selected Items*');
+  }
+
+  // 2 & 3. Either Per-Product / Bulk Order OR Per-Plate Package & Dishes
+  if (estimate.bulkOrderMode) {
+    lines.push(isHindi ? '*चुने गए आइटम*' : '*Selected Items*');
     const items = estimate.selectedBulkItems ?? [];
     if (items.length === 0) {
-      lines.push('- Open (decide on call)');
+      lines.push(isHindi ? '- कॉल पर तय करें' : '- Open (decide on call)');
     } else {
       for (const entry of items) {
+        const variantStr = entry.variantLabel ? ` (${entry.variantLabel})` : '';
         const tags: string[] = [];
-        if (entry.item.diet === 'non-veg') tags.push('Non-Veg');
-        if (entry.item.diet === 'egg') tags.push('Egg');
-        if (selection.context.diet === 'jain' && entry.item.jainAvailable) tags.push('Jain');
+        if (entry.item.diet === 'non-veg') tags.push(isHindi ? 'मांसाहारी' : 'Non-Veg');
+        if (entry.item.diet === 'egg') tags.push(isHindi ? 'अंडा' : 'Egg');
+        if (selection.context.diet === 'jain' && entry.item.jainAvailable) tags.push(isHindi ? 'जैन' : 'Jain');
         const tagStr = tags.length > 0 ? ` [${tags.join(', ')}]` : '';
+        const hasMrpOnly = Boolean(entry.priceLabel && entry.unitRate === 0);
         const priceStr =
-          config.operatingMode === 'A' ? ` (${formatINR(entry.subtotal)})` : '';
+          config.operatingMode === 'A'
+            ? hasMrpOnly
+              ? ` (${entry.priceLabel})`
+              : ` (${formatINR(entry.subtotal)})`
+            : '';
         lines.push(
-          `- ${entry.item.name}${tagStr}: ${formatQty(entry.quantity)} ${entry.item.unitLabel}${priceStr}`
+          `- ${entry.item.name}${variantStr}${tagStr}: ${formatQty(entry.quantity)}${
+            entry.variantLabel ? '' : ` ${entry.item.unitLabel}`
+          }${priceStr}`
         );
       }
     }
@@ -177,18 +209,18 @@ export function buildStructuredSummary(
 
   if (hasAddOns) {
     lines.push('');
-    lines.push('*Setup & Add-Ons*');
+    lines.push(isHindi ? '*अतिरिक्त सेवाएं*' : '*Setup & Add-Ons*');
     for (const item of estimate.selectedFlatAddOns) {
       lines.push(
         config.operatingMode === 'A' && item.rate
-          ? `- ${item.name} (${formatINR(item.rate)} flat)`
+          ? `- ${item.name} (${formatINR(item.rate)})`
           : `- ${item.name}`
       );
     }
     for (const item of estimate.selectedPerGuestAddOns) {
       lines.push(
         config.operatingMode === 'A' && item.rate
-          ? `- ${item.name} (+${formatINR(item.rate)}/pax)`
+          ? `- ${item.name} (+${formatINR(item.rate)}/${isHindi ? 'व्यक्ति' : 'pax'})`
           : `- ${item.name}`
       );
     }
@@ -200,7 +232,7 @@ export function buildStructuredSummary(
       );
     }
     for (const item of estimate.quoteRequiredAddOns) {
-      lines.push(`- ${item.name} — Quote Required`);
+      lines.push(`- ${item.name} — ${isHindi ? 'कोटेशन आवश्यक' : 'Quote Required'}`);
     }
   }
 
@@ -209,24 +241,40 @@ export function buildStructuredSummary(
   if (config.operatingMode === 'A') {
     const unpricedSuffix =
       estimate.quoteRequiredAddOns.length > 0
-        ? ' + Transport / Custom Add-Ons (confirmed on call)'
+        ? isHindi
+          ? ' + अन्य सेवाएं (कॉल पर तय)'
+          : ' + Transport / Custom Add-Ons (confirmed on call)'
         : '';
     const taxLabel = config.taxInclusive
-      ? 'Includes GST'
-      : `incl. ${Math.round(config.taxRate * 100)}% GST`;
+      ? isHindi
+        ? 'GST सहित'
+        : 'Includes GST'
+      : isHindi
+        ? `${Math.round(config.taxRate * 100)}% GST सहित`
+        : `incl. ${Math.round(config.taxRate * 100)}% GST`;
+    const hasMrpLines = (estimate.selectedBulkItems ?? []).some(
+      (l) => l.priceLabel && l.unitRate === 0
+    );
+    const mrpNote = hasMrpLines ? ` + ${isHindi ? 'MRP आइटम' : 'MRP items'}` : '';
     lines.push(
-      `*Approx. Total:* ${formatINR(estimate.exactTotal)} (${taxLabel})${unpricedSuffix}`
+      `*${isHindi ? 'अनुमानित कुल' : 'Approx. Total'}:* ${formatINR(estimate.exactTotal)} (${taxLabel})${mrpNote}${unpricedSuffix}`
     );
   } else if (config.operatingMode === 'C') {
     const unpricedSuffix =
       estimate.quoteRequiredAddOns.length > 0
-        ? ' + Transport / Custom Add-Ons (confirmed on call)'
+        ? isHindi
+          ? ' + अन्य सेवाएं (कॉल पर तय)'
+          : ' + Transport / Custom Add-Ons (confirmed on call)'
         : '';
     lines.push(
-      `*Approx. Range:* ${formatINR(estimate.rangeLow)} – ${formatINR(estimate.rangeHigh)}${unpricedSuffix}`
+      `*${isHindi ? 'अनुमानित रेंज' : 'Approx. Range'}:* ${formatINR(estimate.rangeLow)} – ${formatINR(estimate.rangeHigh)}${unpricedSuffix}`
     );
   } else {
-    lines.push('*Quote Request:* Please share pricing for this selection.');
+    lines.push(
+      isHindi
+        ? '*रेट अनुरोध:* कृपया इस चयन के लिए रेट बताएं।'
+        : '*Quote Request:* Please share pricing for this selection.'
+    );
   }
 
   if (config.disclaimer) {
@@ -237,8 +285,8 @@ export function buildStructuredSummary(
   lines.push('');
   lines.push(
     forGroupShare
-      ? `Open or edit this slip: ${shareUrl}`
-      : `Open / edit slip link: ${shareUrl}`
+      ? `${isHindi ? 'स्लिप खोलें या बदलें' : 'Open or edit this slip'}: ${shareUrl}`
+      : `${isHindi ? 'स्लिप लिंक' : 'Open / edit slip link'}: ${shareUrl}`
   );
 
   return lines.join('\n');

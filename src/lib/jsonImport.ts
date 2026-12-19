@@ -2,6 +2,7 @@ import type {
   AddOnItem,
   AddOnType,
   BulkCatalogItem,
+  BulkItemVariant,
   CatalogType,
   CatererBusiness,
   DishDiet,
@@ -11,6 +12,7 @@ import type {
   OperatingMode,
   PackageDefinition,
   SlipLanguage,
+  SlipSections,
   SlotRule,
   ThemePresetId,
 } from '../types/menuslip';
@@ -19,6 +21,7 @@ import {
   isSafeImageSrc,
   slugifyBrandName,
 } from './catererStore';
+import { sanitizeSlipSections } from './slipSections';
 
 const VALID_THEMES = new Set<ThemePresetId>([
   'forest',
@@ -60,6 +63,20 @@ export const SAMPLE_BUSINESS_JSON = {
   allowSplitDietGuests: true,
   allowMultiSession: false,
   slipLanguage: 'en',
+  slipSections: {
+    showHeader: true,
+    showPhotosButton: true,
+    showCallButton: true,
+    showGuestCount: true,
+    showDietFilter: true,
+    showOrderModeTabs: true,
+    showPackages: true,
+    showAddOns: true,
+    showSearch: true,
+    showBottomBar: true,
+    showFooter: true,
+    menuExpandAll: false,
+  },
   themePreset: 'forest',
   customAccent: '',
   isPublished: true,
@@ -336,6 +353,33 @@ export const SAMPLE_BUSINESS_JSON = {
       step: 5,
       note: 'Paneer main, dal, jeera rice, 2 rotis & sweet',
     },
+    {
+      id: 'bulk-butter-chicken',
+      category: 'Main Course',
+      name: 'Butter Chicken',
+      diet: 'non-veg',
+      jainAvailable: false,
+      unitLabel: 'plate',
+      rate: 0,
+      minQty: 1,
+      step: 1,
+      variants: [
+        { id: 'half', label: 'Half', rate: 130 },
+        { id: 'full', label: 'Full', rate: 250 },
+      ],
+    },
+    {
+      id: 'bulk-water-bottle',
+      category: 'Drinks',
+      name: 'Water Bottle',
+      diet: 'veg',
+      jainAvailable: true,
+      unitLabel: 'bottle',
+      rate: 0,
+      priceLabel: 'MRP',
+      minQty: 1,
+      step: 1,
+    },
   ],
   addOns: [
     {
@@ -404,20 +448,39 @@ TOP-LEVEL BUSINESS FIELDS:
 - "displayPhone": string (max 24 chars). Phone number formatted as shown in source, or "".
 - "whatsappNumber": string (digits only WITH country code, max 20 chars). For a 10-digit Indian mobile number, prefix "91" (e.g. "919845012345"). If no phone/WhatsApp in source, use "".
 - "disclaimer": string (max 300 chars). Terms/conditions/notes from source, or "".
-- "slipLanguage": "en" | "hinglish" | "hi". Use "en" unless source explicitly asks for Hindi ("hi") or Hinglish ("hinglish").
+- "slipLanguage": "en" | "hi" | "hinglish".
+  * PREFER PURE "en" (English) OR PURE "hi" (हिन्दी).
+  * If the source menu is written in Hindi/Devanagari script, set "slipLanguage": "hi" and keep ALL menu names, categories, and variant labels in exact Hindi Devanagari script (do NOT transliterate to Hinglish/English).
+  * If the source menu is written in English, set "slipLanguage": "en" and keep all names in English.
+  * Use "hinglish" ONLY if I explicitly ask for Hinglish.
 - "themePreset": one of "forest" | "apple" | "doodle" | "noir" | "royal" | "zen" | "receipt" | "pastel" | "brutal" | "olive" | "terracotta" | "slate" | "saffron" | "obsidian". Default "forest" unless requested.
 - "customAccent": "" (or "#RRGGBB" hex ONLY if an exact brand color is specified).
 - "isPublished": boolean. Set false if phone, city, or menu prices are missing; set true only if ready to publish.
 
+SECTION CUSTOMIZER ("slipSections" — all boolean flags, omit or set true by default):
+Use these toggles to match what the customer actually needs:
+- "showHeader": boolean (brand name & city top bar; set false if user wants header removed / ultra-clean menu-only view)
+- "showPhotosButton": boolean (Photos button inside header)
+- "showCallButton": boolean (Call button inside header)
+- "showGuestCount": boolean (guest count stepper card; set false for direct per-item/restaurant/rate-card menus)
+- "showDietFilter": boolean (Veg / Non-Veg / Jain toggle; set false if unnecessary or user wants minimal menu)
+- "showOrderModeTabs": boolean (Per-Plate vs Menu switcher tabs — only relevant for "hybrid")
+- "showPackages": boolean (package cards section; set false for no-package direct menu views)
+- "showAddOns": boolean (add-ons accordion; set false if no add-ons)
+- "showSearch": boolean (search bar toggle above menu items)
+- "showBottomBar": boolean (sticky Review & Send WhatsApp bar; set false for pure read-only digital rate cards)
+- "showFooter": boolean (Reset / Menuslip credit footer; set false for ultra-clean menu-only view)
+- "menuExpandAll": boolean (true = show all categories expanded like a printed rate card; false = accordion)
+
 BUSINESS MODEL & PRICING RULES:
 - "catalogType":
   * "packages" -> Caterer sells per-plate / per-guest tiered menus (e.g. Silver/Gold, Buffet, Thali, Sadhya).
-  * "bulk" -> Caterer sells by kg, tray, handi, litre, box, dozen, or piece (no per-plate packages).
-  * "hybrid" -> Caterer offers BOTH per-plate packages AND bulk/by-kg/meal-box items.
+  * "bulk" -> Direct per-product menu OR bulk/by-kg/tray/box/rate card with NO packages (e.g. restaurants, biryani by kg, half/full rate cards, sweet shops, halwai, meal boxes).
+  * "hybrid" -> Caterer offers BOTH per-plate packages AND direct per-product / bulk items.
 - "operatingMode":
   * "A" -> Exact prices are given in the source.
-  * "B" -> Source says "approx / starting from / range".
-  * "C" -> NO prices are given in the source ("quote on request / call for price").
+  * "B" -> NO prices are given in the source ("quote on request / call for price").
+  * "C" -> Source says "approx / starting from / range".
 - "rangeVariance": number between 0.01 and 0.25 (default 0.05).
 - "taxInclusive": boolean. true ONLY if source explicitly says "inclusive of GST / all-inclusive"; otherwise false.
 - "taxRate": number between 0 and 0.30 (e.g. 0.05 for 5% GST, 0.18 for 18% GST). Use 0 if GST/tax is NOT mentioned in source.
@@ -461,17 +524,21 @@ Each dish object:
 - "premiumUpgradePerGuest": number (OPTIONAL — include ONLY if dish has an explicit extra Rs/guest surcharge).
 - "note": string (max 120 chars, OPTIONAL — include ONLY if description exists in source).
 
-BULK / BY-KG / TRAY / MEAL-BOX ITEMS ("bulkItems", max 120 items — set [] if catalogType is "packages"):
-Each bulk item object:
-- "id": unique lowercase slug (e.g. "bulk-chicken-biryani")
-- "category": string (max 48 chars, e.g. "Biryani & Pulao", "Curries", "Meal Boxes")
-- "name": string (max 80 chars)
+DIRECT PER-PRODUCT / BULK / RATE-CARD ITEMS ("bulkItems", max 120 items — set [] if catalogType is "packages"):
+Each item object:
+- "id": unique lowercase slug (e.g. "bulk-butter-chicken")
+- "category": string (max 48 chars, preserve exact language/script from source, e.g. "Main Course" or "चिकन मेन कोर्स")
+- "name": string (max 80 chars, preserve exact language/script from source)
 - "diet": "veg" | "non-veg" | "egg"
 - "jainAvailable": boolean (true ONLY if explicitly Jain; else false)
-- "unitLabel": string (max 24 chars, e.g. "kg", "tray", "box", "handi", "litre", "piece", "dozen")
-- "rate": number >= 0 (price per unit; 0 if not listed)
+- "unitLabel": string (max 24 chars, e.g. "plate", "kg", "tray", "box", "handi", "litre", "piece", "bottle")
+- "rate": number >= 0 (price per unit; use 0 if using "variants" or "priceLabel": "MRP" or price is not listed)
+- "priceLabel": string (max 24 chars, OPTIONAL — e.g. "MRP" or "Market Rate" when item has no fixed numeric price)
+- "variants": array (max 6, OPTIONAL — use for Half/Full, piece counts, or weight options like 250g / 500g / 1kg):
+  [{ "id": "half", "label": "Half" (or "हाफ"), "rate": 130 }, { "id": "full", "label": "Full" (or "फुल"), "rate": 250 }]
+  Each variant may also include optional "priceLabel": "MRP" with "rate": 0.
 - "minQty": number >= 0.25 (minimum order qty from source, default 1)
-- "step": number >= 0.25 (increment step, e.g. 0.5 for kg, 1 for tray/box, 5 for bulk boxes)
+- "step": number >= 0.25 (increment step, default 1; use 0.5 for half-kg steps)
 - "servesHint": string (max 60 chars, OPTIONAL — e.g. "Serves 6-8", ONLY if stated in source)
 - "note": string (max 120 chars, OPTIONAL — ONLY if stated in source)
 
@@ -931,8 +998,36 @@ export function parseBusinessJson(
       const diet = normalizeDiet(obj.diet);
       const servesHint = asString(obj.servesHint, '').slice(0, 60);
       const note = asString(obj.note ?? obj.description, '').slice(0, 120);
+      const priceLabel = asString(obj.priceLabel, '').slice(0, 24);
+      const variants: BulkItemVariant[] = Array.isArray(obj.variants)
+        ? obj.variants
+            .slice(0, 6)
+            .map((vRaw, vIdx) => {
+              const vObj = asRecord(vRaw);
+              if (!vObj) return null;
+              const label = asString(vObj.label ?? vObj.name ?? vObj.size, '').slice(0, 32);
+              if (!label) return null;
+              const vPriceLabel = asString(vObj.priceLabel, '').slice(0, 24);
+              const rawId = asString(vObj.id, '')
+                .replace(/::/g, '-')
+                .slice(0, 32);
+              const autoId =
+                label
+                  .toLowerCase()
+                  .replace(/[^a-z0-9\u0900-\u097f]+/g, '-')
+                  .replace(/^-+|-+$/g, '')
+                  .slice(0, 20) || `v-${vIdx + 1}`;
+              return {
+                id: rawId || `${autoId}-${vIdx + 1}`,
+                label,
+                rate: Math.max(0, Math.round(asNumber(vObj.rate ?? vObj.price, 0))),
+                ...(vPriceLabel ? { priceLabel: vPriceLabel } : {}),
+              };
+            })
+            .filter((v): v is BulkItemVariant => v !== null)
+        : [];
       parsedBulk.push({
-        id,
+        id: id.replace(/::/g, '-'),
         category: asString(obj.category, 'Specials').slice(0, 48),
         name,
         diet,
@@ -940,8 +1035,10 @@ export function parseBusinessJson(
           typeof obj.jainAvailable === 'boolean' && diet === 'veg'
             ? obj.jainAvailable
             : false,
-        unitLabel: asString(obj.unitLabel ?? obj.unit, 'kg').slice(0, 24),
+        unitLabel: asString(obj.unitLabel ?? obj.unit, 'plate').slice(0, 24),
         rate: Math.max(0, Math.round(asNumber(obj.rate ?? obj.price, 0))),
+        ...(priceLabel ? { priceLabel } : {}),
+        ...(variants.length > 0 ? { variants } : {}),
         minQty: Math.max(0.25, asNumber(obj.minQty, 1)),
         step: Math.max(0.25, asNumber(obj.step, 1)),
         ...(servesHint ? { servesHint } : {}),
@@ -960,6 +1057,14 @@ export function parseBusinessJson(
         : existingMatch
           ? base.slipLanguage ?? 'en'
           : 'en';
+
+  const slipSections: SlipSections =
+    root.slipSections !== undefined
+      ? {
+          ...(existingMatch?.slipSections ?? {}),
+          ...sanitizeSlipSections(root.slipSections),
+        }
+      : existingMatch?.slipSections ?? {};
 
   const serviceWindowNote =
     root.serviceWindowNote !== undefined
@@ -1030,6 +1135,7 @@ export function parseBusinessJson(
           ? Boolean(base.allowMultiSession)
           : false,
     slipLanguage,
+    slipSections,
     bulkItems,
     isPublished,
     packages,
@@ -1053,11 +1159,11 @@ export function parseBusinessJson(
     );
   }
 
-  if (catalogType !== 'bulk' && packages.length === 0) {
-    warnings.push('No packages were found in JSON — add packages or switch Catering Model to Bulk.');
+  if (catalogType !== 'bulk' && slipSections.showPackages !== false && packages.length === 0) {
+    warnings.push('No packages were found in JSON — add packages or switch Catering Model to Direct Menu / Per-Item.');
   }
   if (catalogType === 'bulk' && bulkItems.length === 0) {
-    warnings.push('Catalog type is Bulk, but bulkItems is empty — add items in Bulk Menu.');
+    warnings.push('Catalog type is Direct Menu / Per-Item, but bulkItems is empty — add items in Menu & Rates.');
   }
 
   const validSlotCategoryIds = new Set<string>();
@@ -1081,13 +1187,13 @@ export function parseBusinessJson(
     );
   }
 
-  if (operatingMode !== 'C') {
+  if (operatingMode !== 'B') {
     const zeroRatePackages = packages.filter((p) =>
       p.slabs.every((s) => s.rate === 0)
     );
     if (zeroRatePackages.length > 0) {
       warnings.push(
-        `${zeroRatePackages.length} package${zeroRatePackages.length === 1 ? '' : 's'} have ₹0 rate — fill in actual prices or switch to Mode C (Request Quote).`
+        `${zeroRatePackages.length} package${zeroRatePackages.length === 1 ? '' : 's'} have ₹0 rate — fill in actual prices or switch to Mode B (Hidden / Quote).`
       );
     }
   }

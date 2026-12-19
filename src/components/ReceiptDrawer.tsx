@@ -620,29 +620,42 @@ export function ReceiptDrawer({
                     </div>
                   ) : (
                     <div className="divide-y divide-[var(--slip-divider)] border-y border-[var(--slip-divider)] text-[13px]">
-                      {(estimate.selectedBulkItems ?? []).map((entry) => (
-                        <div
-                          key={entry.item.id}
-                          className="flex items-center justify-between gap-2 py-2"
-                        >
-                          <div className="min-w-0 flex-1">
-                            <p className="font-medium text-[var(--ink-primary)]">
-                              {entry.item.name}
-                            </p>
-                            <p className="text-[12px] text-[var(--ink-secondary)] tabular-nums">
-                              {formatQty(entry.quantity)} {entry.item.unitLabel}
-                              {config.operatingMode === 'A' && entry.item.rate > 0
-                                ? ` × ${formatINR(entry.item.rate)}`
-                                : ''}
-                            </p>
+                      {(estimate.selectedBulkItems ?? []).map((entry) => {
+                        const isMrpOnly = Boolean(entry.priceLabel && entry.unitRate === 0);
+                        return (
+                          <div
+                            key={entry.key}
+                            className="flex items-center justify-between gap-2 py-2"
+                          >
+                            <div className="min-w-0 flex-1">
+                              <p className="font-medium text-[var(--ink-primary)]">
+                                {entry.item.name}
+                                {entry.variantLabel ? (
+                                  <span className="ml-1.5 text-[12px] font-normal text-[var(--ink-secondary)]">
+                                    ({entry.variantLabel})
+                                  </span>
+                                ) : null}
+                              </p>
+                              <p className="text-[12px] text-[var(--ink-secondary)] tabular-nums">
+                                {formatQty(entry.quantity)}
+                                {entry.variantLabel ? '' : ` ${entry.item.unitLabel}`}
+                                {config.operatingMode === 'A' && !isMrpOnly && entry.unitRate > 0
+                                  ? ` × ${formatINR(entry.unitRate)}`
+                                  : ''}
+                              </p>
+                            </div>
+                            {config.operatingMode === 'A' && (
+                              <span className="shrink-0 font-medium tabular-nums text-[var(--ink-primary)]">
+                                {isMrpOnly
+                                  ? entry.priceLabel
+                                  : entry.subtotal > 0
+                                    ? formatINR(entry.subtotal)
+                                    : ''}
+                              </span>
+                            )}
                           </div>
-                          {config.operatingMode === 'A' && entry.subtotal > 0 && (
-                            <span className="shrink-0 font-medium tabular-nums text-[var(--ink-primary)]">
-                              {formatINR(entry.subtotal)}
-                            </span>
-                          )}
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   )}
                 </>

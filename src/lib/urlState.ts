@@ -137,8 +137,17 @@ function decodeTokenToSelection(
       parsed.bk && typeof parsed.bk === 'object'
         ? Object.fromEntries(
             Object.entries(parsed.bk).filter(([k, v]) => {
-              const item = validBulkMap.get(k);
-              if (!item || typeof v !== 'number' || !Number.isFinite(v) || v <= 0) {
+              if (typeof v !== 'number' || !Number.isFinite(v) || v <= 0) {
+                return false;
+              }
+              const sep = k.indexOf('::');
+              const itemId = sep === -1 ? k : k.slice(0, sep);
+              const variantId = sep === -1 ? undefined : k.slice(sep + 2);
+              const item = validBulkMap.get(itemId);
+              if (!item) return false;
+              if (variantId) {
+                if (!item.variants?.some((vr) => vr.id === variantId)) return false;
+              } else if (item.variants && item.variants.length > 0) {
                 return false;
               }
               if (diet === 'veg' && item.diet !== 'veg') return false;

@@ -40,6 +40,10 @@ export interface SlipStrings {
   dishesUnit: string;
   itemsUnit: string;
   perPlate: string;
+  addLabel: string;
+  menuTitle: string;
+  noItemsFound: string;
+  clearSearch: string;
 }
 
 const DICTIONARIES: Record<SlipLanguage, SlipStrings> = {
@@ -83,6 +87,10 @@ const DICTIONARIES: Record<SlipLanguage, SlipStrings> = {
     dishesUnit: 'dishes',
     itemsUnit: 'items',
     perPlate: '/plate',
+    addLabel: 'Add',
+    menuTitle: 'Menu',
+    noItemsFound: 'No matching items found.',
+    clearSearch: 'Clear search',
   },
   hinglish: {
     photos: 'Photos',
@@ -124,6 +132,10 @@ const DICTIONARIES: Record<SlipLanguage, SlipStrings> = {
     dishesUnit: 'dishes',
     itemsUnit: 'items',
     perPlate: '/plate',
+    addLabel: 'Add',
+    menuTitle: 'Menu',
+    noItemsFound: 'Koi item nahi mila.',
+    clearSearch: 'Search hatayein',
   },
   hi: {
     photos: 'फ़ोटो',
@@ -139,17 +151,17 @@ const DICTIONARIES: Record<SlipLanguage, SlipStrings> = {
     jain: 'जैन',
     eventDateArea: 'समारोह · तारीख · पता',
     perPlateTab: 'प्रति-प्लेट पैकेज',
-    bulkBoxesTab: 'किलो / ट्रे / बॉक्स',
+    bulkBoxesTab: 'मेनू / रेट कार्ड',
     packageHeading: 'पैकेज चुनें',
     selectMenuHeading: 'मेनू चुनें',
-    bulkMenuHeading: 'किलो / बॉक्स मेनू',
+    bulkMenuHeading: 'मेनू',
     alwaysIncluded: 'पैकेज में शामिल',
     addOnsHeading: 'अतिरिक्त सेवाएं',
     searchDishes: 'व्यंजन खोजें...',
-    searchBulkItems: 'बिरयानी, किलो ट्रे, बॉक्स खोजें...',
+    searchBulkItems: 'मेनू में खोजें...',
     reviewAndSend: 'स्लिप देखें और भेजें',
     reviewSlipTitle: 'आपकी ऑर्डर स्लिप',
-    sendOnWhatsApp: 'WhatsApp पर भेजें',
+    sendOnWhatsApp: 'व्हाट्सएप पर भेजें',
     shareWithFamily: 'परिवार को भेजें',
     copyLink: 'लिंक कॉपी करें',
     copied: 'कॉपी हो गया',
@@ -157,7 +169,7 @@ const DICTIONARIES: Record<SlipLanguage, SlipStrings> = {
     estimateLabel: 'अनुमानित खर्च',
     estimatedRangeLabel: 'अनुमानित रेंज',
     customQuoteLabel: 'कस्टम कोटेशन',
-    quoteOnWhatsApp: 'रेट WhatsApp पर',
+    quoteOnWhatsApp: 'रेट व्हाट्सएप पर',
     approxRange: 'लगभग',
     minShort: 'न्यूनतम',
     addAnotherFunction: 'अन्य समारोह / भोजन जोड़ें',
@@ -165,6 +177,10 @@ const DICTIONARIES: Record<SlipLanguage, SlipStrings> = {
     dishesUnit: 'व्यंजन',
     itemsUnit: 'आइटम',
     perPlate: '/प्लेट',
+    addLabel: 'जोड़ें',
+    menuTitle: 'मेनू',
+    noItemsFound: 'कोई आइटम नहीं मिला।',
+    clearSearch: 'खोज हटाएं',
   },
 };
 

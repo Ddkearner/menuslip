@@ -3,6 +3,7 @@ import { Calendar, Image, Minus, Plus } from 'lucide-react';
 import { getSlipStrings } from '../lib/slipI18n';
 import { configHasNonVegOrEgg } from '../lib/urlState';
 import { formatEventDate } from '../lib/whatsapp';
+import { resolveSlipSections, type ResolvedSlipSections } from '../lib/slipSections';
 import type {
   CatererConfig,
   DietPreference,
@@ -16,6 +17,7 @@ interface SlipHeaderAndEventProps {
   context: EventContext;
   orderMode: OrderMode;
   estimate: EstimateBreakdown;
+  sections?: ResolvedSlipSections;
   onUpdateContext: (patch: Partial<EventContext>) => void;
   onChangeOrderMode: (mode: OrderMode) => void;
   onOpenPhotos: () => void;
@@ -30,11 +32,13 @@ export function SlipHeaderAndEvent({
   context,
   orderMode,
   estimate,
+  sections: sectionsProp,
   onUpdateContext,
   onChangeOrderMode,
   onOpenPhotos,
   onOpenEventDetails,
 }: SlipHeaderAndEventProps) {
+  const sections = sectionsProp ?? resolveSlipSections(config.slipSections);
   const strings = getSlipStrings(config.slipLanguage);
   const [guestInput, setGuestInput] = useState(String(context.guestCount));
 
@@ -122,46 +126,57 @@ export function SlipHeaderAndEvent({
   const canDecreaseGuests = context.guestCount > MIN_GUESTS;
   const canIncreaseGuests = context.guestCount < MAX_GUESTS;
 
+  const showControlsCard = sections.showGuestCount || sections.showDietFilter;
+  const showModeTabs =
+    sections.showOrderModeTabs &&
+    config.catalogType === 'hybrid' &&
+    (config.bulkItems?.length ?? 0) > 0;
+
   return (
     <header className="space-y-3.5">
       {/* Quiet Top Bar: Brand + Photos + Call */}
-      <div className="flex items-start justify-between gap-3 border-b border-[var(--slip-border)] bg-[var(--slip-surface)] px-4 py-3.5">
-        <div className="min-w-0 flex-1">
-          <h1 className="font-serif-brand line-clamp-2 break-words text-[18px] sm:text-[20px] leading-[1.2] font-medium tracking-[-0.01em] text-[var(--ink-primary)]">
-            {config.brandName}
-          </h1>
-          {config.city && (
-            <p className="mt-0.5 truncate text-[12px] text-[var(--ink-secondary)]">
-              {config.city}
-            </p>
+      {sections.showHeader && (
+        <div className="flex items-start justify-between gap-3 border-b border-[var(--slip-border)] bg-[var(--slip-surface)] px-4 py-3.5">
+          <div className="min-w-0 flex-1">
+            <h1 className="font-serif-brand line-clamp-2 break-words text-[18px] sm:text-[20px] leading-[1.2] font-medium tracking-[-0.01em] text-[var(--ink-primary)]">
+              {config.brandName}
+            </h1>
+            {config.city && (
+              <p className="mt-0.5 truncate text-[12px] text-[var(--ink-secondary)]">
+                {config.city}
+              </p>
+            )}
+          </div>
+
+          {(sections.showPhotosButton || sections.showCallButton) && (
+            <div className="flex items-center gap-2 shrink-0 pt-0.5">
+              {sections.showPhotosButton &&
+                Math.max(config.gallery.length, config.galleryCount ?? 0) > 0 && (
+                  <button
+                    type="button"
+                    onClick={onOpenPhotos}
+                    className="slip-tap inline-flex h-[34px] items-center gap-1.5 rounded-[6px] border border-[var(--slip-border)] bg-[var(--slip-surface)] px-2.5 sm:px-3 text-[13px] font-medium text-[var(--ink-primary)] whitespace-nowrap cursor-pointer"
+                  >
+                    <Image className="h-3.5 w-3.5 text-[var(--ink-secondary)]" aria-hidden="true" />
+                    <span>{strings.photos}</span>
+                  </button>
+                )}
+              {sections.showCallButton && hasCallablePhone && (
+                <a
+                  href={`tel:${config.displayPhone.replace(/\s+/g, '')}`}
+                  className="slip-tap inline-flex h-[34px] items-center justify-center rounded-[6px] border border-[var(--slip-border)] bg-[var(--slip-surface)] px-2.5 sm:px-3 text-[13px] font-medium text-[var(--ink-primary)] whitespace-nowrap"
+                >
+                  {strings.call}
+                </a>
+              )}
+            </div>
           )}
         </div>
+      )}
 
-        <div className="flex items-center gap-2 shrink-0 pt-0.5">
-          {Math.max(config.gallery.length, config.galleryCount ?? 0) > 0 && (
-            <button
-              type="button"
-              onClick={onOpenPhotos}
-              className="slip-tap inline-flex h-[34px] items-center gap-1.5 rounded-[6px] border border-[var(--slip-border)] bg-[var(--slip-surface)] px-2.5 sm:px-3 text-[13px] font-medium text-[var(--ink-primary)] whitespace-nowrap cursor-pointer"
-            >
-              <Image className="h-3.5 w-3.5 text-[var(--ink-secondary)]" aria-hidden="true" />
-              <span>{strings.photos}</span>
-            </button>
-          )}
-          {hasCallablePhone && (
-            <a
-              href={`tel:${config.displayPhone.replace(/\s+/g, '')}`}
-              className="slip-tap inline-flex h-[34px] items-center justify-center rounded-[6px] border border-[var(--slip-border)] bg-[var(--slip-surface)] px-2.5 sm:px-3 text-[13px] font-medium text-[var(--ink-primary)] whitespace-nowrap"
-            >
-              {strings.call}
-            </a>
-          )}
-        </div>
-      </div>
-
-      {/* Hybrid Order Mode Switcher (Only shown when caterer offers BOTH Packages and Bulk/Boxes) */}
-      {config.catalogType === 'hybrid' && (config.bulkItems?.length ?? 0) > 0 && (
-        <div className="mx-3.5">
+      {/* Hybrid Order Mode Switcher */}
+      {showModeTabs && (
+        <div className={`mx-3.5 ${!sections.showHeader ? 'pt-3.5' : ''}`}>
           <div
             role="tablist"
             aria-label="Order style"
@@ -198,8 +213,13 @@ export function SlipHeaderAndEvent({
       )}
 
       {/* Calm 2-Row Card: Guests & Diet */}
-      <div className="mx-3.5 rounded-[8px] border border-[var(--slip-border)] bg-[var(--slip-surface)] px-4 py-3.5">
-        {!isSplitActive ? (
+      {showControlsCard && (
+        <div
+          className={`mx-3.5 rounded-[8px] border border-[var(--slip-border)] bg-[var(--slip-surface)] px-4 py-3.5 ${
+            !sections.showHeader && !showModeTabs ? 'mt-3.5' : ''
+          }`}
+        >
+        {sections.showGuestCount && (!isSplitActive ? (
           <div className="flex items-center justify-between gap-3">
             <div>
               <label
@@ -371,54 +391,62 @@ export function SlipHeaderAndEvent({
               </div>
             </div>
           </div>
-        )}
+        ))}
 
         {/* Unified Segmented Diet Control */}
-        <div className="mt-3.5 flex items-center justify-between gap-3 border-t border-[var(--slip-divider)] pt-3.5">
-          <span className="text-[15px] font-medium text-[var(--ink-primary)]">
-            {strings.food}
-          </span>
-          {availableDietOptions.length > 1 ? (
-            <div
-              role="group"
-              aria-label="Dietary preference"
-              className="inline-flex rounded-[6px] border border-[var(--slip-border)] bg-[var(--desk-bg)] p-0.5"
-            >
-              {availableDietOptions.map((opt) => {
-                const active = context.diet === opt.value;
-                return (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() =>
-                      onUpdateContext({
-                        diet: opt.value,
-                        ...(opt.value !== 'veg-nonveg'
-                          ? { vegGuests: undefined, nonVegGuests: undefined }
-                          : {}),
-                      })
-                    }
-                    className={`slip-tap h-[32px] rounded-[5px] px-3 text-[13px] whitespace-nowrap cursor-pointer ${
-                      active
-                        ? 'bg-[var(--slip-surface)] font-semibold text-[var(--accent)] shadow-xs'
-                        : 'text-[var(--ink-secondary)]'
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                );
-              })}
-            </div>
-          ) : (
-            <span className="text-[13px] font-medium text-[var(--ink-secondary)]">
-              {!hasNonVegOrEgg ? strings.pureVeg : 'All'}
+        {sections.showDietFilter && (
+          <div
+            className={`flex items-center justify-between gap-3 ${
+              sections.showGuestCount
+                ? 'mt-3.5 border-t border-[var(--slip-divider)] pt-3.5'
+                : ''
+            }`}
+          >
+            <span className="text-[15px] font-medium text-[var(--ink-primary)]">
+              {strings.food}
             </span>
-          )}
-        </div>
+            {availableDietOptions.length > 1 ? (
+              <div
+                role="group"
+                aria-label="Dietary preference"
+                className="inline-flex rounded-[6px] border border-[var(--slip-border)] bg-[var(--desk-bg)] p-0.5"
+              >
+                {availableDietOptions.map((opt) => {
+                  const active = context.diet === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() =>
+                        onUpdateContext({
+                          diet: opt.value,
+                          ...(opt.value !== 'veg-nonveg'
+                            ? { vegGuests: undefined, nonVegGuests: undefined }
+                            : {}),
+                        })
+                      }
+                      className={`slip-tap h-[32px] rounded-[5px] px-3 text-[13px] whitespace-nowrap cursor-pointer ${
+                        active
+                          ? 'bg-[var(--slip-surface)] font-semibold text-[var(--accent)] shadow-xs'
+                          : 'text-[var(--ink-secondary)]'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
+              <span className="text-[13px] font-medium text-[var(--ink-secondary)]">
+                {!hasNonVegOrEgg ? strings.pureVeg : 'All'}
+              </span>
+            )}
+          </div>
+        )}
 
         {/* Quiet 1-tap toggle to split Veg / Non-Veg plates when enabled by caterer */}
-        {canOfferSplitDiet && !isSplitActive && (
+        {sections.showGuestCount && canOfferSplitDiet && !isSplitActive && (
           <div className="mt-2.5 flex justify-end">
             <button
               type="button"
@@ -458,7 +486,8 @@ export function SlipHeaderAndEvent({
             </span>
           </button>
         )}
-      </div>
+        </div>
+      )}
     </header>
   );
 }

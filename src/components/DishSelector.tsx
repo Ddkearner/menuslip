@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { ArrowRight, Check, ChevronDown, Search, X } from 'lucide-react';
 import { formatINR } from '../lib/calculator';
 import { getSlipStrings } from '../lib/slipI18n';
+import { resolveSlipSections, type ResolvedSlipSections } from '../lib/slipSections';
 import type {
   CatererConfig,
   DietPreference,
@@ -16,6 +17,7 @@ interface DishSelectorProps {
   contextDiet: DietPreference;
   selectedDishIds: string[];
   estimate: EstimateBreakdown;
+  sections?: ResolvedSlipSections;
   onToggleDish: (dish: DishItem) => void;
 }
 
@@ -97,12 +99,15 @@ export function DishSelector({
   contextDiet,
   selectedDishIds,
   estimate,
+  sections: sectionsProp,
   onToggleDish,
 }: DishSelectorProps) {
+  const sections = sectionsProp ?? resolveSlipSections(config.slipSections);
   const strings = getSlipStrings(config.slipLanguage);
   const [openSlotId, setOpenSlotId] = useState<string | null>(
     () => activePackage.slots[0]?.categoryId ?? null
   );
+  const [collapsedSlots, setCollapsedSlots] = useState<Set<string>>(() => new Set());
   const [showSearch, setShowSearch] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [strictNoticeSlotId, setStrictNoticeSlotId] = useState<string | null>(null);
@@ -195,27 +200,29 @@ export function DishSelector({
           {strings.selectMenuHeading}
         </h2>
 
-        <button
-          type="button"
-          onClick={() => {
-            setShowSearch((prev) => {
-              if (prev) setSearchQuery('');
-              return !prev;
-            });
-          }}
-          aria-label={showSearch ? 'Close search' : 'Search menu'}
-          className="inline-flex h-[28px] items-center gap-1 text-[12px] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] cursor-pointer"
-        >
-          {showSearch ? (
-            <X className="h-3.5 w-3.5" aria-hidden="true" />
-          ) : (
-            <Search className="h-3.5 w-3.5" aria-hidden="true" />
-          )}
-          <span>{showSearch ? 'Close' : 'Search'}</span>
-        </button>
+        {sections.showSearch && (
+          <button
+            type="button"
+            onClick={() => {
+              setShowSearch((prev) => {
+                if (prev) setSearchQuery('');
+                return !prev;
+              });
+            }}
+            aria-label={showSearch ? 'Close search' : 'Search menu'}
+            className="inline-flex h-[28px] items-center gap-1 text-[12px] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] cursor-pointer"
+          >
+            {showSearch ? (
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+            ) : (
+              <Search className="h-3.5 w-3.5" aria-hidden="true" />
+            )}
+            <span>{showSearch ? '×' : strings.searchDishes.replace('...', '')}</span>
+          </button>
+        )}
       </div>
 
-      {showSearch && (
+      {sections.showSearch && showSearch && (
         <div className="mb-2.5">
           <input
             type="search"
@@ -272,17 +279,30 @@ export function DishSelector({
             const selectedCount = breakdown?.selectedDishes.length ?? 0;
             const isSlotFull = selectedCount >= slot.limit;
             const showStrictReminder = strictNoticeSlotId === slot.categoryId;
-            const isExpanded = Boolean(normalizedQuery) || openSlotId === slot.categoryId;
+            const isExpanded =
+              Boolean(normalizedQuery) ||
+              (sections.menuExpandAll
+                ? !collapsedSlots.has(slot.categoryId)
+                : openSlotId === slot.categoryId);
 
             return (
               <div key={slot.categoryId}>
                 <button
                   type="button"
-                  onClick={() =>
-                    setOpenSlotId((prev) =>
-                      prev === slot.categoryId ? null : slot.categoryId
-                    )
-                  }
+                  onClick={() => {
+                    if (sections.menuExpandAll) {
+                      setCollapsedSlots((prev) => {
+                        const next = new Set(prev);
+                        if (next.has(slot.categoryId)) next.delete(slot.categoryId);
+                        else next.add(slot.categoryId);
+                        return next;
+                      });
+                    } else {
+                      setOpenSlotId((prev) =>
+                        prev === slot.categoryId ? null : slot.categoryId
+                      );
+                    }
+                  }}
                   aria-expanded={isExpanded}
                   className="flex min-h-[54px] w-full items-center justify-between gap-3 bg-[var(--slip-surface)] px-4 py-3 text-left transition-colors hover:bg-[var(--slip-highlight)] cursor-pointer"
                 >

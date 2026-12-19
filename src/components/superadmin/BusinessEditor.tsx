@@ -26,6 +26,7 @@ import type {
   AddOnItem,
   AddOnType,
   BulkCatalogItem,
+  BulkItemVariant,
   CatalogType,
   CatererBusiness,
   DishDiet,
@@ -36,6 +37,7 @@ import type {
 } from '../../types/menuslip';
 import { StaffPrefillBuilder } from '../portal/StaffPrefillBuilder';
 import { GalleryEditorSection } from './GalleryEditorSection';
+import { SectionCustomizerCard } from './SectionCustomizerCard';
 
 const MAX_PACKAGES = 8;
 const MAX_DISHES = 150;
@@ -317,10 +319,12 @@ export function BusinessEditor({
   const [newBulkCategory, setNewBulkCategory] = useState('Biryani & Pulao');
   const [newBulkDiet, setNewBulkDiet] = useState<DishDiet>('veg');
   const [newBulkJain, setNewBulkJain] = useState(true);
-  const [newBulkUnit, setNewBulkUnit] = useState('kg');
+  const [newBulkUnit, setNewBulkUnit] = useState('plate');
   const [newBulkRate, setNewBulkRate] = useState('');
+  const [newBulkPriceLabel, setNewBulkPriceLabel] = useState('');
+  const [newBulkVariantsText, setNewBulkVariantsText] = useState('');
   const [newBulkMinQty, setNewBulkMinQty] = useState('1');
-  const [newBulkStep, setNewBulkStep] = useState('0.5');
+  const [newBulkStep, setNewBulkStep] = useState('1');
   const [newBulkServes, setNewBulkServes] = useState('');
   const [newBulkNote, setNewBulkNote] = useState('');
 
@@ -338,9 +342,9 @@ export function BusinessEditor({
   const visibleSteps = useMemo(() => {
     const dishLabel =
       business.catalogType === 'bulk'
-        ? 'Bulk Menu'
+        ? 'Menu & Rates'
         : business.catalogType === 'hybrid'
-          ? 'Menu & Bulk'
+          ? 'Menu & Rates'
           : 'Dishes';
 
     if (portalMode) {
@@ -513,14 +517,40 @@ export function BusinessEditor({
     const rateNum = Number.parseInt(newBulkRate, 10);
     const minNum = Number.parseFloat(newBulkMinQty);
     const stepNum = Number.parseFloat(newBulkStep);
+    const parsedVariants: BulkItemVariant[] = newBulkVariantsText
+      .split(',')
+      .map((part) => part.trim())
+      .filter(Boolean)
+      .slice(0, 6)
+      .map((part, idx) => {
+        const [rawLabel, rawPrice] = part.split(':').map((s) => s.trim());
+        const num = Number.parseInt(rawPrice ?? '', 10);
+        const isNumeric = Number.isFinite(num) && /^\d+$/.test(rawPrice ?? '');
+        const label = rawLabel || `Option ${idx + 1}`;
+        const slugId =
+          label
+            .toLowerCase()
+            .replace(/[^a-z0-9\u0900-\u097f]+/g, '-')
+            .replace(/^-+|-+$/g, '')
+            .slice(0, 20) || `v-${idx + 1}`;
+        return {
+          id: `${slugId}-${idx + 1}`,
+          label: label.slice(0, 32),
+          rate: isNumeric ? Math.max(0, num) : 0,
+          ...(!isNumeric && rawPrice ? { priceLabel: rawPrice.slice(0, 24) } : {}),
+        };
+      });
+    const cleanPriceLabel = newBulkPriceLabel.trim().slice(0, 24);
     const item: BulkCatalogItem = {
       id: `bulk-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
       category: newBulkCategory.trim() || 'Specials',
       name: trimmed,
       diet: newBulkDiet,
       jainAvailable: newBulkDiet === 'veg' ? newBulkJain : false,
-      unitLabel: newBulkUnit.trim() || 'kg',
+      unitLabel: newBulkUnit.trim() || 'plate',
       rate: Number.isFinite(rateNum) && rateNum >= 0 ? rateNum : 0,
+      ...(cleanPriceLabel ? { priceLabel: cleanPriceLabel } : {}),
+      ...(parsedVariants.length > 0 ? { variants: parsedVariants } : {}),
       minQty: Number.isFinite(minNum) && minNum > 0 ? minNum : 1,
       step: Number.isFinite(stepNum) && stepNum > 0 ? stepNum : 1,
       ...(newBulkServes.trim() ? { servesHint: newBulkServes.trim() } : {}),
@@ -529,6 +559,8 @@ export function BusinessEditor({
     onChange({ ...business, bulkItems: [item, ...existing] });
     setNewBulkName('');
     setNewBulkRate('');
+    setNewBulkPriceLabel('');
+    setNewBulkVariantsText('');
     setNewBulkServes('');
     setNewBulkNote('');
   };
@@ -872,9 +904,9 @@ export function BusinessEditor({
                 <div className="mt-1.5 grid grid-cols-3 gap-2">
                   {(
                     [
-                      { id: 'en' as SlipLanguage, label: 'English' },
+                      { id: 'en' as SlipLanguage, label: 'Pure English' },
+                      { id: 'hi' as SlipLanguage, label: 'शुद्ध हिन्दी' },
                       { id: 'hinglish' as SlipLanguage, label: 'Hinglish' },
-                      { id: 'hi' as SlipLanguage, label: 'हिन्दी (Hindi)' },
                     ]
                   ).map((lang) => {
                     const active = (business.slipLanguage ?? 'en') === lang.id;
@@ -885,7 +917,7 @@ export function BusinessEditor({
                         onClick={() =>
                           onChange({ ...business, slipLanguage: lang.id })
                         }
-                        className={`sa-press h-[38px] rounded-[10px] text-[13px] cursor-pointer ${
+                        className={`sa-press h-[38px] rounded-[10px] text-[13px] whitespace-nowrap cursor-pointer ${
                           active
                             ? 'border-2 border-[#0071e3] bg-white font-semibold text-[#1d1d1f]'
                             : 'border border-[#e0e0e0] bg-[#fafafc] text-[#333333]'
@@ -1375,13 +1407,13 @@ export function BusinessEditor({
                     },
                     {
                       type: 'bulk' as CatalogType,
-                      title: 'Bulk / KG / Boxes',
-                      desc: 'Biryani by kg, trays, halwai & meal boxes',
+                      title: 'Direct Menu / Per-Item',
+                      desc: 'No packages — single price, Half/Full, kg, tray, box, or MRP',
                     },
                     {
                       type: 'hybrid' as CatalogType,
                       title: 'Hybrid (Both)',
-                      desc: 'Customers switch between packages & bulk',
+                      desc: 'Customers switch between packages & direct menu',
                     },
                   ]
                 ).map((opt) => {
@@ -1458,6 +1490,13 @@ export function BusinessEditor({
                 </label>
               </div>
             </div>
+
+            <SectionCustomizerCard
+              slipSections={business.slipSections}
+              onChange={(nextSections) =>
+                onChange({ ...business, slipSections: nextSections })
+              }
+            />
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               {(
@@ -2165,14 +2204,14 @@ export function BusinessEditor({
                   className="rounded-[18px] border border-[#e0e0e0] bg-white p-4 space-y-3"
                 >
                   <p className="text-[13px] font-semibold text-[#1d1d1f]">
-                    Add Bulk / By-KG / Meal Box Item ({(business.bulkItems ?? []).length}/{MAX_BULK_ITEMS})
+                    Add Menu Item / Direct Rate ({(business.bulkItems ?? []).length}/{MAX_BULK_ITEMS})
                   </p>
                   <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-12">
                     <input
                       type="text"
                       required
                       maxLength={80}
-                      placeholder="Item name (e.g. Chicken Dum Biryani, Executive Veg Meal Box)"
+                      placeholder="Item name (e.g. Butter Chicken, बटर चिकन)"
                       value={newBulkName}
                       onChange={(e) => setNewBulkName(e.target.value)}
                       className="sm:col-span-4 h-[40px] rounded-[10px] border border-[#e0e0e0] px-3 text-[14px]"
@@ -2180,7 +2219,7 @@ export function BusinessEditor({
                     <input
                       type="text"
                       maxLength={48}
-                      placeholder="Category (e.g. Biryani, Boxes, Sweets)"
+                      placeholder="Category (e.g. Main Course, स्टार्टर)"
                       value={newBulkCategory}
                       onChange={(e) => setNewBulkCategory(e.target.value)}
                       className="sm:col-span-3 h-[40px] rounded-[10px] border border-[#e0e0e0] px-3 text-[13px]"
@@ -2196,12 +2235,30 @@ export function BusinessEditor({
                     </select>
                     <input
                       type="number"
-                      required
                       min={0}
-                      placeholder="₹ Rate"
+                      placeholder="₹ Rate (0 if MRP/variants)"
                       value={newBulkRate}
                       onChange={(e) => setNewBulkRate(e.target.value)}
                       className="sm:col-span-3 h-[40px] rounded-[10px] border border-[#e0e0e0] px-3 text-[14px] tabular-nums"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-12">
+                    <input
+                      type="text"
+                      maxLength={240}
+                      placeholder="Variants (optional): Half:130, Full:250 or 250g:140, 500g:250, 1kg:550"
+                      value={newBulkVariantsText}
+                      onChange={(e) => setNewBulkVariantsText(e.target.value)}
+                      className="sm:col-span-8 h-[38px] rounded-[10px] border border-[#e0e0e0] px-3 text-[13px]"
+                    />
+                    <input
+                      type="text"
+                      maxLength={24}
+                      placeholder="Price label (e.g. MRP)"
+                      value={newBulkPriceLabel}
+                      onChange={(e) => setNewBulkPriceLabel(e.target.value)}
+                      className="sm:col-span-4 h-[38px] rounded-[10px] border border-[#e0e0e0] px-3 text-[13px]"
                     />
                   </div>
 
@@ -2209,7 +2266,7 @@ export function BusinessEditor({
                     <input
                       type="text"
                       maxLength={24}
-                      placeholder="Unit (kg, box, tray, pc)"
+                      placeholder="Unit (plate, kg, box, pc)"
                       value={newBulkUnit}
                       onChange={(e) => setNewBulkUnit(e.target.value)}
                       className="sm:col-span-2 h-[38px] rounded-[10px] border border-[#e0e0e0] px-3 text-[13px]"
@@ -2227,7 +2284,7 @@ export function BusinessEditor({
                       type="number"
                       step="0.25"
                       min="0.25"
-                      placeholder="Step (e.g. 0.5 or 5)"
+                      placeholder="Step"
                       value={newBulkStep}
                       onChange={(e) => setNewBulkStep(e.target.value)}
                       className="sm:col-span-2 h-[38px] rounded-[10px] border border-[#e0e0e0] px-3 text-[13px] tabular-nums"
@@ -2235,7 +2292,7 @@ export function BusinessEditor({
                     <input
                       type="text"
                       maxLength={60}
-                      placeholder="Serves hint (e.g. Serves 6–8)"
+                      placeholder="Serves hint (optional)"
                       value={newBulkServes}
                       onChange={(e) => setNewBulkServes(e.target.value)}
                       className="col-span-2 sm:col-span-3 h-[38px] rounded-[10px] border border-[#e0e0e0] px-3 text-[13px]"
@@ -2339,6 +2396,113 @@ export function BusinessEditor({
                                   className="sm:col-span-3 h-[38px] rounded-[9px] border border-[#e0e0e0] bg-white px-3 text-[14px] tabular-nums"
                                 />
                               </div>
+
+                              {/* Inline Variants & Price Label editor */}
+                              <div className="space-y-2 rounded-[10px] border border-[#ececef] bg-white p-2.5">
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="text-[11.5px] font-semibold text-[#6e6e73]">
+                                    Variants (Half / Full, 250g / 500g / 1kg) & Price Label
+                                  </span>
+                                  {(item.variants?.length ?? 0) < 6 && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        updateThisBulk({
+                                          variants: [
+                                            ...(item.variants ?? []),
+                                            {
+                                              id: `v-${Date.now().toString(36).slice(-4)}`,
+                                              label: 'Half',
+                                              rate: 0,
+                                            },
+                                          ],
+                                        })
+                                      }
+                                      className="inline-flex items-center gap-1 text-[11.5px] font-medium text-[#0066cc] hover:underline cursor-pointer"
+                                    >
+                                      <Plus className="h-3 w-3" aria-hidden="true" />
+                                      <span>Add Variant</span>
+                                    </button>
+                                  )}
+                                </div>
+                                {(item.variants ?? []).length > 0 && (
+                                  <div className="space-y-1.5">
+                                    {(item.variants ?? []).map((v, vIdx) => (
+                                      <div key={v.id} className="flex items-center gap-1.5">
+                                        <input
+                                          type="text"
+                                          maxLength={32}
+                                          placeholder="Label (Half / Full)"
+                                          value={v.label}
+                                          onChange={(e) => {
+                                            const next = [...(item.variants ?? [])];
+                                            next[vIdx] = { ...v, label: e.target.value };
+                                            updateThisBulk({ variants: next });
+                                          }}
+                                          className="h-[32px] min-w-0 flex-1 rounded-[7px] border border-[#e0e0e0] px-2 text-[12.5px]"
+                                        />
+                                        <input
+                                          type="number"
+                                          min={0}
+                                          placeholder="₹"
+                                          value={v.rate}
+                                          onChange={(e) => {
+                                            const next = [...(item.variants ?? [])];
+                                            next[vIdx] = {
+                                              ...v,
+                                              rate: Math.max(0, Number.parseInt(e.target.value, 10) || 0),
+                                            };
+                                            updateThisBulk({ variants: next });
+                                          }}
+                                          className="h-[32px] w-[76px] rounded-[7px] border border-[#e0e0e0] px-2 text-[12.5px] tabular-nums"
+                                        />
+                                        <input
+                                          type="text"
+                                          maxLength={24}
+                                          placeholder="MRP"
+                                          value={v.priceLabel ?? ''}
+                                          onChange={(e) => {
+                                            const next = [...(item.variants ?? [])];
+                                            next[vIdx] = {
+                                              ...v,
+                                              priceLabel: e.target.value || undefined,
+                                            };
+                                            updateThisBulk({ variants: next });
+                                          }}
+                                          className="h-[32px] w-[72px] rounded-[7px] border border-[#e0e0e0] px-2 text-[12px]"
+                                        />
+                                        <button
+                                          type="button"
+                                          aria-label="Remove variant"
+                                          onClick={() =>
+                                            updateThisBulk({
+                                              variants: (item.variants ?? []).filter(
+                                                (_, i) => i !== vIdx
+                                              ),
+                                            })
+                                          }
+                                          className="flex h-[32px] w-[28px] shrink-0 items-center justify-center rounded-[6px] text-[#7a7a7a] hover:text-[#b42318] cursor-pointer"
+                                        >
+                                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                                        </button>
+                                      </div>
+                                    ))}
+                                  </div>
+                                )}
+                                <input
+                                  type="text"
+                                  maxLength={24}
+                                  placeholder="Item price label (e.g. MRP — leave blank for numeric ₹ rate)"
+                                  value={item.priceLabel ?? ''}
+                                  onChange={(e) =>
+                                    updateThisBulk({
+                                      priceLabel: e.target.value || undefined,
+                                    })
+                                  }
+                                  className="h-[32px] w-full rounded-[7px] border border-[#e0e0e0] px-2.5 text-[12.5px]"
+                                />
+                              </div>
+
                               <div className="flex flex-wrap items-center justify-between gap-2">
                                 <div className="flex flex-wrap items-center gap-2">
                                   <input
@@ -2401,6 +2565,19 @@ export function BusinessEditor({
                           );
                         }
 
+                        const summaryRate =
+                          item.variants && item.variants.length > 0
+                            ? item.variants
+                                .map((v) =>
+                                  v.priceLabel && v.rate === 0
+                                    ? `${v.label} ${v.priceLabel}`
+                                    : `${v.label} ₹${v.rate}`
+                                )
+                                .join(' / ')
+                            : item.priceLabel && item.rate === 0
+                              ? item.priceLabel
+                              : `₹${item.rate}/${item.unitLabel}`;
+
                         return (
                           <li
                             key={item.id}
@@ -2411,7 +2588,7 @@ export function BusinessEditor({
                                 {item.name}
                               </p>
                               <p className="truncate text-[12px] text-[#7a7a7a] tabular-nums">
-                                {item.category} · ₹{item.rate}/{item.unitLabel}
+                                {item.category} · {summaryRate}
                                 {item.minQty && item.minQty > 1
                                   ? ` · min ${item.minQty} ${item.unitLabel}`
                                   : ''}

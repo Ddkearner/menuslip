@@ -132,12 +132,45 @@ export function calculateEstimate(
       if (selection.context.diet === 'jain' && (item.diet !== 'veg' || !item.jainAvailable)) {
         continue;
       }
-      const rawQty = Number(bulkQuantities[item.id] ?? 0);
-      if (!Number.isFinite(rawQty) || rawQty <= 0) continue;
-      const qty = Math.round(rawQty * 100) / 100;
-      const subtotal = Math.round(item.rate * qty);
-      bulkSubtotal += subtotal;
-      selectedBulkItems.push({ item, quantity: qty, subtotal });
+
+      if (item.variants && item.variants.length > 0) {
+        for (const variant of item.variants) {
+          const key = `${item.id}::${variant.id}`;
+          const rawQty = Number(bulkQuantities[key] ?? 0);
+          if (!Number.isFinite(rawQty) || rawQty <= 0) continue;
+          const qty = Math.round(rawQty * 100) / 100;
+          const unitRate = Math.max(0, Number(variant.rate) || 0);
+          const effectiveLabel = variant.priceLabel?.trim() || item.priceLabel?.trim();
+          const subtotal = effectiveLabel && unitRate === 0 ? 0 : Math.round(unitRate * qty);
+          bulkSubtotal += subtotal;
+          selectedBulkItems.push({
+            key,
+            item,
+            variantId: variant.id,
+            variantLabel: variant.label,
+            unitRate,
+            ...(effectiveLabel ? { priceLabel: effectiveLabel } : {}),
+            quantity: qty,
+            subtotal,
+          });
+        }
+      } else {
+        const rawQty = Number(bulkQuantities[item.id] ?? 0);
+        if (!Number.isFinite(rawQty) || rawQty <= 0) continue;
+        const qty = Math.round(rawQty * 100) / 100;
+        const unitRate = Math.max(0, Number(item.rate) || 0);
+        const effectiveLabel = item.priceLabel?.trim();
+        const subtotal = effectiveLabel && unitRate === 0 ? 0 : Math.round(unitRate * qty);
+        bulkSubtotal += subtotal;
+        selectedBulkItems.push({
+          key: item.id,
+          item,
+          unitRate,
+          ...(effectiveLabel ? { priceLabel: effectiveLabel } : {}),
+          quantity: qty,
+          subtotal,
+        });
+      }
     }
 
     const addOnRes = computeAddOns(enteredGuests);
@@ -167,7 +200,7 @@ export function calculateEstimate(
       selectedBulkItems,
       totalBulkCount: selectedBulkItems.length,
       baseRatePerGuest: 0,
-      activeSlabLabel: 'Bulk / Box pricing',
+      activeSlabLabel: 'Per-item pricing',
       extraDishPerGuest: 0,
       premiumDishPerGuest: 0,
       totalDishSurchargePerGuest: 0,

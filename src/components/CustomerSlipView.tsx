@@ -7,6 +7,8 @@ import { ReceiptDrawer } from './ReceiptDrawer';
 import { SlipHeaderAndEvent } from './SlipHeaderAndEvent';
 import { StickySlipBar } from './StickySlipBar';
 import { calculateEstimate, isBulkOrderActive } from '../lib/calculator';
+import { getSlipStrings } from '../lib/slipI18n';
+import { parseBulkVariantKey, resolveSlipSections } from '../lib/slipSections';
 import { ensureThemeFontLoaded } from '../lib/themeFonts';
 import { buildSlipThemeVars, resolveSlipTheme } from '../lib/themes';
 
@@ -136,13 +138,18 @@ export function CustomerSlipView({
         ? prev.packageId
         : (business.packages[0]?.id ?? '');
       const validDishSet = new Set(business.dishes.map((d) => d.id));
-      const validBulkSet = new Set((business.bulkItems ?? []).map((b) => b.id));
+      const validBulkMap = new Map((business.bulkItems ?? []).map((b) => [b.id, b]));
       const validAddOnSet = new Set(business.addOns.map((a) => a.id));
       const nextDishes = prev.selectedDishIds.filter((id) => validDishSet.has(id));
       const nextBulk = Object.fromEntries(
-        Object.entries(prev.bulkQuantities ?? {}).filter(
-          ([k, v]) => validBulkSet.has(k) && v > 0
-        )
+        Object.entries(prev.bulkQuantities ?? {}).filter(([k, v]) => {
+          if (v <= 0) return false;
+          const { itemId, variantId } = parseBulkVariantKey(k);
+          const item = validBulkMap.get(itemId);
+          if (!item) return false;
+          if (variantId) return Boolean(item.variants?.some((vr) => vr.id === variantId));
+          return !(item.variants && item.variants.length > 0);
+        })
       );
       const nextAddOns = prev.selectedAddOnIds.filter((id) => validAddOnSet.has(id));
       const nextUnits = Object.fromEntries(
@@ -523,8 +530,17 @@ export function CustomerSlipView({
     );
   }
 
+  const sections = resolveSlipSections(effectiveConfig.slipSections);
+  const strings = getSlipStrings(effectiveConfig.slipLanguage);
   const bulkModeActive = isBulkOrderActive(effectiveConfig, selection);
   const currentOrderMode: OrderMode = bulkModeActive ? 'bulk' : 'packages';
+  const showAnyTopSection =
+    sections.showHeader ||
+    (sections.showOrderModeTabs &&
+      effectiveConfig.catalogType === 'hybrid' &&
+      (effectiveConfig.bulkItems?.length ?? 0) > 0) ||
+    sections.showGuestCount ||
+    sections.showDietFilter;
 
   if (!bulkModeActive && !activePackage) {
     return (
@@ -558,7 +574,13 @@ export function CustomerSlipView({
       className={`min-h-screen bg-[var(--desk-bg)] text-[var(--ink-primary)] ${variantClass}`}
     >
       {/* Centered Physical Mobile Order Slip (max 480px on desktop) */}
-      <div className="mx-auto min-h-screen w-full max-w-[480px] bg-[var(--desk-bg)] pb-[calc(88px+env(safe-area-inset-bottom))] sm:border-x sm:border-[var(--slip-border)]">
+      <div
+        className={`mx-auto min-h-screen w-full max-w-[480px] bg-[var(--desk-bg)] sm:border-x sm:border-[var(--slip-border)] ${
+          sections.showBottomBar
+            ? 'pb-[calc(88px+env(safe-area-inset-bottom))]'
+            : 'pb-8'
+        }`}
+      >
         {resolvedTheme.styleVariant === 'doodle' && (
           <div
             aria-hidden="true"
@@ -611,19 +633,22 @@ export function CustomerSlipView({
           />
         )}
 
-        <SlipHeaderAndEvent
-          config={effectiveConfig}
-          context={selection.context}
-          orderMode={currentOrderMode}
-          estimate={estimate}
-          onUpdateContext={handleUpdateContext}
-          onChangeOrderMode={handleChangeOrderMode}
-          onOpenPhotos={handleOpenPhotosPage}
-          onOpenEventDetails={() => {
-            setReceiptFocusDetails(true);
-            setReceiptOpen(true);
-          }}
-        />
+        {showAnyTopSection && (
+          <SlipHeaderAndEvent
+            config={effectiveConfig}
+            context={selection.context}
+            orderMode={currentOrderMode}
+            estimate={estimate}
+            sections={sections}
+            onUpdateContext={handleUpdateContext}
+            onChangeOrderMode={handleChangeOrderMode}
+            onOpenPhotos={handleOpenPhotosPage}
+            onOpenEventDetails={() => {
+              setReceiptFocusDetails(true);
+              setReceiptOpen(true);
+            }}
+          />
+        )}
 
         {showingCachedOffline && (
           <div className="mx-3.5 mt-3 rounded-[8px] border border-[var(--slip-border)] bg-[var(--slip-highlight)] px-3.5 py-2 text-[12px] text-[var(--ink-secondary)]">
@@ -631,24 +656,27 @@ export function CustomerSlipView({
           </div>
         )}
 
-        <main>
+        <main className={!showAnyTopSection ? 'pt-3.5' : undefined}>
           {bulkModeActive ? (
             <BulkItemSelector
               config={effectiveConfig}
               contextDiet={selection.context.diet}
               bulkQuantities={selection.bulkQuantities ?? {}}
+              sections={sections}
               onChangeBulkQuantity={handleChangeBulkQuantity}
             />
           ) : (
             activePackage && (
               <>
-                <PackageSelector
-                  config={effectiveConfig}
-                  selectedPackageId={selection.packageId}
-                  guestCount={selection.context.guestCount}
-                  contextDiet={selection.context.diet}
-                  onSelectPackage={handleSelectPackage}
-                />
+                {sections.showPackages && (
+                  <PackageSelector
+                    config={effectiveConfig}
+                    selectedPackageId={selection.packageId}
+                    guestCount={selection.context.guestCount}
+                    contextDiet={selection.context.diet}
+                    onSelectPackage={handleSelectPackage}
+                  />
+                )}
 
                 <DishSelector
                   config={effectiveConfig}
@@ -656,49 +684,56 @@ export function CustomerSlipView({
                   contextDiet={selection.context.diet}
                   selectedDishIds={selection.selectedDishIds}
                   estimate={estimate}
+                  sections={sections}
                   onToggleDish={handleToggleDish}
                 />
               </>
             )
           )}
 
-          <AddOnSelector
-            config={effectiveConfig}
-            selectedAddOnIds={selection.selectedAddOnIds}
-            unitQuantities={selection.unitAddOnQuantities}
-            onToggleAddOn={handleToggleAddOn}
-            onChangeUnitQuantity={handleChangeUnitQuantity}
-          />
+          {sections.showAddOns && (
+            <AddOnSelector
+              config={effectiveConfig}
+              selectedAddOnIds={selection.selectedAddOnIds}
+              unitQuantities={selection.unitAddOnQuantities}
+              onToggleAddOn={handleToggleAddOn}
+              onChangeUnitQuantity={handleChangeUnitQuantity}
+            />
+          )}
         </main>
 
         {/* Minimal Slip Footer */}
-        <footer className="mx-3.5 mt-5 px-0.5 pt-2 pb-6 text-[12px] text-[var(--ink-secondary)]">
-          <div className="flex items-center justify-between gap-3">
-            <button
-              type="button"
-              onClick={handleClearSlip}
-              className={`underline-offset-2 hover:underline cursor-pointer ${
-                confirmReset
-                  ? 'font-semibold text-[var(--accent)]'
-                  : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
-              }`}
-            >
-              {confirmReset ? 'Tap again to reset' : 'Reset'}
-            </button>
-            <span>Menuslip</span>
-          </div>
-        </footer>
+        {sections.showFooter && (
+          <footer className="mx-3.5 mt-5 px-0.5 pt-2 pb-6 text-[12px] text-[var(--ink-secondary)]">
+            <div className="flex items-center justify-between gap-3">
+              <button
+                type="button"
+                onClick={handleClearSlip}
+                className={`underline-offset-2 hover:underline cursor-pointer ${
+                  confirmReset
+                    ? 'font-semibold text-[var(--accent)]'
+                    : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
+                }`}
+              >
+                {confirmReset ? 'Tap again to reset' : strings.resetSlip}
+              </button>
+              <span>Menuslip</span>
+            </div>
+          </footer>
+        )}
       </div>
 
-      <StickySlipBar
-        config={effectiveConfig}
-        activePackage={activePackage}
-        estimate={estimate}
-        onOpenReceipt={() => {
-          setReceiptFocusDetails(false);
-          setReceiptOpen(true);
-        }}
-      />
+      {sections.showBottomBar && (
+        <StickySlipBar
+          config={effectiveConfig}
+          activePackage={activePackage}
+          estimate={estimate}
+          onOpenReceipt={() => {
+            setReceiptFocusDetails(false);
+            setReceiptOpen(true);
+          }}
+        />
+      )}
 
       <ReceiptDrawer
         open={receiptOpen}

@@ -2,8 +2,14 @@ import { useEffect, useMemo, useState } from 'react';
 import { ChevronDown, Minus, Plus, Search, X } from 'lucide-react';
 import { formatINR, formatQty } from '../lib/calculator';
 import { getSlipStrings } from '../lib/slipI18n';
+import {
+  buildBulkVariantKey,
+  resolveSlipSections,
+  type ResolvedSlipSections,
+} from '../lib/slipSections';
 import type {
   BulkCatalogItem,
+  BulkItemVariant,
   CatererConfig,
   DietPreference,
 } from '../types/menuslip';
@@ -12,7 +18,8 @@ interface BulkItemSelectorProps {
   config: CatererConfig;
   contextDiet: DietPreference;
   bulkQuantities: Record<string, number>;
-  onChangeBulkQuantity: (itemId: string, nextQty: number) => void;
+  sections?: ResolvedSlipSections;
+  onChangeBulkQuantity: (itemKey: string, nextQty: number) => void;
 }
 
 function BulkDietMark({ diet }: { diet: BulkCatalogItem['diet'] }) {
@@ -40,15 +47,34 @@ function BulkDietMark({ diet }: { diet: BulkCatalogItem['diet'] }) {
   );
 }
 
+function formatPriceText(
+  rate: number,
+  priceLabel: string | undefined,
+  unitLabel: string | undefined,
+  mode: CatererConfig['operatingMode']
+): string {
+  const cleanLabel = priceLabel?.trim();
+  if (cleanLabel && rate === 0) return cleanLabel;
+  if (mode === 'B') return cleanLabel || (unitLabel ? `/${unitLabel}` : '');
+  if (rate <= 0) return cleanLabel || '';
+  const prefix = mode === 'C' ? '~' : '';
+  const suffix = unitLabel ? `/${unitLabel}` : '';
+  return `${prefix}${formatINR(rate)}${suffix}`;
+}
+
 export function BulkItemSelector({
   config,
   contextDiet,
   bulkQuantities,
+  sections: sectionsProp,
   onChangeBulkQuantity,
 }: BulkItemSelectorProps) {
+  const sections = sectionsProp ?? resolveSlipSections(config.slipSections);
   const strings = getSlipStrings(config.slipLanguage);
+  const isInteractiveOrder = sections.showBottomBar;
   const [showSearch, setShowSearch] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [collapsedCategories, setCollapsedCategories] = useState<Set<string>>(() => new Set());
 
   const items = config.bulkItems ?? [];
   const normalizedQuery = searchQuery.trim().toLowerCase();
@@ -61,13 +87,17 @@ export function BulkItemSelector({
         continue;
       }
       if (normalizedQuery) {
+        const variantMatch = (item.variants ?? []).some((v) =>
+          v.label.toLowerCase().includes(normalizedQuery)
+        );
         const match =
           item.name.toLowerCase().includes(normalizedQuery) ||
           item.category.toLowerCase().includes(normalizedQuery) ||
-          (item.note ?? '').toLowerCase().includes(normalizedQuery);
+          (item.note ?? '').toLowerCase().includes(normalizedQuery) ||
+          variantMatch;
         if (!match) continue;
       }
-      const cat = item.category.trim() || 'Specials';
+      const cat = item.category.trim() || strings.menuTitle;
       const existing = map.get(cat);
       if (existing) {
         existing.push(item);
@@ -79,13 +109,14 @@ export function BulkItemSelector({
       category,
       items: catItems,
     }));
-  }, [items, contextDiet, normalizedQuery]);
+  }, [items, contextDiet, normalizedQuery, strings.menuTitle]);
 
   const [openCategory, setOpenCategory] = useState<string | null>(
     () => groupedCategories[0]?.category ?? null
   );
 
   useEffect(() => {
+    if (sections.menuExpandAll) return;
     if (groupedCategories.length === 0) return;
     if (
       openCategory === null ||
@@ -93,28 +124,62 @@ export function BulkItemSelector({
     ) {
       setOpenCategory(groupedCategories[0].category);
     }
-  }, [groupedCategories, openCategory]);
+  }, [groupedCategories, openCategory, sections.menuExpandAll]);
 
-  const handleStep = (item: BulkCatalogItem, direction: 1 | -1) => {
-    const current = Number(bulkQuantities[item.id] ?? 0);
-    const minQty = item.minQty && item.minQty > 0 ? item.minQty : 1;
-    const step = item.step && item.step > 0 ? item.step : 1;
+  const toggleCategory = (category: string) => {
+    if (sections.menuExpandAll) {
+      setCollapsedCategories((prev) => {
+        const next = new Set(prev);
+        if (next.has(category)) {
+          next.delete(category);
+        } else {
+          next.add(category);
+        }
+        return next;
+      });
+      return;
+    }
+    setOpenCategory((prev) => (prev === category ? null : category));
+  };
+
+  const handleStep = (
+    item: BulkCatalogItem,
+    direction: 1 | -1,
+    variant?: BulkItemVariant
+  ) => {
+    const key = buildBulkVariantKey(item.id, variant?.id);
+    const current = Number(bulkQuantities[key] ?? 0);
+    const minQty = variant ? 1 : item.minQty && item.minQty > 0 ? item.minQty : 1;
+    const step = variant ? 1 : item.step && item.step > 0 ? item.step : 1;
 
     if (direction === 1) {
       const next = current <= 0 ? minQty : Math.round((current + step) * 100) / 100;
-      onChangeBulkQuantity(item.id, Math.min(999, next));
+      onChangeBulkQuantity(key, Math.min(999, next));
     } else {
       const next = Math.round((current - step) * 100) / 100;
       if (next < minQty - 0.001) {
-        onChangeBulkQuantity(item.id, 0);
+        onChangeBulkQuantity(key, 0);
       } else {
-        onChangeBulkQuantity(item.id, next);
+        onChangeBulkQuantity(key, next);
       }
     }
   };
 
+  const countSelectedInItem = (item: BulkCatalogItem): number => {
+    if (item.variants && item.variants.length > 0) {
+      return item.variants.reduce(
+        (sum, v) => sum + ((bulkQuantities[buildBulkVariantKey(item.id, v.id)] ?? 0) > 0 ? 1 : 0),
+        0
+      );
+    }
+    return (bulkQuantities[item.id] ?? 0) > 0 ? 1 : 0;
+  };
+
   return (
-    <section aria-labelledby="bulk-menu-heading" className="mx-3.5 mt-5">
+    <section
+      aria-labelledby="bulk-menu-heading"
+      className={`mx-3.5 ${sections.showHeader || sections.showGuestCount || sections.showDietFilter ? 'mt-5' : 'mt-1'}`}
+    >
       <div className="mb-2 flex items-center justify-between gap-2 px-0.5">
         <h2
           id="bulk-menu-heading"
@@ -123,7 +188,7 @@ export function BulkItemSelector({
           {strings.bulkMenuHeading}
         </h2>
 
-        {items.length > 4 && (
+        {sections.showSearch && items.length > 4 && (
           <button
             type="button"
             onClick={() => {
@@ -140,12 +205,12 @@ export function BulkItemSelector({
             ) : (
               <Search className="h-3.5 w-3.5" aria-hidden="true" />
             )}
-            <span>{showSearch ? 'Close' : 'Search'}</span>
+            <span>{showSearch ? '×' : strings.searchBulkItems.replace('...', '')}</span>
           </button>
         )}
       </div>
 
-      {showSearch && (
+      {sections.showSearch && showSearch && (
         <div className="mb-2.5">
           <input
             type="search"
@@ -153,7 +218,7 @@ export function BulkItemSelector({
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder={strings.searchBulkItems}
-            aria-label="Search bulk items"
+            aria-label="Search menu items"
             className="h-[40px] w-full rounded-[6px] border border-[var(--slip-border)] bg-[var(--slip-surface)] px-3.5 text-[14px] text-[var(--ink-primary)] placeholder:text-[var(--ink-secondary)]/70"
           />
         </div>
@@ -163,13 +228,7 @@ export function BulkItemSelector({
         {groupedCategories.length === 0 ? (
           <div className="px-4 py-8 text-center">
             <p className="text-[14px] text-[var(--ink-secondary)]">
-              {normalizedQuery
-                ? `No items match "${searchQuery.trim()}"`
-                : contextDiet === 'jain'
-                  ? 'No Jain bulk items are listed yet.'
-                  : contextDiet === 'veg'
-                    ? 'No Veg bulk items are listed yet.'
-                    : 'No bulk or box items are listed yet.'}
+              {strings.noItemsFound}
             </p>
             {normalizedQuery && (
               <button
@@ -177,43 +236,44 @@ export function BulkItemSelector({
                 onClick={() => setSearchQuery('')}
                 className="mt-2.5 text-[13px] font-medium text-[var(--accent)] hover:underline cursor-pointer"
               >
-                Clear search
+                {strings.clearSearch}
               </button>
             )}
           </div>
         ) : (
           groupedCategories.map(({ category, items: catItems }) => {
-            const selectedInCat = catItems.filter(
-              (item) => (bulkQuantities[item.id] ?? 0) > 0
-            ).length;
+            const selectedInCat = catItems.reduce(
+              (sum, item) => sum + (countSelectedInItem(item) > 0 ? 1 : 0),
+              0
+            );
             const isExpanded =
               Boolean(normalizedQuery) ||
               groupedCategories.length === 1 ||
-              openCategory === category;
+              (sections.menuExpandAll
+                ? !collapsedCategories.has(category)
+                : openCategory === category);
 
             return (
               <div key={category}>
                 <button
                   type="button"
-                  onClick={() =>
-                    setOpenCategory((prev) => (prev === category ? null : category))
-                  }
+                  onClick={() => toggleCategory(category)}
                   aria-expanded={isExpanded}
-                  className="flex min-h-[52px] w-full items-center justify-between gap-3 bg-[var(--slip-surface)] px-4 py-3 text-left transition-colors hover:bg-[var(--slip-highlight)] cursor-pointer"
+                  className="flex min-h-[50px] w-full items-center justify-between gap-3 bg-[var(--slip-surface)] px-4 py-3 text-left transition-colors hover:bg-[var(--slip-highlight)] cursor-pointer"
                 >
-                  <span className="break-words text-[15px] leading-[1.3] font-medium text-[var(--ink-primary)]">
+                  <span className="break-words text-[15px] leading-[1.3] font-semibold text-[var(--ink-primary)]">
                     {category}
                   </span>
                   <div className="flex items-center gap-2 shrink-0">
                     <span
-                      className={`text-[13px] tabular-nums ${
-                        selectedInCat > 0
+                      className={`text-[12.5px] tabular-nums ${
+                        isInteractiveOrder && selectedInCat > 0
                           ? 'font-semibold text-[var(--accent)]'
                           : 'text-[var(--ink-secondary)]'
                       }`}
                     >
-                      {selectedInCat > 0
-                        ? `${selectedInCat} added`
+                      {isInteractiveOrder && selectedInCat > 0
+                        ? `${selectedInCat}`
                         : `${catItems.length} ${strings.itemsUnit}`}
                     </span>
                     <ChevronDown
@@ -228,15 +288,150 @@ export function BulkItemSelector({
                 {isExpanded && (
                   <ul className="divide-y divide-[var(--slip-divider)] border-t border-[var(--slip-divider)] bg-[var(--slip-surface)]">
                     {catItems.map((item) => {
+                      const hasVariants = Boolean(item.variants && item.variants.length > 0);
+                      const minQty = item.minQty && item.minQty > 0 ? item.minQty : 1;
+
+                      if (hasVariants) {
+                        const anyAdded = countSelectedInItem(item) > 0;
+                        return (
+                          <li
+                            key={item.id}
+                            className={`px-4 py-3 ${
+                              isInteractiveOrder && anyAdded
+                                ? 'bg-[var(--slip-highlight)]'
+                                : 'bg-[var(--slip-surface)]'
+                            }`}
+                          >
+                            <div className="flex items-start gap-2.5">
+                              <BulkDietMark diet={item.diet} />
+                              <div className="min-w-0 flex-1">
+                                <p
+                                  className={`break-words text-[14px] leading-[1.35] text-[var(--ink-primary)] ${
+                                    isInteractiveOrder && anyAdded
+                                      ? 'font-semibold'
+                                      : 'font-medium'
+                                  }`}
+                                >
+                                  {item.name}
+                                </p>
+                                {item.note && (
+                                  <p className="mt-0.5 line-clamp-2 break-words text-[12px] leading-[1.35] text-[var(--ink-secondary)]">
+                                    {item.note}
+                                  </p>
+                                )}
+
+                                {/* Compact variant rows (e.g. Half / Full, 250g / 500g / 1kg) */}
+                                <div
+                                  className={`mt-2 ${
+                                    isInteractiveOrder
+                                      ? 'space-y-1.5'
+                                      : 'flex flex-wrap items-center gap-x-4 gap-y-1'
+                                  }`}
+                                >
+                                  {(item.variants ?? []).map((variant) => {
+                                    const key = buildBulkVariantKey(item.id, variant.id);
+                                    const qty = Number(bulkQuantities[key] ?? 0);
+                                    const isAdded = qty > 0;
+                                    const priceText = formatPriceText(
+                                      variant.rate,
+                                      variant.priceLabel ?? item.priceLabel,
+                                      undefined,
+                                      config.operatingMode
+                                    );
+
+                                    if (!isInteractiveOrder) {
+                                      return (
+                                        <span
+                                          key={variant.id}
+                                          className="inline-flex items-baseline gap-1.5 text-[13px] tabular-nums"
+                                        >
+                                          <span className="text-[var(--ink-secondary)]">
+                                            {variant.label}
+                                          </span>
+                                          {priceText && (
+                                            <span className="font-semibold text-[var(--ink-primary)]">
+                                              {priceText}
+                                            </span>
+                                          )}
+                                        </span>
+                                      );
+                                    }
+
+                                    return (
+                                      <div
+                                        key={variant.id}
+                                        className="flex items-center justify-between gap-2"
+                                      >
+                                        <div className="flex min-w-0 items-baseline gap-2 tabular-nums">
+                                          <span className="text-[13px] text-[var(--ink-secondary)]">
+                                            {variant.label}
+                                          </span>
+                                          {priceText && (
+                                            <span className="text-[13px] font-semibold text-[var(--ink-primary)]">
+                                              {priceText}
+                                            </span>
+                                          )}
+                                        </div>
+
+                                        {isAdded ? (
+                                          <div className="flex items-center gap-1.5 shrink-0">
+                                            <button
+                                              type="button"
+                                              onClick={() => handleStep(item, -1, variant)}
+                                              aria-label={`Decrease ${item.name} ${variant.label}`}
+                                              className="slip-tap flex h-[28px] w-[28px] items-center justify-center rounded-[5px] border border-[var(--slip-border)] bg-[var(--slip-surface)] text-[var(--ink-primary)] cursor-pointer"
+                                            >
+                                              <Minus className="h-3 w-3" aria-hidden="true" />
+                                            </button>
+                                            <span className="min-w-[24px] text-center text-[13px] font-semibold tabular-nums text-[var(--ink-primary)]">
+                                              {formatQty(qty)}
+                                            </span>
+                                            <button
+                                              type="button"
+                                              onClick={() => handleStep(item, 1, variant)}
+                                              aria-label={`Increase ${item.name} ${variant.label}`}
+                                              className="slip-tap flex h-[28px] w-[28px] items-center justify-center rounded-[5px] border border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-ink)] cursor-pointer"
+                                            >
+                                              <Plus className="h-3 w-3" aria-hidden="true" />
+                                            </button>
+                                          </div>
+                                        ) : (
+                                          <button
+                                            type="button"
+                                            onClick={() => handleStep(item, 1, variant)}
+                                            className="slip-tap inline-flex h-[28px] shrink-0 items-center gap-1 rounded-[5px] border border-[var(--accent)] bg-[var(--slip-surface)] px-2.5 text-[12px] font-medium text-[var(--accent)] hover:bg-[var(--accent-soft)] cursor-pointer whitespace-nowrap"
+                                          >
+                                            <Plus className="h-3 w-3" aria-hidden="true" />
+                                            <span>{strings.addLabel}</span>
+                                          </button>
+                                        )}
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            </div>
+                          </li>
+                        );
+                      }
+
                       const qty = Number(bulkQuantities[item.id] ?? 0);
                       const isAdded = qty > 0;
-                      const minQty = item.minQty && item.minQty > 0 ? item.minQty : 1;
+                      const isMrpOnly = Boolean(item.priceLabel?.trim() && item.rate === 0);
+                      const priceText = formatPriceText(
+                        item.rate,
+                        item.priceLabel,
+                        item.unitLabel,
+                        config.operatingMode
+                      );
 
                       return (
                         <li
                           key={item.id}
-                          className={`flex min-h-[56px] items-start justify-between gap-3 px-4 py-3 ${
-                            isAdded ? 'bg-[var(--slip-highlight)]' : 'bg-[var(--slip-surface)]'
+                          className={`flex min-h-[52px] items-start justify-between gap-3 px-4 py-3 ${
+                            isInteractiveOrder && isAdded
+                              ? 'bg-[var(--slip-highlight)]'
+                              : 'bg-[var(--slip-surface)]'
                           }`}
                         >
                           <div className="flex items-start gap-2.5 min-w-0 flex-1">
@@ -244,33 +439,35 @@ export function BulkItemSelector({
                             <div className="min-w-0 flex-1">
                               <p
                                 className={`break-words text-[14px] leading-[1.35] text-[var(--ink-primary)] ${
-                                  isAdded ? 'font-semibold' : 'font-normal'
+                                  isInteractiveOrder && isAdded
+                                    ? 'font-semibold'
+                                    : 'font-normal'
                                 }`}
                               >
                                 {item.name}
                               </p>
 
-                              <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[12px] text-[var(--ink-secondary)] tabular-nums">
-                                {config.operatingMode === 'A' && item.rate > 0 && (
-                                  <span className="font-medium text-[var(--ink-primary)]">
-                                    {formatINR(item.rate)}/{item.unitLabel}
-                                  </span>
-                                )}
-                                {config.operatingMode === 'C' && item.rate > 0 && (
-                                  <span>
-                                    ~{formatINR(item.rate)}/{item.unitLabel}
-                                  </span>
-                                )}
-                                {config.operatingMode === 'B' && (
-                                  <span>per {item.unitLabel}</span>
-                                )}
-                                {minQty > 1 && (
-                                  <span>
-                                    · {strings.minShort} {formatQty(minQty)} {item.unitLabel}
-                                  </span>
-                                )}
-                                {item.servesHint && <span>· {item.servesHint}</span>}
-                              </div>
+                              {isInteractiveOrder && (
+                                <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[12px] text-[var(--ink-secondary)] tabular-nums">
+                                  {priceText && (
+                                    <span
+                                      className={
+                                        config.operatingMode === 'A'
+                                          ? 'font-medium text-[var(--ink-primary)]'
+                                          : ''
+                                      }
+                                    >
+                                      {isMrpOnly ? item.priceLabel : priceText}
+                                    </span>
+                                  )}
+                                  {minQty > 1 && (
+                                    <span>
+                                      · {strings.minShort} {formatQty(minQty)} {item.unitLabel}
+                                    </span>
+                                  )}
+                                  {item.servesHint && <span>· {item.servesHint}</span>}
+                                </div>
+                              )}
 
                               {item.note && (
                                 <p className="mt-0.5 line-clamp-2 break-words text-[12px] leading-[1.35] text-[var(--ink-secondary)]">
@@ -281,7 +478,18 @@ export function BulkItemSelector({
                           </div>
 
                           <div className="shrink-0 pt-0.5">
-                            {isAdded ? (
+                            {!isInteractiveOrder ? (
+                              <span className="text-[14px] font-semibold tabular-nums text-[var(--ink-primary)] whitespace-nowrap">
+                                {isMrpOnly
+                                  ? item.priceLabel
+                                  : formatPriceText(
+                                      item.rate,
+                                      item.priceLabel,
+                                      undefined,
+                                      config.operatingMode
+                                    )}
+                              </span>
+                            ) : isAdded ? (
                               <div className="flex items-center gap-1.5">
                                 <button
                                   type="button"
@@ -291,8 +499,8 @@ export function BulkItemSelector({
                                 >
                                   <Minus className="h-3.5 w-3.5" aria-hidden="true" />
                                 </button>
-                                <span className="min-w-[44px] text-center text-[13px] font-semibold tabular-nums text-[var(--ink-primary)]">
-                                  {formatQty(qty)} {item.unitLabel}
+                                <span className="min-w-[40px] text-center text-[13px] font-semibold tabular-nums text-[var(--ink-primary)]">
+                                  {formatQty(qty)}
                                 </span>
                                 <button
                                   type="button"
@@ -307,10 +515,10 @@ export function BulkItemSelector({
                               <button
                                 type="button"
                                 onClick={() => handleStep(item, 1)}
-                                className="slip-tap inline-flex h-[32px] items-center gap-1 rounded-[6px] border border-[var(--accent)] bg-[var(--slip-surface)] px-3 text-[12.5px] font-medium text-[var(--accent)] hover:bg-[var(--accent-soft)] cursor-pointer"
+                                className="slip-tap inline-flex h-[32px] items-center gap-1 rounded-[6px] border border-[var(--accent)] bg-[var(--slip-surface)] px-3 text-[12.5px] font-medium text-[var(--accent)] hover:bg-[var(--accent-soft)] cursor-pointer whitespace-nowrap"
                               >
                                 <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                                <span>Add</span>
+                                <span>{strings.addLabel}</span>
                               </button>
                             )}
                           </div>

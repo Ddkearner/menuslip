@@ -57,6 +57,13 @@ export interface DishItem {
   note?: string;
 }
 
+export interface BulkItemVariant {
+  id: string;
+  label: string;
+  rate: number;
+  priceLabel?: string;
+}
+
 export interface BulkCatalogItem {
   id: string;
   category: string;
@@ -65,10 +72,27 @@ export interface BulkCatalogItem {
   jainAvailable: boolean;
   unitLabel: string;
   rate: number;
+  priceLabel?: string;
+  variants?: BulkItemVariant[];
   minQty?: number;
   step?: number;
   servesHint?: string;
   note?: string;
+}
+
+export interface SlipSections {
+  showHeader?: boolean;
+  showPhotosButton?: boolean;
+  showCallButton?: boolean;
+  showGuestCount?: boolean;
+  showDietFilter?: boolean;
+  showOrderModeTabs?: boolean;
+  showPackages?: boolean;
+  showAddOns?: boolean;
+  showSearch?: boolean;
+  showBottomBar?: boolean;
+  showFooter?: boolean;
+  menuExpandAll?: boolean;
 }
 
 export type AddOnType = 'flat' | 'per-guest' | 'unit' | 'quote';
@@ -117,6 +141,7 @@ export interface CatererConfig {
   allowSplitDietGuests?: boolean;
   allowMultiSession?: boolean;
   slipLanguage?: SlipLanguage;
+  slipSections?: SlipSections;
   bulkItems?: BulkCatalogItem[];
   gallery: GalleryPhoto[];
   galleryCount?: number;
@@ -189,7 +214,12 @@ export interface SlotBreakdown {
 }
 
 export interface SelectedBulkLine {
+  key: string;
   item: BulkCatalogItem;
+  variantId?: string;
+  variantLabel?: string;
+  unitRate: number;
+  priceLabel?: string;
   quantity: number;
   subtotal: number;
 }

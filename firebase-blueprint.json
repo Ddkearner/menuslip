@@ -118,11 +118,15 @@
         "slipLanguage": {
           "type": "string",
           "enum": ["en", "hi", "hinglish"],
-          "description": "Optional customer-facing slip UI language."
+          "description": "Optional customer-facing slip UI language (prefer pure 'en' or pure 'hi')."
+        },
+        "slipSections": {
+          "type": "object",
+          "description": "Optional per-business boolean toggles controlling which customer slip sections are visible (header, photos, call, guest count, diet filter, order tabs, packages, add-ons, search, bottom bar, footer, expanded menu view)."
         },
         "bulkItems": {
           "type": "array",
-          "description": "Optional bounded list (max 120) of bulk/by-kg/meal-box/tray items."
+          "description": "Optional bounded list (max 120) of direct per-product/bulk/by-kg/meal-box/tray items with optional size/portion variants and priceLabel (e.g. MRP)."
         },
         "ownerId": {
           "type": "string",

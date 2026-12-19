@@ -71,7 +71,7 @@ service cloud.firestore {
           'taxRate', 'dishBoundaryMode', 'disclaimer', 'themePreset',
           'customAccent', 'isPublished', 'gallery', 'galleryCount', 'packages', 'dishes',
           'addOns', 'catalogType', 'allowSplitDietGuests', 'allowMultiSession',
-          'slipLanguage', 'bulkItems', 'ownerId', 'createdAt', 'updatedAt'
+          'slipLanguage', 'slipSections', 'bulkItems', 'ownerId', 'createdAt', 'updatedAt'
         ]) &&
         isValidSlug(data.slug) &&
         data.slug == catererId &&
@@ -98,10 +98,33 @@ service cloud.firestore {
         (!('allowSplitDietGuests' in data) || data.allowSplitDietGuests is bool) &&
         (!('allowMultiSession' in data) || data.allowMultiSession is bool) &&
         (!('slipLanguage' in data) || data.slipLanguage in ['en', 'hi', 'hinglish']) &&
+        (!('slipSections' in data) || isValidSlipSections(data.slipSections)) &&
         (!('bulkItems' in data) || isBoundedMapList(data.bulkItems, 120)) &&
         data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
+    }
+
+    function isValidSlipSections(s) {
+      return s is map &&
+        s.keys().hasOnly([
+          'showHeader', 'showPhotosButton', 'showCallButton',
+          'showGuestCount', 'showDietFilter', 'showOrderModeTabs',
+          'showPackages', 'showAddOns', 'showSearch',
+          'showBottomBar', 'showFooter', 'menuExpandAll'
+        ]) &&
+        (!('showHeader' in s) || s.showHeader is bool) &&
+        (!('showPhotosButton' in s) || s.showPhotosButton is bool) &&
+        (!('showCallButton' in s) || s.showCallButton is bool) &&
+        (!('showGuestCount' in s) || s.showGuestCount is bool) &&
+        (!('showDietFilter' in s) || s.showDietFilter is bool) &&
+        (!('showOrderModeTabs' in s) || s.showOrderModeTabs is bool) &&
+        (!('showPackages' in s) || s.showPackages is bool) &&
+        (!('showAddOns' in s) || s.showAddOns is bool) &&
+        (!('showSearch' in s) || s.showSearch is bool) &&
+        (!('showBottomBar' in s) || s.showBottomBar is bool) &&
+        (!('showFooter' in s) || s.showFooter is bool) &&
+        (!('menuExpandAll' in s) || s.menuExpandAll is bool);
     }
 
     function isValidGalleryDoc(data) {
@@ -179,7 +202,7 @@ service cloud.firestore {
           'taxRate', 'dishBoundaryMode', 'disclaimer', 'themePreset',
           'customAccent', 'isPublished', 'gallery', 'galleryCount', 'packages', 'dishes',
           'addOns', 'catalogType', 'allowSplitDietGuests', 'allowMultiSession',
-          'slipLanguage', 'bulkItems', 'updatedAt'
+          'slipLanguage', 'slipSections', 'bulkItems', 'updatedAt'
         ]) &&
         (isAdmin() || isBusinessManager(catererId));
 
