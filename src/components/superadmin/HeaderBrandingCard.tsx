@@ -16,6 +16,7 @@ interface HeaderBrandingCardProps {
   value: HeaderBrandingValue;
   onChange: (patch: Partial<HeaderBrandingValue>) => void;
   showTextFields?: boolean;
+  showCityInHeader?: boolean;
   previewSurface?: string;
   previewInk?: string;
   previewSubInk?: string;
@@ -53,6 +54,7 @@ export function HeaderBrandingCard({
   value,
   onChange,
   showTextFields = false,
+  showCityInHeader = true,
   previewSurface = '#FFFFFF',
   previewInk = '#1d1d1f',
   previewSubInk = '#6e6e73',
@@ -158,7 +160,7 @@ export function HeaderBrandingCard({
               >
                 {brandName}
               </p>
-              {city && (
+              {showCityInHeader && city && (
                 <p
                   className="truncate text-[11px]"
                   style={{ color: previewSubInk }}
@@ -168,7 +170,7 @@ export function HeaderBrandingCard({
               )}
             </div>
           )}
-          {!showNameInPreview && city && (
+          {!showNameInPreview && showCityInHeader && city && (
             <span
               className="hidden sm:inline truncate text-[11px]"
               style={{ color: previewSubInk }}

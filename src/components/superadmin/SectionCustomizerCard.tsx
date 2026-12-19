@@ -56,7 +56,12 @@ const SECTION_GROUPS: Array<{
       {
         key: 'showHeader',
         label: 'Header Bar',
-        desc: 'Brand name and city at the top of the slip',
+        desc: 'Brand name and logo at the top of the slip',
+      },
+      {
+        key: 'showCityInHeader',
+        label: 'City Name in Header',
+        desc: 'Show the city name under the brand name or beside the logo',
       },
       {
         key: 'showPhotosButton',
@@ -247,6 +252,7 @@ export function SectionCustomizerCard({
           }}
           onChange={onChangeOptions}
           showTextFields={showBrandingTextFields}
+          showCityInHeader={resolved.showCityInHeader}
           previewSurface={previewSurface}
           previewInk={previewInk}
           previewSubInk={previewSubInk}

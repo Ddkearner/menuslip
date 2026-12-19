@@ -2,6 +2,7 @@ import type { CatererConfig, DishItem, SlipSections } from '../types/menuslip';
 
 export const SLIP_SECTION_KEYS = [
   'showHeader',
+  'showCityInHeader',
   'showPhotosButton',
   'showCallButton',
   'showWhatsAppButton',
@@ -21,6 +22,7 @@ export type SlipSectionKey = (typeof SLIP_SECTION_KEYS)[number];
 
 export interface ResolvedSlipSections {
   showHeader: boolean;
+  showCityInHeader: boolean;
   showPhotosButton: boolean;
   showCallButton: boolean;
   showWhatsAppButton: boolean;
@@ -38,6 +40,7 @@ export interface ResolvedSlipSections {
 
 export const DEFAULT_SLIP_SECTIONS: ResolvedSlipSections = {
   showHeader: true,
+  showCityInHeader: true,
   showPhotosButton: true,
   showCallButton: true,
   showWhatsAppButton: true,
@@ -56,6 +59,7 @@ export const DEFAULT_SLIP_SECTIONS: ResolvedSlipSections = {
 export function resolveSlipSections(raw?: SlipSections): ResolvedSlipSections {
   return {
     showHeader: raw?.showHeader !== false,
+    showCityInHeader: raw?.showCityInHeader !== false,
     showPhotosButton: raw?.showPhotosButton !== false,
     showCallButton: raw?.showCallButton !== false,
     showWhatsAppButton: raw?.showWhatsAppButton !== false,
@@ -135,6 +139,7 @@ export const SLIP_SECTION_PRESETS: Array<{
     hint: 'Ultra-clean rate card — no header, guests, packages or footer',
     sections: {
       showHeader: false,
+      showCityInHeader: false,
       showPhotosButton: false,
       showCallButton: false,
       showWhatsAppButton: false,
@@ -156,6 +161,7 @@ export const SLIP_SECTION_PRESETS: Array<{
     hint: 'Header + expanded per-item menu + WhatsApp send bar',
     sections: {
       showHeader: true,
+      showCityInHeader: true,
       showPhotosButton: true,
       showCallButton: true,
       showWhatsAppButton: true,
@@ -177,6 +183,7 @@ export const SLIP_SECTION_PRESETS: Array<{
     hint: 'No header or add-ons — guests, packages & menu only',
     sections: {
       showHeader: false,
+      showCityInHeader: false,
       showPhotosButton: false,
       showCallButton: false,
       showWhatsAppButton: false,

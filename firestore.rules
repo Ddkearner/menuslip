@@ -129,12 +129,13 @@ service cloud.firestore {
     function isValidSlipSections(s) {
       return s is map &&
         s.keys().hasOnly([
-          'showHeader', 'showPhotosButton', 'showCallButton', 'showWhatsAppButton',
+          'showHeader', 'showCityInHeader', 'showPhotosButton', 'showCallButton', 'showWhatsAppButton',
           'showGuestCount', 'showDietFilter', 'showOrderModeTabs',
           'showPackages', 'showAddOns', 'showSearch', 'showCustomDishRequest',
           'showBottomBar', 'showFooter', 'menuExpandAll'
         ]) &&
         (!('showHeader' in s) || s.showHeader is bool) &&
+        (!('showCityInHeader' in s) || s.showCityInHeader is bool) &&
         (!('showPhotosButton' in s) || s.showPhotosButton is bool) &&
         (!('showCallButton' in s) || s.showCallButton is bool) &&
         (!('showWhatsAppButton' in s) || s.showWhatsAppButton is bool) &&

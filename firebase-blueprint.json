@@ -150,7 +150,7 @@
         },
         "slipSections": {
           "type": "object",
-          "description": "Optional per-business boolean toggles controlling which customer slip sections are visible (header, photos, call, whatsapp, guest count, diet filter, order tabs, packages, add-ons, search, custom dish request, bottom bar, footer, expanded menu view)."
+          "description": "Optional per-business boolean toggles controlling which customer slip sections are visible (header, city in header, photos, call, whatsapp, guest count, diet filter, order tabs, packages, add-ons, search, custom dish request, bottom bar, footer, expanded menu view)."
         },
         "bulkItems": {
           "type": "array",

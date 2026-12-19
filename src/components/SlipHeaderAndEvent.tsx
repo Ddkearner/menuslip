@@ -211,7 +211,7 @@ export function SlipHeaderAndEvent({
                 <h1 className="font-serif-brand line-clamp-2 break-words text-[18px] sm:text-[20px] leading-[1.2] font-medium tracking-[-0.01em] text-[var(--ink-primary)]">
                   {config.brandName}
                 </h1>
-                {config.city && (
+                {sections.showCityInHeader && config.city && (
                   <p className="mt-0.5 truncate text-[12px] text-[var(--ink-secondary)]">
                     {config.city}
                   </p>
@@ -220,7 +220,7 @@ export function SlipHeaderAndEvent({
             ) : (
               <div className="min-w-0 flex-1">
                 <h1 className="sr-only">{config.brandName}</h1>
-                {config.city && (
+                {sections.showCityInHeader && config.city && (
                   <p className="truncate text-[12px] text-[var(--ink-secondary)]">
                     {config.city}
                   </p>

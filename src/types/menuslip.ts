@@ -83,6 +83,7 @@ export interface BulkCatalogItem {
 
 export interface SlipSections {
   showHeader?: boolean;
+  showCityInHeader?: boolean;
   showPhotosButton?: boolean;
   showCallButton?: boolean;
   showWhatsAppButton?: boolean;
