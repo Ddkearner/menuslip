@@ -44,7 +44,7 @@ const MAX_DISHES = 150;
 const MAX_BULK_ITEMS = 120;
 const MAX_ADDONS = 30;
 
-export type EditorStep = 1 | 2 | 3 | 4 | 5 | 6 | 7;
+export type EditorStep = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
 
 interface BusinessEditorProps {
   business: CatererBusiness;
@@ -67,6 +67,7 @@ interface BusinessEditorProps {
 const ADMIN_STEPS: Array<{ id: EditorStep; label: string; secondary?: boolean }> = [
   { id: 1, label: 'Business Info' },
   { id: 2, label: 'Pricing' },
+  { id: 8, label: 'Sections' },
   { id: 3, label: 'Packages' },
   { id: 4, label: 'Dishes' },
   { id: 5, label: 'Add-Ons' },
@@ -3228,50 +3229,70 @@ export function BusinessEditor({
       {/* STEP 7: Secondary Quick Link Builder (Manager Portal) */}
       {step === 7 && portalMode && <StaffPrefillBuilder business={business} />}
 
-      {/* Compact Bottom Stepper (Superadmin setup flow only) */}
-      {!portalMode && (
-        <div className="border-t border-[#e0e0e0] bg-white py-3">
-          <div className="mx-auto flex max-w-[1160px] items-center justify-between px-4">
-            <button
-              type="button"
-              disabled={step === 1}
-              onClick={() =>
-                setStep((prev) => Math.max(1, prev - 1) as EditorStep)
+      {/* STEP 8: Dedicated Section Customizer Tab (Superadmin) */}
+      {step === 8 && (
+        <section className="py-5 sm:py-7">
+          <div className="mx-auto max-w-[820px] px-4">
+            <SectionCustomizerCard
+              slipSections={business.slipSections}
+              onChange={(nextSections) =>
+                onChange({ ...business, slipSections: nextSections })
               }
-              className="sa-press inline-flex h-[36px] items-center gap-1 rounded-full border border-[#e0e0e0] bg-white px-4 text-[13px] text-[#1d1d1f] disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Prev</span>
-            </button>
-
-            <span className="text-[12px] tabular-nums text-[#7a7a7a]">
-              {step} / 6
-            </span>
-
-            {step < 6 ? (
-              <button
-                type="button"
-                onClick={() =>
-                  setStep((prev) => Math.min(6, prev + 1) as EditorStep)
-                }
-                className="sa-press inline-flex h-[36px] items-center gap-1 rounded-full bg-[#0066cc] px-4 text-[13px] text-white cursor-pointer"
-              >
-                <span>Next</span>
-                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-              </button>
-            ) : (
-              <button
-                type="button"
-                disabled={saving || loadingGallery || Boolean(galleryLoadError)}
-                onClick={() => void handleSave()}
-                className="sa-press inline-flex h-[36px] items-center rounded-full bg-[#0066cc] px-5 text-[13px] text-white cursor-pointer disabled:opacity-60"
-              >
-                {saving ? 'Saving...' : loadingGallery ? 'Loading...' : 'Save'}
-              </button>
-            )}
+            />
           </div>
-        </div>
+        </section>
       )}
+
+      {/* Compact Bottom Stepper (Superadmin setup flow only) */}
+      {!portalMode && (() => {
+        const currentIdx = Math.max(
+          0,
+          ADMIN_STEPS.findIndex((s) => s.id === step)
+        );
+        const isFirst = currentIdx <= 0;
+        const isLast = currentIdx >= ADMIN_STEPS.length - 1;
+        return (
+          <div className="border-t border-[#e0e0e0] bg-white py-3">
+            <div className="mx-auto flex max-w-[1160px] items-center justify-between px-4">
+              <button
+                type="button"
+                disabled={isFirst}
+                onClick={() => {
+                  if (!isFirst) setStep(ADMIN_STEPS[currentIdx - 1].id);
+                }}
+                className="sa-press inline-flex h-[36px] items-center gap-1 rounded-full border border-[#e0e0e0] bg-white px-4 text-[13px] text-[#1d1d1f] disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Prev</span>
+              </button>
+
+              <span className="text-[12px] tabular-nums text-[#7a7a7a]">
+                {currentIdx + 1} / {ADMIN_STEPS.length}
+              </span>
+
+              {!isLast ? (
+                <button
+                  type="button"
+                  onClick={() => setStep(ADMIN_STEPS[currentIdx + 1].id)}
+                  className="sa-press inline-flex h-[36px] items-center gap-1 rounded-full bg-[#0066cc] px-4 text-[13px] text-white cursor-pointer"
+                >
+                  <span>Next</span>
+                  <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={saving || loadingGallery || Boolean(galleryLoadError)}
+                  onClick={() => void handleSave()}
+                  className="sa-press inline-flex h-[36px] items-center rounded-full bg-[#0066cc] px-5 text-[13px] text-white cursor-pointer disabled:opacity-60"
+                >
+                  {saving ? 'Saving...' : loadingGallery ? 'Loading...' : 'Save'}
+                </button>
+              )}
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Floating Unsaved Changes Bar so non-technical owners never forget to save */}
       {isDirty && !galleryLoadError && (

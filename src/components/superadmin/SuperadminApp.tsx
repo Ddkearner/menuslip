@@ -21,6 +21,7 @@ import {
   Palette,
   Plus,
   Search,
+  SlidersHorizontal,
   Trash2,
   X,
 } from 'lucide-react';
@@ -36,6 +37,7 @@ import {
   markOnboardingRequestReviewed,
   renameBusinessSlugForAdmin,
   saveBusinessForAdmin,
+  updateBusinessQuickSettingsForAdmin,
   type BusinessSortOrder,
 } from '../../lib/catererStore';
 import { auth, googleProvider } from '../../lib/firebaseAuth';
@@ -45,6 +47,7 @@ import {
   downloadSampleBusinessJson,
   parseBusinessJson,
 } from '../../lib/jsonImport';
+import { resolveSlipSections } from '../../lib/slipSections';
 import {
   getContrastInkForHex,
   resolveSlipTheme,
@@ -53,10 +56,12 @@ import {
 import type {
   CatererBusiness,
   OnboardingRequest,
+  SlipSections,
   ThemePresetId,
 } from '../../types/menuslip';
 import { BusinessEditor } from './BusinessEditor';
 import { PasscodeGate } from './PasscodeGate';
+import { SectionCustomizerCard } from './SectionCustomizerCard';
 import { MenuslipLogo } from '../MenuslipLogo';
 
 const SHORT_DATE_FMT = new Intl.DateTimeFormat('en-IN', {
@@ -119,6 +124,10 @@ export function SuperadminApp({
   const [pendingImportBusiness, setPendingImportBusiness] =
     useState<CatererBusiness | null>(null);
   const [themeModalSlug, setThemeModalSlug] = useState<string | null>(null);
+  const [sectionsModalSlug, setSectionsModalSlug] = useState<string | null>(null);
+  const [draftSections, setDraftSections] = useState<SlipSections>(() =>
+    resolveSlipSections()
+  );
   const [deleteTarget, setDeleteTarget] = useState<CatererBusiness | null>(null);
   const [draftThemePreset, setDraftThemePreset] =
     useState<ThemePresetId>('forest');
@@ -219,6 +228,7 @@ export function SuperadminApp({
       if (e.key === 'Escape') {
         setCreateModalOpen(false);
         setThemeModalSlug(null);
+        setSectionsModalSlug(null);
         setImportModalOpen(false);
         setDeleteTarget(null);
       }
@@ -424,17 +434,68 @@ export function SuperadminApp({
   };
 
   const handleApplyTheme = async () => {
-    if (!themeModalSlug) return;
-    const target = businesses.find((b) => b.slug === themeModalSlug);
-    if (!target) return;
-    const updated: CatererBusiness = {
-      ...target,
-      themePreset: draftThemePreset,
-      customAccent: draftCustomAccent,
-    };
-    const ok = await handleSaveBusiness(updated);
-    if (ok) {
+    if (!themeModalSlug || !user || !isCloudAdmin) return;
+    setSaving(true);
+    setAuthError(null);
+    try {
+      await updateBusinessQuickSettingsForAdmin(
+        themeModalSlug,
+        {
+          themePreset: draftThemePreset,
+          customAccent: draftCustomAccent,
+        },
+        user
+      );
+      setBusinesses((prev) =>
+        prev.map((b) =>
+          b.slug === themeModalSlug
+            ? {
+                ...b,
+                themePreset: draftThemePreset,
+                customAccent: draftCustomAccent,
+              }
+            : b
+        )
+      );
+      setSaveFeedback('Saved');
+      window.setTimeout(() => setSaveFeedback(null), 2000);
       setThemeModalSlug(null);
+    } catch (err) {
+      setAuthError(formatFriendlyError(err, 'Could not update theme.'));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const openSectionsModal = (biz: CatererBusiness) => {
+    setSectionsModalSlug(biz.slug);
+    setDraftSections(resolveSlipSections(biz.slipSections));
+  };
+
+  const handleApplySections = async () => {
+    if (!sectionsModalSlug || !user || !isCloudAdmin) return;
+    setSaving(true);
+    setAuthError(null);
+    try {
+      await updateBusinessQuickSettingsForAdmin(
+        sectionsModalSlug,
+        { slipSections: draftSections },
+        user
+      );
+      setBusinesses((prev) =>
+        prev.map((b) =>
+          b.slug === sectionsModalSlug
+            ? { ...b, slipSections: draftSections }
+            : b
+        )
+      );
+      setSaveFeedback('Saved');
+      window.setTimeout(() => setSaveFeedback(null), 2000);
+      setSectionsModalSlug(null);
+    } catch (err) {
+      setAuthError(formatFriendlyError(err, 'Could not update sections.'));
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -509,6 +570,10 @@ export function SuperadminApp({
 
   const themeModalBusiness = themeModalSlug
     ? businesses.find((b) => b.slug === themeModalSlug) ?? null
+    : null;
+
+  const sectionsModalBusiness = sectionsModalSlug
+    ? businesses.find((b) => b.slug === sectionsModalSlug) ?? null
     : null;
 
   const newRequestCount = requests.filter((r) => r.status === 'new').length;
@@ -913,6 +978,17 @@ export function SuperadminApp({
                                     </button>
                                     <button
                                       type="button"
+                                      onClick={() => openSectionsModal(biz)}
+                                      className="sa-press inline-flex h-[30px] items-center gap-1 rounded-full border border-[#e0e0e0] bg-white px-2.5 text-[12px] text-[#1d1d1f] whitespace-nowrap cursor-pointer hover:bg-[#f0f0f3]"
+                                    >
+                                      <SlidersHorizontal
+                                        className="h-3.5 w-3.5 text-[#0066cc]"
+                                        aria-hidden="true"
+                                      />
+                                      <span>Sections</span>
+                                    </button>
+                                    <button
+                                      type="button"
                                       onClick={() => void copySlipLink(biz.slug)}
                                       aria-label={`Copy link for ${biz.brandName}`}
                                       className="inline-flex h-[30px] items-center gap-1 rounded-full px-2 text-[12px] text-[#0066cc] hover:bg-[#f0f6ff] whitespace-nowrap cursor-pointer"
@@ -1011,25 +1087,36 @@ export function SuperadminApp({
                               </p>
                             </div>
 
-                            <div className="mt-4 flex items-center justify-between gap-2 border-t border-[#f0f0f0] pt-3.5">
-                              <div className="flex items-center gap-2">
+                            <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[#f0f0f0] pt-3.5">
+                              <div className="flex flex-wrap items-center gap-1.5">
                                 <button
                                   type="button"
                                   onClick={() => setEditingSlug(biz.slug)}
-                                  className="sa-press inline-flex h-[36px] items-center justify-center rounded-full bg-[#0066cc] px-4 text-[13px] text-white whitespace-nowrap cursor-pointer"
+                                  className="sa-press inline-flex h-[34px] items-center justify-center rounded-full bg-[#0066cc] px-3.5 text-[13px] text-white whitespace-nowrap cursor-pointer"
                                 >
                                   Edit
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => openThemeModal(biz)}
-                                  className="sa-press inline-flex h-[36px] items-center gap-1.5 rounded-full border border-[#e0e0e0] bg-[#fafafc] px-3.5 text-[13px] text-[#1d1d1f] whitespace-nowrap cursor-pointer hover:bg-[#f0f0f3]"
+                                  className="sa-press inline-flex h-[34px] items-center gap-1.5 rounded-full border border-[#e0e0e0] bg-[#fafafc] px-3 text-[12.5px] text-[#1d1d1f] whitespace-nowrap cursor-pointer hover:bg-[#f0f0f3]"
                                 >
                                   <Palette
                                     className="h-3.5 w-3.5 text-[#0066cc]"
                                     aria-hidden="true"
                                   />
                                   <span>Theme</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => openSectionsModal(biz)}
+                                  className="sa-press inline-flex h-[34px] items-center gap-1.5 rounded-full border border-[#e0e0e0] bg-[#fafafc] px-3 text-[12.5px] text-[#1d1d1f] whitespace-nowrap cursor-pointer hover:bg-[#f0f0f3]"
+                                >
+                                  <SlidersHorizontal
+                                    className="h-3.5 w-3.5 text-[#0066cc]"
+                                    aria-hidden="true"
+                                  />
+                                  <span>Sections</span>
                                 </button>
                               </div>
 
@@ -1570,6 +1657,66 @@ export function SuperadminApp({
                 className="sa-press inline-flex h-[38px] items-center justify-center rounded-full bg-[#0066cc] px-5 text-[14px] text-white cursor-pointer disabled:opacity-60"
               >
                 {saving ? 'Saving...' : 'Apply Theme'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Section Customizer Modal (Superadmin quick access) */}
+      {sectionsModalBusiness && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Customize sections for ${sectionsModalBusiness.brandName}`}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          onClick={() => setSectionsModalSlug(null)}
+        >
+          <div
+            className="flex max-h-[90vh] w-full max-w-[780px] flex-col rounded-[18px] border border-[#e0e0e0] bg-[#f5f5f7] p-5 text-[#1d1d1f]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex shrink-0 items-center justify-between gap-3">
+              <div className="min-w-0">
+                <h2 className="sa-display truncate text-[19px] font-semibold">
+                  Sections · {sectionsModalBusiness.brandName}
+                </h2>
+                <p className="truncate text-[12px] text-[#6e6e73]">
+                  /{sectionsModalBusiness.slug}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSectionsModalSlug(null)}
+                aria-label="Close section customizer"
+                className="sa-press flex h-[32px] w-[32px] shrink-0 items-center justify-center rounded-full border border-[#e0e0e0] bg-white text-[#1d1d1f] cursor-pointer"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="mt-4 flex-1 overflow-y-auto pr-0.5">
+              <SectionCustomizerCard
+                slipSections={draftSections}
+                onChange={setDraftSections}
+              />
+            </div>
+
+            <div className="mt-4 flex shrink-0 items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setSectionsModalSlug(null)}
+                className="h-[38px] rounded-full px-4 text-[14px] text-[#6e6e73] cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => void handleApplySections()}
+                className="sa-press inline-flex h-[38px] items-center justify-center rounded-full bg-[#0066cc] px-5 text-[14px] text-white cursor-pointer disabled:opacity-60"
+              >
+                {saving ? 'Saving...' : 'Apply Sections'}
               </button>
             </div>
           </div>

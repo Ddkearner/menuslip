@@ -905,6 +905,42 @@ export async function saveBusinessForAdmin(
   }
 }
 
+export async function updateBusinessQuickSettingsForAdmin(
+  slug: string,
+  patch: {
+    themePreset?: CatererBusiness['themePreset'];
+    customAccent?: CatererBusiness['customAccent'];
+    slipSections?: CatererBusiness['slipSections'];
+  },
+  user: User
+): Promise<void> {
+  if (!user.emailVerified) {
+    throw new Error('Verified admin sign-in required.');
+  }
+  const cleanSlug = slugifyBrandName(slug);
+  const docPath = `caterers/${cleanSlug}`;
+  const updatePayload: Record<string, unknown> = {
+    updatedAt: serverTimestamp(),
+  };
+  if (patch.themePreset !== undefined) {
+    updatePayload.themePreset = VALID_THEME_PRESETS.has(patch.themePreset)
+      ? patch.themePreset
+      : 'forest';
+  }
+  if (patch.customAccent !== undefined) {
+    const rawAccent = patch.customAccent.trim();
+    updatePayload.customAccent = /^#[0-9A-Fa-f]{6}$/.test(rawAccent) ? rawAccent : '';
+  }
+  if (patch.slipSections !== undefined) {
+    updatePayload.slipSections = sanitizeSlipSections(patch.slipSections);
+  }
+  try {
+    await updateDoc(doc(db, 'caterers', cleanSlug), updatePayload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, docPath);
+  }
+}
+
 export async function renameBusinessSlugForAdmin(
   oldSlug: string,
   updatedBiz: CatererBusiness,
