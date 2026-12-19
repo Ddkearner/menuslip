@@ -34,7 +34,6 @@ import type {
   DishItem,
   OperatingMode,
   PackageDefinition,
-  SlipLanguage,
 } from '../../types/menuslip';
 import { StaffPrefillBuilder } from '../portal/StaffPrefillBuilder';
 import { GalleryEditorSection } from './GalleryEditorSection';
@@ -911,39 +910,6 @@ export function BusinessEditor({
                 />
               </div>
 
-              <div>
-                <span className="block text-[13px] font-semibold text-[#1d1d1f]">
-                  Customer Slip Language
-                </span>
-                <div className="mt-1.5 grid grid-cols-3 gap-2">
-                  {(
-                    [
-                      { id: 'en' as SlipLanguage, label: 'Pure English' },
-                      { id: 'hi' as SlipLanguage, label: 'शुद्ध हिन्दी' },
-                      { id: 'hinglish' as SlipLanguage, label: 'Hinglish' },
-                    ]
-                  ).map((lang) => {
-                    const active = (business.slipLanguage ?? 'en') === lang.id;
-                    return (
-                      <button
-                        key={lang.id}
-                        type="button"
-                        onClick={() =>
-                          onChange({ ...business, slipLanguage: lang.id })
-                        }
-                        className={`sa-press h-[38px] rounded-[10px] text-[13px] whitespace-nowrap cursor-pointer ${
-                          active
-                            ? 'border-2 border-[#0071e3] bg-white font-semibold text-[#1d1d1f]'
-                            : 'border border-[#e0e0e0] bg-[#fafafc] text-[#333333]'
-                        }`}
-                      >
-                        {lang.label}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
               {isSuperadmin && (
                 <div className="border-t border-[#f0f0f0] pt-4 space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
@@ -1504,38 +1470,6 @@ export function BusinessEditor({
                 </label>
               </div>
             </div>
-
-            <SectionCustomizerCard
-              slipSections={business.slipSections}
-              onChange={(nextSections) =>
-                onChange({ ...business, slipSections: nextSections })
-              }
-              options={{
-                isPureVeg: business.isPureVeg,
-                dietOptionLabel: business.dietOptionLabel,
-                lockMinGuests: business.lockMinGuests,
-                slipLanguage: business.slipLanguage,
-                whatsappNumber: business.whatsappNumber,
-                displayPhone: business.displayPhone,
-              }}
-              onChangeOptions={(patch) =>
-                onChange({
-                  ...business,
-                  ...(patch.isPureVeg !== undefined
-                    ? { isPureVeg: patch.isPureVeg }
-                    : {}),
-                  ...(patch.dietOptionLabel !== undefined
-                    ? { dietOptionLabel: patch.dietOptionLabel }
-                    : {}),
-                  ...(patch.lockMinGuests !== undefined
-                    ? { lockMinGuests: patch.lockMinGuests }
-                    : {}),
-                  ...(patch.slipLanguage !== undefined
-                    ? { slipLanguage: patch.slipLanguage }
-                    : {}),
-                })
-              }
-            />
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               {(
