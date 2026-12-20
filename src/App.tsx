@@ -1,10 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { RefreshCw, WifiOff } from 'lucide-react';
 import { ErrorBoundary } from './components/ErrorBoundary';
-import {
-  fetchCustomerBusiness,
-  getDefaultBusiness,
-} from './lib/catererStore';
+import { fetchCustomerBusiness } from './lib/catererStore';
 import {
   clearCachedBusiness,
   readCachedBusiness,
@@ -329,7 +326,7 @@ export default function App() {
             </button>
           </div>
         </div>
-      ) : customerState.status === 'not-found' ? (
+      ) : customerState.status === 'not-found' || !customerState.business ? (
         <div className="superadmin-theme flex min-h-screen items-center justify-center bg-[#F5F5F7] px-4 text-[#1D1D1F]">
           <div className="w-full max-w-[400px] rounded-[18px] border border-[#E5E5EA] bg-white p-6 text-center">
             <h1 className="sa-display text-[20px] font-semibold">
@@ -350,7 +347,7 @@ export default function App() {
       ) : (
         <Suspense fallback={<SlipSkeleton />}>
           <CustomerSlipView
-            business={customerState.business ?? getDefaultBusiness()}
+            business={customerState.business}
             showingCachedOffline={customerState.staleOffline}
           />
         </Suspense>

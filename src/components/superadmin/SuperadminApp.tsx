@@ -46,7 +46,6 @@ import { auth, googleProvider } from '../../lib/firebaseAuth';
 import {
   buildMenuslipAiPrompt,
   downloadMenuslipAiPrompt,
-  downloadSampleBusinessJson,
   parseBusinessJson,
 } from '../../lib/jsonImport';
 import { resolveSlipSections } from '../../lib/slipSections';
@@ -1879,14 +1878,6 @@ export function SuperadminApp({
                 >
                   <Download className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Prompt .txt</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={downloadSampleBusinessJson}
-                  className="sa-press inline-flex h-[32px] items-center gap-1.5 rounded-full bg-white border border-[#d2d2d7] px-3 text-[12px] font-medium text-[#0066cc] hover:bg-[#fafafc] whitespace-nowrap cursor-pointer"
-                >
-                  <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Sample JSON</span>
                 </button>
               </div>
             </div>

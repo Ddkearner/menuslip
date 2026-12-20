@@ -122,26 +122,6 @@ Notes:
 - Output batch 1 now.`;
 }
 
-export const SAMPLE_DISH_JSON = `[
-  { "categoryId": "starters", "name": "Paneer Tikka Angara", "diet": "veg", "jainAvailable": true },
-  { "categoryId": "starters", "name": "Crispy Corn Chilli Pepper", "diet": "veg", "jainAvailable": false },
-  { "categoryId": "main-course", "name": "Dal Makhani Slow Cooked", "diet": "veg", "jainAvailable": false, "note": "Overnight simmered" },
-  { "categoryId": "desserts", "name": "Kesar Rasmalai", "diet": "veg", "jainAvailable": true }
-]`;
-
-export const SAMPLE_DISH_LIST = `# starters
-Paneer Tikka Angara | veg | jain | Charcoal roasted
-Crispy Corn Chilli Pepper | veg
-Hara Bhara Kebab | veg | jain
-
-# main-course
-Dal Makhani | veg | | Slow cooked overnight
-Paneer Lababdar | veg | jain
-
-# desserts
-Kesar Rasmalai | veg | jain
-Gulab Jamun Rabri | veg`;
-
 function asRecord(val: unknown): Record<string, unknown> | null {
   return val && typeof val === 'object' && !Array.isArray(val)
     ? (val as Record<string, unknown>)

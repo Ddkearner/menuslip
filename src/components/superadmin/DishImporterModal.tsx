@@ -3,7 +3,6 @@ import {
   AlertCircle,
   Check,
   Copy,
-  FileText,
   Upload,
   X,
 } from 'lucide-react';
@@ -15,8 +14,6 @@ import {
   MAX_DISHES,
   MAX_DOC_BYTES_WARN,
   parseDishBatch,
-  SAMPLE_DISH_JSON,
-  SAMPLE_DISH_LIST,
   type DishImportMode,
 } from '../../lib/dishImport';
 import type { CatererBusiness } from '../../types/menuslip';
@@ -230,24 +227,6 @@ export function DishImporterModal({
               className="hidden"
               onChange={(e) => void handleFileChange(e)}
             />
-
-            <button
-              type="button"
-              onClick={() => setRawText(SAMPLE_DISH_JSON)}
-              className="inline-flex h-[36px] items-center gap-1.5 rounded-full border border-[#d2d2d7] bg-white px-3 text-[12px] text-[#424245] hover:bg-[#f5f5f7] cursor-pointer"
-            >
-              <FileText className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Sample JSON</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setRawText(SAMPLE_DISH_LIST)}
-              className="inline-flex h-[36px] items-center gap-1.5 rounded-full border border-[#d2d2d7] bg-white px-3 text-[12px] text-[#424245] hover:bg-[#f5f5f7] cursor-pointer"
-            >
-              <FileText className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Sample List</span>
-            </button>
           </div>
 
           {/* Mode + Default Category */}
@@ -432,7 +411,7 @@ export function DishImporterModal({
             </div>
           )}
 
-          {/* Sample Preview Rows */}
+          {/* Preview Rows */}
           {result.previewDishes.length > 0 && !result.error && (
             <div className="overflow-hidden rounded-[12px] border border-[#e5e5ea]">
               <div className="flex items-center justify-between border-b border-[#e5e5ea] bg-[#f5f5f7] px-3 py-2 text-[11.5px] font-semibold text-[#424245]">

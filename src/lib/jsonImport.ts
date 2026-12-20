@@ -586,19 +586,6 @@ NOW EXTRACT THE BUSINESS DATA I PROVIDE BELOW INTO VALID JSON ONLY:
 `;
 }
 
-export function downloadSampleBusinessJson(): void {
-  const jsonText = JSON.stringify(SAMPLE_BUSINESS_JSON, null, 2);
-  const blob = new Blob([jsonText], { type: 'application/json;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = 'menuslip-sample.json';
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
 export function downloadMenuslipAiPrompt(): void {
   const promptText = buildMenuslipAiPrompt();
   const blob = new Blob([promptText], { type: 'text/plain;charset=utf-8' });
