@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Calendar, Image, MessageCircle, Minus, Plus } from 'lucide-react';
+import { Calendar, Image, MessageCircle, Minus, Pencil, Plus } from 'lucide-react';
 import { getSlipStrings } from '../lib/slipI18n';
 import { configHasNonVegOrEgg } from '../lib/urlState';
 import { formatEventDate, normalizeWhatsAppDigits } from '../lib/whatsapp';
@@ -26,6 +26,11 @@ interface SlipHeaderAndEventProps {
   onChangeOrderMode: (mode: OrderMode) => void;
   onOpenPhotos: () => void;
   onOpenEventDetails?: () => void;
+  editHooks?: {
+    activeSection?: 'header' | 'controls' | null;
+    onEditHeader: () => void;
+    onEditControls: () => void;
+  };
 }
 
 const MIN_GUESTS = 1;
@@ -41,6 +46,7 @@ export function SlipHeaderAndEvent({
   onChangeOrderMode,
   onOpenPhotos,
   onOpenEventDetails,
+  editHooks,
 }: SlipHeaderAndEventProps) {
   const sections = sectionsProp ?? resolveSlipSections(config.slipSections);
   const strings = getSlipStrings(config.slipLanguage);
@@ -194,8 +200,46 @@ export function SlipHeaderAndEvent({
                 ? 'h-[48px] max-w-[155px]'
                 : 'h-[38px] max-w-[132px]';
 
+        const isHeaderActive = editHooks?.activeSection === 'header';
+
         return (
-        <div className="flex items-center justify-between gap-2.5 border-b border-[var(--slip-border)] bg-[var(--slip-surface)] px-4 py-3.5">
+        <div
+          onClick={
+            editHooks
+              ? (e) => {
+                  const target = e.target as HTMLElement;
+                  if (target.closest('button, a')) return;
+                  editHooks.onEditHeader();
+                }
+              : undefined
+          }
+          className={`relative flex items-center justify-between gap-2.5 border-b border-[var(--slip-border)] bg-[var(--slip-surface)] px-4 py-3.5 ${
+            editHooks
+              ? `cursor-pointer transition-all ${
+                  isHeaderActive
+                    ? 'ring-2 ring-inset ring-[#0071e3] bg-[#0071e3]/[0.03]'
+                    : 'hover:ring-1 hover:ring-inset hover:ring-[#0071e3]/50'
+                }`
+              : ''
+          }`}
+        >
+          {editHooks && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                editHooks.onEditHeader();
+              }}
+              className={`absolute right-2 -top-0 z-10 inline-flex items-center gap-1 rounded-b-[6px] px-2 py-0.5 text-[10.5px] font-medium transition-colors cursor-pointer ${
+                isHeaderActive
+                  ? 'bg-[#0071e3] text-white'
+                  : 'bg-[#1d1d1f]/80 text-white hover:bg-[#0071e3]'
+              }`}
+            >
+              <Pencil className="h-2.5 w-2.5" aria-hidden="true" />
+              <span>Edit header</span>
+            </button>
+          )}
           <div className="flex min-w-0 flex-1 items-center gap-2.5">
             {showLogo && (
               <img
@@ -247,6 +291,14 @@ export function SlipHeaderAndEvent({
               {showCallBtn && (
                 <a
                   href={`tel:${config.displayPhone.replace(/\s+/g, '')}`}
+                  onClick={
+                    editHooks
+                      ? (e) => {
+                          e.preventDefault();
+                          editHooks.onEditHeader();
+                        }
+                      : undefined
+                  }
                   className="slip-tap inline-flex h-[34px] items-center justify-center rounded-[6px] border border-[var(--slip-border)] bg-[var(--slip-surface)] px-2.5 sm:px-3 text-[13px] font-medium text-[var(--ink-primary)] whitespace-nowrap"
                 >
                   {strings.call}
@@ -257,6 +309,14 @@ export function SlipHeaderAndEvent({
                   href={`https://wa.me/${waDigits}`}
                   target={waTarget}
                   rel={waRel}
+                  onClick={
+                    editHooks
+                      ? (e) => {
+                          e.preventDefault();
+                          editHooks.onEditHeader();
+                        }
+                      : undefined
+                  }
                   aria-label={strings.whatsapp}
                   className="slip-tap inline-flex h-[34px] items-center gap-1.5 rounded-[6px] border border-[var(--accent)]/35 bg-[var(--accent-soft)] px-2.5 sm:px-3 text-[13px] font-medium text-[var(--accent)] whitespace-nowrap"
                 >
@@ -317,12 +377,48 @@ export function SlipHeaderAndEvent({
       )}
 
       {/* Calm 2-Row Card: Guests & Diet */}
-      {showControlsCard && (
+      {showControlsCard && (() => {
+        const isControlsActive = editHooks?.activeSection === 'controls';
+        return (
         <div
-          className={`mx-3.5 rounded-[8px] border border-[var(--slip-border)] bg-[var(--slip-surface)] px-4 py-3.5 ${
+          onClick={
+            editHooks
+              ? (e) => {
+                  const target = e.target as HTMLElement;
+                  if (target.closest('button, input, label')) return;
+                  editHooks.onEditControls();
+                }
+              : undefined
+          }
+          className={`relative mx-3.5 rounded-[8px] border bg-[var(--slip-surface)] px-4 py-3.5 ${
             !sections.showHeader && !showModeTabs ? 'mt-3.5' : ''
+          } ${
+            editHooks
+              ? `cursor-pointer transition-all ${
+                  isControlsActive
+                    ? 'border-[#0071e3] ring-2 ring-[#0071e3]/25'
+                    : 'border-dashed border-[#0071e3]/45 hover:border-[#0071e3]'
+                }`
+              : 'border-[var(--slip-border)]'
           }`}
         >
+          {editHooks && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                editHooks.onEditControls();
+              }}
+              className={`mb-2 inline-flex items-center gap-1 rounded-[5px] px-2 py-0.5 text-[11px] font-medium transition-colors cursor-pointer ${
+                isControlsActive
+                  ? 'bg-[#0071e3] text-white'
+                  : 'bg-[#0071e3]/10 text-[#0071e3] hover:bg-[#0071e3]/20'
+              }`}
+            >
+              <Pencil className="h-2.5 w-2.5" aria-hidden="true" />
+              <span>Edit guests &amp; food options</span>
+            </button>
+          )}
         {sections.showGuestCount && (!isSplitActive ? (
           <div className="flex items-center justify-between gap-3">
             <div>
@@ -603,7 +699,8 @@ export function SlipHeaderAndEvent({
             </button>
           )}
         </div>
-      )}
+        );
+      })()}
     </header>
   );
 }

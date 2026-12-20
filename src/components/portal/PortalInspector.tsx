@@ -1,0 +1,621 @@
+import { Check, Eye, Image as ImageIcon } from 'lucide-react';
+import { SLIP_SECTION_KEYS, resolveSlipSections, type SlipSectionKey } from '../../lib/slipSections';
+import { SLIP_THEMES, resolveSlipTheme } from '../../lib/themes';
+import type { CatererBusiness, SlipLanguage, SlipSections } from '../../types/menuslip';
+import { GalleryEditorSection } from '../superadmin/GalleryEditorSection';
+import { HeaderBrandingCard } from '../superadmin/HeaderBrandingCard';
+import { StaffPrefillBuilder } from './StaffPrefillBuilder';
+import {
+  AddOnsInspector,
+  BulkInspector,
+  CategoryInspector,
+  DishInspector,
+  PackagesInspector,
+} from './MenuItemInspectors';
+import type { StudioTarget } from './studioTypes';
+
+const inputCls =
+  'mt-1 h-[42px] w-full rounded-[10px] border border-[#d2d2d7] bg-white px-3 text-[15px] sm:text-[14px] text-[#1d1d1f] focus:border-[#0071e3] focus:outline-none';
+const labelCls = 'block text-[12.5px] font-medium text-[#424245]';
+
+export const SECTION_LABELS: Record<SlipSectionKey, { title: string; hint: string }> = {
+  showHeader: { title: 'Header & Logo', hint: 'Top bar with business name and logo' },
+  showCityInHeader: { title: 'City Name in Header', hint: 'Show city under your name/logo' },
+  showPhotosButton: { title: 'Photos Button', hint: 'Let customers view your photos' },
+  showCallButton: { title: 'Call Button', hint: 'One-tap phone call in header' },
+  showWhatsAppButton: { title: 'WhatsApp Button', hint: 'Direct WhatsApp chat in header' },
+  showGuestCount: { title: 'Guest Counter', hint: 'Ask customer how many guests' },
+  showDietFilter: { title: 'Food Filter (Veg / Jain)', hint: 'Let customers filter menu by diet' },
+  showOrderModeTabs: { title: 'Order Style Tabs', hint: 'Switch between Per-Plate & Bulk' },
+  showPackages: { title: 'Packages Section', hint: 'Show package cards at top of menu' },
+  showAddOns: { title: 'Add-Ons & Extras', hint: 'Optional live counters, staff, etc.' },
+  showSearch: { title: 'Dish Search Bar', hint: 'Let customers search menu items' },
+  showCustomDishRequest: { title: 'Custom Dish Box', hint: 'Let customers ask for extra dishes' },
+  showBottomBar: { title: 'Bottom Price & Send Bar', hint: 'Floating review & WhatsApp button' },
+  showFooter: { title: 'Footer & Reset', hint: 'Reset slip link at the bottom' },
+  menuExpandAll: { title: 'Keep All Sections Open', hint: 'Show all dishes without collapsing' },
+};
+
+function ToggleRow({
+  label,
+  hint,
+  checked,
+  onChange,
+}: {
+  label: string;
+  hint?: string;
+  checked: boolean;
+  onChange: (next: boolean) => void;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      onClick={() => onChange(!checked)}
+      className="flex min-h-[48px] w-full items-center justify-between gap-3 rounded-[12px] border border-[#e5e5ea] bg-[#fafafc] px-3.5 py-2.5 text-left cursor-pointer hover:bg-[#f2f2f6]"
+    >
+      <div className="min-w-0">
+        <p className="text-[14px] font-medium text-[#1d1d1f]">{label}</p>
+        {hint && <p className="mt-0.5 text-[12px] text-[#6e6e73]">{hint}</p>}
+      </div>
+      <span
+        aria-hidden="true"
+        className={`relative h-[26px] w-[46px] shrink-0 rounded-full transition-colors ${
+          checked ? 'bg-[#0071e3]' : 'bg-[#d2d2d7]'
+        }`}
+      >
+        <span
+          className={`absolute top-[3px] h-[20px] w-[20px] rounded-full bg-white shadow-sm transition-transform ${
+            checked ? 'translate-x-[23px]' : 'translate-x-[3px]'
+          }`}
+        />
+      </span>
+    </button>
+  );
+}
+
+interface PortalInspectorProps {
+  business: CatererBusiness;
+  target: StudioTarget;
+  onUpdateBusiness: (fn: (prev: CatererBusiness) => CatererBusiness) => void;
+  onNavigate: (target: StudioTarget) => void;
+  onClose: () => void;
+}
+
+export function PortalInspector({
+  business,
+  target,
+  onUpdateBusiness,
+  onNavigate,
+  onClose,
+}: PortalInspectorProps) {
+  const sections = resolveSlipSections(business.slipSections);
+  const resolvedTheme = resolveSlipTheme(business.themePreset, business.customAccent);
+
+  const setSection = (key: SlipSectionKey, value: boolean) => {
+    onUpdateBusiness((prev) => ({
+      ...prev,
+      slipSections: {
+        ...(prev.slipSections as SlipSections | undefined),
+        [key]: value,
+      },
+    }));
+  };
+
+  if (target.kind === 'dish') {
+    return (
+      <DishInspector
+        business={business}
+        dishId={target.dishId}
+        categoryId={target.categoryId}
+        onUpdateBusiness={onUpdateBusiness}
+        onNavigate={onNavigate}
+        onClose={onClose}
+      />
+    );
+  }
+
+  if (target.kind === 'newDish') {
+    return (
+      <DishInspector
+        business={business}
+        categoryId={target.categoryId}
+        isNew
+        onUpdateBusiness={onUpdateBusiness}
+        onNavigate={onNavigate}
+        onClose={onClose}
+      />
+    );
+  }
+
+  if (target.kind === 'category') {
+    return (
+      <CategoryInspector
+        business={business}
+        categoryId={target.categoryId}
+        onUpdateBusiness={onUpdateBusiness}
+        onNavigate={onNavigate}
+      />
+    );
+  }
+
+  if (target.kind === 'packages') {
+    return (
+      <PackagesInspector
+        business={business}
+        packageId={target.packageId}
+        onUpdateBusiness={onUpdateBusiness}
+        onNavigate={onNavigate}
+      />
+    );
+  }
+
+  if (target.kind === 'addons') {
+    return (
+      <AddOnsInspector
+        business={business}
+        addOnId={target.addOnId}
+        onUpdateBusiness={onUpdateBusiness}
+        onNavigate={onNavigate}
+      />
+    );
+  }
+
+  if (target.kind === 'bulkItem') {
+    return (
+      <BulkInspector
+        business={business}
+        itemId={target.itemId}
+        onUpdateBusiness={onUpdateBusiness}
+        onNavigate={onNavigate}
+        onClose={onClose}
+      />
+    );
+  }
+
+  if (target.kind === 'newBulkItem') {
+    return (
+      <BulkInspector
+        business={business}
+        category={target.category}
+        isNew
+        onUpdateBusiness={onUpdateBusiness}
+        onNavigate={onNavigate}
+        onClose={onClose}
+      />
+    );
+  }
+
+  if (target.kind === 'bulkCategory') {
+    return (
+      <BulkInspector
+        business={business}
+        category={target.category}
+        onUpdateBusiness={onUpdateBusiness}
+        onNavigate={onNavigate}
+        onClose={onClose}
+      />
+    );
+  }
+
+  if (target.kind === 'header') {
+    return (
+      <div className="space-y-4">
+        <HeaderBrandingCard
+          value={{
+            brandName: business.brandName,
+            city: business.city,
+            brandLogoUrl: business.brandLogoUrl,
+            headerBrandDisplay: business.headerBrandDisplay,
+            headerLogoSize: business.headerLogoSize,
+          }}
+          showTextFields
+          showCityInHeader={sections.showCityInHeader}
+          previewSurface={resolvedTheme.slipSurface}
+          previewInk={resolvedTheme.inkPrimary}
+          previewSubInk={resolvedTheme.inkSecondary}
+          previewBorder={resolvedTheme.slipBorder}
+          previewAccent={resolvedTheme.accent}
+          onChange={(patch) =>
+            onUpdateBusiness((prev) => ({
+              ...prev,
+              ...patch,
+            }))
+          }
+        />
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div>
+            <label className={labelCls}>Call Phone Number</label>
+            <input
+              type="tel"
+              maxLength={24}
+              value={business.displayPhone}
+              onChange={(e) =>
+                onUpdateBusiness((prev) => ({ ...prev, displayPhone: e.target.value }))
+              }
+              className={`${inputCls} tabular-nums`}
+            />
+          </div>
+          <div>
+            <label className={labelCls}>WhatsApp Number</label>
+            <input
+              type="tel"
+              maxLength={20}
+              placeholder="e.g. 919876543210"
+              value={business.whatsappNumber}
+              onChange={(e) =>
+                onUpdateBusiness((prev) => ({
+                  ...prev,
+                  whatsappNumber: e.target.value.replace(/[^\d+]/g, ''),
+                }))
+              }
+              className={`${inputCls} tabular-nums`}
+            />
+          </div>
+        </div>
+
+        <div className="space-y-2 border-t border-[#ececef] pt-4">
+          <p className="text-[13px] font-semibold text-[#1d1d1f]">
+            Show or Hide in Header
+          </p>
+          <ToggleRow
+            label="Show Header Bar"
+            checked={sections.showHeader}
+            onChange={(val) => setSection('showHeader', val)}
+          />
+          <ToggleRow
+            label="Show City Name"
+            checked={sections.showCityInHeader}
+            onChange={(val) => setSection('showCityInHeader', val)}
+          />
+          <ToggleRow
+            label="Show Photos Button"
+            checked={sections.showPhotosButton}
+            onChange={(val) => setSection('showPhotosButton', val)}
+          />
+          <ToggleRow
+            label="Show Call Button"
+            checked={sections.showCallButton}
+            onChange={(val) => setSection('showCallButton', val)}
+          />
+          <ToggleRow
+            label="Show WhatsApp Button"
+            checked={sections.showWhatsAppButton}
+            onChange={(val) => setSection('showWhatsAppButton', val)}
+          />
+        </div>
+
+        <button
+          type="button"
+          onClick={() => onNavigate({ kind: 'photos' })}
+          className="inline-flex h-[42px] w-full items-center justify-center gap-1.5 rounded-[10px] border border-[#d2d2d7] bg-[#fafafc] text-[13.5px] font-medium text-[#1d1d1f] hover:bg-[#f0f0f3] cursor-pointer"
+        >
+          <ImageIcon className="h-4 w-4" aria-hidden="true" />
+          <span>Manage Photos ({business.gallery.length})</span>
+        </button>
+      </div>
+    );
+  }
+
+  if (target.kind === 'controls') {
+    const languages: Array<{ id: SlipLanguage; label: string }> = [
+      { id: 'en', label: 'English' },
+      { id: 'hinglish', label: 'Hinglish' },
+      { id: 'hi', label: 'हिंदी' },
+    ];
+
+    return (
+      <div className="space-y-4">
+        <div className="space-y-2">
+          <ToggleRow
+            label="Ask Guest Count"
+            hint="Let customers choose how many guests"
+            checked={sections.showGuestCount}
+            onChange={(val) => setSection('showGuestCount', val)}
+          />
+          <ToggleRow
+            label="Lock Minimum Guests"
+            hint="Don't let guests go below package minimum"
+            checked={Boolean(business.lockMinGuests)}
+            onChange={(val) =>
+              onUpdateBusiness((prev) => ({ ...prev, lockMinGuests: val }))
+            }
+          />
+          <ToggleRow
+            label="Show Veg / Jain Filter"
+            checked={sections.showDietFilter}
+            onChange={(val) => setSection('showDietFilter', val)}
+          />
+          <ToggleRow
+            label="Pure Veg Menu Only"
+            hint="Hides Non-Veg & Egg choices completely"
+            checked={Boolean(business.isPureVeg)}
+            onChange={(val) =>
+              onUpdateBusiness((prev) => ({ ...prev, isPureVeg: val }))
+            }
+          />
+          {!business.isPureVeg && (
+            <ToggleRow
+              label="Split Veg & Non-Veg Guests"
+              hint="Let customers enter separate Veg & Non-Veg counts"
+              checked={Boolean(business.allowSplitDietGuests)}
+              onChange={(val) =>
+                onUpdateBusiness((prev) => ({
+                  ...prev,
+                  allowSplitDietGuests: val,
+                }))
+              }
+            />
+          )}
+          {business.catalogType === 'hybrid' && (
+            <ToggleRow
+              label="Show Per-Plate / Bulk Tabs"
+              checked={sections.showOrderModeTabs}
+              onChange={(val) => setSection('showOrderModeTabs', val)}
+            />
+          )}
+        </div>
+
+        <div className="border-t border-[#ececef] pt-4">
+          <label className={labelCls}>Special Diet Tab Label</label>
+          <p className="mt-0.5 text-[11.5px] text-[#6e6e73]">
+            Leave empty for &ldquo;Jain&rdquo;. Examples: Marwadi, Sattvik, No Onion-Garlic.
+          </p>
+          <input
+            type="text"
+            maxLength={32}
+            placeholder="Jain"
+            value={business.dietOptionLabel ?? ''}
+            onChange={(e) =>
+              onUpdateBusiness((prev) => ({
+                ...prev,
+                dietOptionLabel: e.target.value,
+              }))
+            }
+            className={inputCls}
+          />
+        </div>
+
+        <div className="border-t border-[#ececef] pt-4">
+          <span className={labelCls}>Slip Language</span>
+          <div className="mt-1.5 grid grid-cols-3 gap-1.5">
+            {languages.map((lang) => (
+              <button
+                key={lang.id}
+                type="button"
+                onClick={() =>
+                  onUpdateBusiness((prev) => ({ ...prev, slipLanguage: lang.id }))
+                }
+                className={`h-[40px] rounded-[9px] text-[13.5px] font-medium cursor-pointer ${
+                  (business.slipLanguage ?? 'en') === lang.id
+                    ? 'bg-[#0071e3] text-white'
+                    : 'border border-[#d2d2d7] bg-white text-[#1d1d1f]'
+                }`}
+              >
+                {lang.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (target.kind === 'bottomBar') {
+    return (
+      <div className="space-y-4">
+        <ToggleRow
+          label="Show Bottom Send Bar"
+          hint="Shows estimated price and WhatsApp send button"
+          checked={sections.showBottomBar}
+          onChange={(val) => setSection('showBottomBar', val)}
+        />
+        <ToggleRow
+          label="Custom Dish Request Box"
+          hint="Let customers type a dish that isn't on your list"
+          checked={sections.showCustomDishRequest}
+          onChange={(val) => setSection('showCustomDishRequest', val)}
+        />
+        <div className="border-t border-[#ececef] pt-4">
+          <label className={labelCls}>Order Note / Disclaimer</label>
+          <p className="mt-0.5 text-[11.5px] text-[#6e6e73]">
+            Shown at the bottom of the customer's review receipt.
+          </p>
+          <textarea
+            rows={3}
+            maxLength={320}
+            value={business.disclaimer}
+            onChange={(e) =>
+              onUpdateBusiness((prev) => ({ ...prev, disclaimer: e.target.value }))
+            }
+            className="mt-1.5 w-full rounded-[10px] border border-[#d2d2d7] bg-white p-3 text-[14px] text-[#1d1d1f] focus:border-[#0071e3] focus:outline-none"
+          />
+        </div>
+      </div>
+    );
+  }
+
+  if (target.kind === 'footer') {
+    return (
+      <div className="space-y-4">
+        <ToggleRow
+          label="Show Footer"
+          hint="Shows Reset slip link at the bottom"
+          checked={sections.showFooter}
+          onChange={(val) => setSection('showFooter', val)}
+        />
+        <ToggleRow
+          label="Slip is Live"
+          hint={
+            business.isPublished
+              ? 'Customers can open your link right now'
+              : 'Hidden as Draft — turn on when ready to share'
+          }
+          checked={business.isPublished}
+          onChange={(val) =>
+            onUpdateBusiness((prev) => ({ ...prev, isPublished: val }))
+          }
+        />
+      </div>
+    );
+  }
+
+  if (target.kind === 'theme') {
+    const activeId = resolvedTheme.id;
+    return (
+      <div className="space-y-5">
+        <div className="grid grid-cols-2 gap-2.5">
+          {SLIP_THEMES.map((theme) => {
+            const active = activeId === theme.id;
+            return (
+              <button
+                key={theme.id}
+                type="button"
+                onClick={() =>
+                  onUpdateBusiness((prev) => ({
+                    ...prev,
+                    themePreset: theme.id,
+                    customAccent: '',
+                  }))
+                }
+                className={`relative rounded-[12px] border p-2.5 text-left transition-all cursor-pointer ${
+                  active
+                    ? 'border-2 border-[#0071e3] bg-[#0071e3]/[0.04]'
+                    : 'border-[#e5e5ea] bg-white hover:border-[#b0b0b5]'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1">
+                    <span
+                      className="h-5 w-5 rounded-full border border-black/10"
+                      style={{ backgroundColor: theme.deskBg }}
+                    />
+                    <span
+                      className="h-5 w-5 rounded-full border border-black/10 -ml-2"
+                      style={{ backgroundColor: theme.accent }}
+                    />
+                  </div>
+                  {active && (
+                    <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#0071e3] text-white">
+                      <Check className="h-3 w-3" aria-hidden="true" />
+                    </span>
+                  )}
+                </div>
+                <p className="mt-2 truncate text-[13px] font-semibold text-[#1d1d1f]">
+                  {theme.name}
+                </p>
+                <p className="truncate text-[11px] text-[#6e6e73]">{theme.subtitle}</p>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="border-t border-[#ececef] pt-4 space-y-2">
+          <label className={labelCls}>Custom Accent Color (optional)</label>
+          <div className="flex items-center gap-2.5">
+            <input
+              type="color"
+              aria-label="Pick custom accent color"
+              value={
+                business.customAccent && /^#[0-9A-Fa-f]{6}$/.test(business.customAccent)
+                  ? business.customAccent
+                  : resolvedTheme.accent
+              }
+              onChange={(e) =>
+                onUpdateBusiness((prev) => ({ ...prev, customAccent: e.target.value }))
+              }
+              className="h-[42px] w-[52px] shrink-0 rounded-[9px] border border-[#d2d2d7] bg-white p-1 cursor-pointer"
+            />
+            <input
+              type="text"
+              maxLength={7}
+              placeholder={resolvedTheme.accent}
+              value={business.customAccent ?? ''}
+              onChange={(e) =>
+                onUpdateBusiness((prev) => ({ ...prev, customAccent: e.target.value }))
+              }
+              className="h-[42px] flex-1 rounded-[10px] border border-[#d2d2d7] bg-white px-3 text-[14px] font-mono"
+            />
+            {business.customAccent && (
+              <button
+                type="button"
+                onClick={() =>
+                  onUpdateBusiness((prev) => ({ ...prev, customAccent: '' }))
+                }
+                className="h-[42px] shrink-0 rounded-[10px] border border-[#d2d2d7] px-3 text-[12.5px] font-medium text-[#424245] cursor-pointer"
+              >
+                Reset
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (target.kind === 'photos') {
+    return (
+      <div className="-mx-4 -my-3">
+        <GalleryEditorSection
+          photos={business.gallery}
+          loadingGallery={false}
+          galleryLoadError={null}
+          onRetryHydrateGallery={() => {}}
+          onChangePhotos={(next) =>
+            onUpdateBusiness((prev) => ({
+              ...prev,
+              gallery: next,
+              galleryCount: next.length,
+            }))
+          }
+        />
+      </div>
+    );
+  }
+
+  if (target.kind === 'share') {
+    return (
+      <div className="-mx-4 -my-3">
+        <StaffPrefillBuilder business={business} />
+      </div>
+    );
+  }
+
+  // Hidden sections / full Show-Hide checklist
+  return (
+    <div className="space-y-2.5">
+      <p className="text-[12.5px] text-[#6e6e73]">
+        Turn any part of your slip back on or off with one tap.
+      </p>
+      {SLIP_SECTION_KEYS.map((key) => {
+        const meta = SECTION_LABELS[key];
+        const isOn = sections[key];
+        return (
+          <div
+            key={key}
+            className="flex items-center justify-between gap-3 rounded-[12px] border border-[#e5e5ea] bg-[#fafafc] px-3.5 py-2.5"
+          >
+            <div className="min-w-0">
+              <p className="text-[14px] font-medium text-[#1d1d1f]">{meta.title}</p>
+              <p className="text-[11.5px] text-[#6e6e73]">{meta.hint}</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSection(key, !isOn)}
+              className={`inline-flex h-[34px] shrink-0 items-center gap-1 rounded-[8px] px-3 text-[12.5px] font-medium cursor-pointer ${
+                isOn
+                  ? 'border border-[#d2d2d7] bg-white text-[#1d1d1f]'
+                  : 'bg-[#0071e3] text-white'
+              }`}
+            >
+              {!isOn && <Eye className="h-3.5 w-3.5" aria-hidden="true" />}
+              <span>{isOn ? 'Hide' : 'Show'}</span>
+            </button>
+          </div>
+        );
+      })}
+    </div>
+  );
+}

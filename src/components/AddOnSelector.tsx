@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Check, ChevronDown, Minus, Plus } from 'lucide-react';
+import { Check, ChevronDown, Minus, Pencil, Plus } from 'lucide-react';
 import { formatINR } from '../lib/calculator';
 import { getSlipStrings } from '../lib/slipI18n';
 import type { CatererConfig } from '../types/menuslip';
@@ -10,6 +10,11 @@ interface AddOnSelectorProps {
   unitQuantities: Record<string, number>;
   onToggleAddOn: (id: string) => void;
   onChangeUnitQuantity: (id: string, nextQty: number) => void;
+  editHooks?: {
+    isSectionActive?: boolean;
+    activeAddOnId?: string | null;
+    onEditAddOns: (addOnId?: string) => void;
+  };
 }
 
 export function AddOnSelector({
@@ -18,11 +23,29 @@ export function AddOnSelector({
   unitQuantities,
   onToggleAddOn,
   onChangeUnitQuantity,
+  editHooks,
 }: AddOnSelectorProps) {
   const strings = getSlipStrings(config.slipLanguage);
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(Boolean(editHooks));
 
-  if (config.addOns.length === 0) return null;
+  if (config.addOns.length === 0) {
+    if (!editHooks) return null;
+    return (
+      <section aria-labelledby="addons-heading" className="mx-3.5 mt-4">
+        <button
+          type="button"
+          onClick={() => editHooks.onEditAddOns()}
+          className="flex min-h-[50px] w-full items-center justify-between gap-3 rounded-[8px] border border-dashed border-[#0071e3]/50 bg-[var(--slip-surface)] px-4 py-3 text-left text-[13.5px] font-medium text-[#0071e3] hover:bg-[#0071e3]/[0.04] cursor-pointer"
+        >
+          <span>{strings.addOnsHeading}</span>
+          <span className="inline-flex items-center gap-1 text-[12px]">
+            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Add extra</span>
+          </span>
+        </button>
+      </section>
+    );
+  }
 
   const selectedUnitCount = Object.values(unitQuantities).filter(
     (qty) => qty > 0
@@ -45,6 +68,31 @@ export function AddOnSelector({
             {strings.addOnsHeading}
           </span>
           <div className="flex items-center gap-2 shrink-0">
+            {editHooks && (
+              <span
+                role="button"
+                tabIndex={0}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  editHooks.onEditAddOns();
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    editHooks.onEditAddOns();
+                  }
+                }}
+                className={`inline-flex h-[26px] items-center gap-1 rounded-[5px] px-2 text-[11px] font-medium cursor-pointer ${
+                  editHooks.isSectionActive && !editHooks.activeAddOnId
+                    ? 'bg-[#0071e3] text-white'
+                    : 'bg-[#0071e3]/10 text-[#0071e3] hover:bg-[#0071e3]/20'
+                }`}
+              >
+                <Pencil className="h-2.5 w-2.5" aria-hidden="true" />
+                <span>Edit</span>
+              </span>
+            )}
             <span
               className={`text-[13px] tabular-nums ${
                 totalSelected > 0
@@ -97,6 +145,22 @@ export function AddOnSelector({
                     </div>
 
                     <div className="flex items-center gap-1.5 shrink-0">
+                      {editHooks ? (
+                        <button
+                          type="button"
+                          onClick={() => editHooks.onEditAddOns(item.id)}
+                          aria-label={`Edit ${item.name}`}
+                          className={`inline-flex h-[30px] items-center gap-1 rounded-[6px] px-2.5 text-[11.5px] font-medium cursor-pointer ${
+                            editHooks.activeAddOnId === item.id
+                              ? 'bg-[#0071e3] text-white'
+                              : 'bg-[#0071e3]/10 text-[#0071e3] hover:bg-[#0071e3]/20'
+                          }`}
+                        >
+                          <Pencil className="h-3 w-3" aria-hidden="true" />
+                          <span>Edit</span>
+                        </button>
+                      ) : (
+                        <>
                       <button
                         type="button"
                         disabled={qty <= 0}
@@ -125,6 +189,8 @@ export function AddOnSelector({
                       >
                         <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                       </button>
+                        </>
+                      )}
                     </div>
                   </li>
                 );
@@ -146,29 +212,37 @@ export function AddOnSelector({
                 <li key={item.id}>
                   <button
                     type="button"
-                    onClick={() => onToggleAddOn(item.id)}
-                    aria-pressed={isSelected}
+                    onClick={() =>
+                      editHooks ? editHooks.onEditAddOns(item.id) : onToggleAddOn(item.id)
+                    }
+                    aria-pressed={editHooks ? undefined : isSelected}
                     className={`slip-tap flex min-h-[48px] w-full items-start justify-between gap-3 px-4 py-3 text-left cursor-pointer ${
-                      isSelected ? 'bg-[var(--slip-highlight)]' : 'bg-[var(--slip-surface)]'
+                      editHooks?.activeAddOnId === item.id
+                        ? 'bg-[#0071e3]/[0.08] ring-1 ring-inset ring-[#0071e3]'
+                        : isSelected && !editHooks
+                          ? 'bg-[var(--slip-highlight)]'
+                          : 'bg-[var(--slip-surface)]'
                     }`}
                   >
                     <div className="flex items-start gap-2.5 min-w-0 flex-1">
-                      <span
-                        aria-hidden="true"
-                        className={`mt-[1px] flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[4px] border ${
-                          isSelected
-                            ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-ink)]'
-                            : 'border-[var(--ink-secondary)]/40 bg-[var(--slip-surface)]'
-                        }`}
-                      >
-                        {isSelected && (
-                          <Check className="h-3 w-3 stroke-[2.75]" />
-                        )}
-                      </span>
+                      {!editHooks && (
+                        <span
+                          aria-hidden="true"
+                          className={`mt-[1px] flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[4px] border ${
+                            isSelected
+                              ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-ink)]'
+                              : 'border-[var(--ink-secondary)]/40 bg-[var(--slip-surface)]'
+                          }`}
+                        >
+                          {isSelected && (
+                            <Check className="h-3 w-3 stroke-[2.75]" />
+                          )}
+                        </span>
+                      )}
                       <div className="min-w-0 flex-1">
                         <span
                           className={`block break-words text-[14px] leading-[1.35] text-[var(--ink-primary)] ${
-                            isSelected ? 'font-semibold' : 'font-normal'
+                            isSelected && !editHooks ? 'font-semibold' : 'font-normal'
                           }`}
                         >
                           {item.name}
@@ -181,11 +255,22 @@ export function AddOnSelector({
                       </div>
                     </div>
 
-                    {rightLabel && (
+                    {editHooks ? (
+                      <span
+                        aria-hidden="true"
+                        className={`mt-[1px] inline-flex h-[24px] w-[24px] shrink-0 items-center justify-center rounded-full ${
+                          editHooks.activeAddOnId === item.id
+                            ? 'bg-[#0071e3] text-white'
+                            : 'text-[#0071e3]/75'
+                        }`}
+                      >
+                        <Pencil className="h-3 w-3" />
+                      </span>
+                    ) : rightLabel ? (
                       <span className="mt-[1px] shrink-0 text-[12px] font-medium tabular-nums text-[var(--ink-secondary)] whitespace-nowrap">
                         {rightLabel}
                       </span>
-                    )}
+                    ) : null}
                   </button>
                 </li>
               );

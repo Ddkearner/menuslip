@@ -16,7 +16,7 @@ import {
 } from '../../lib/catererStore';
 import { auth, googleProvider } from '../../lib/firebaseAuth';
 import type { CatererBusiness } from '../../types/menuslip';
-import { BusinessEditor } from '../superadmin/BusinessEditor';
+import { LiveSlipStudio } from './LiveSlipStudio';
 import { MenuslipLogo } from '../MenuslipLogo';
 
 interface BusinessManagePortalProps {
@@ -326,17 +326,12 @@ export function BusinessManagePortal({
           {loadingBusiness ? 'Loading business...' : 'Business unavailable.'}
         </div>
       ) : (
-        <BusinessEditor
+        <LiveSlipStudio
           key={business.slug}
           business={business}
           saving={saving}
           saveFeedback={saveFeedback}
-          isSuperadmin={false}
-          portalMode={true}
-          hideBackButton={true}
-          compactHeader={true}
           onSave={handleSave}
-          onOpenCustomerPreview={onOpenCustomerSlip}
         />
       )}
     </div>

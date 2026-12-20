@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ChevronDown, Minus, Plus, Search, X } from 'lucide-react';
+import { ChevronDown, Minus, Pencil, Plus, Search, X } from 'lucide-react';
 import { formatINR, formatQty } from '../lib/calculator';
 import { getSlipStrings } from '../lib/slipI18n';
 import {
@@ -20,6 +20,13 @@ interface BulkItemSelectorProps {
   bulkQuantities: Record<string, number>;
   sections?: ResolvedSlipSections;
   onChangeBulkQuantity: (itemKey: string, nextQty: number) => void;
+  editHooks?: {
+    activeCategory?: string | null;
+    activeItemId?: string | null;
+    onEditCategory: (category: string) => void;
+    onEditItem: (item: BulkCatalogItem) => void;
+    onAddItem: (category: string) => void;
+  };
 }
 
 function BulkDietMark({ diet }: { diet: BulkCatalogItem['diet'] }) {
@@ -68,6 +75,7 @@ export function BulkItemSelector({
   bulkQuantities,
   sections: sectionsProp,
   onChangeBulkQuantity,
+  editHooks,
 }: BulkItemSelectorProps) {
   const sections = sectionsProp ?? resolveSlipSections(config.slipSections);
   const strings = getSlipStrings(config.slipLanguage);
@@ -187,7 +195,18 @@ export function BulkItemSelector({
             : strings.bulkMenuHeading}
         </h2>
 
-        {sections.showSearch && items.length > 4 && (
+        <div className="flex items-center gap-2">
+          {editHooks && (
+            <button
+              type="button"
+              onClick={() => editHooks.onAddItem(groupedCategories[0]?.category ?? 'Menu Items')}
+              className="inline-flex h-[28px] items-center gap-1 rounded-[5px] bg-[#0071e3] px-2.5 text-[11.5px] font-medium text-white hover:bg-[#0077ed] cursor-pointer"
+            >
+              <Plus className="h-3 w-3" aria-hidden="true" />
+              <span>Add item</span>
+            </button>
+          )}
+          {sections.showSearch && items.length > 4 && (
           <button
             type="button"
             onClick={() => {
@@ -214,6 +233,7 @@ export function BulkItemSelector({
             </span>
           </button>
         )}
+        </div>
       </div>
 
       {sections.showSearch && showSearch && (
@@ -275,6 +295,31 @@ export function BulkItemSelector({
                     {category}
                   </span>
                   <div className="flex items-center gap-2 shrink-0">
+                    {editHooks && (
+                      <span
+                        role="button"
+                        tabIndex={0}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          editHooks.onEditCategory(category);
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            editHooks.onEditCategory(category);
+                          }
+                        }}
+                        className={`inline-flex h-[26px] items-center gap-1 rounded-[5px] px-2 text-[11px] font-medium cursor-pointer ${
+                          editHooks.activeCategory === category
+                            ? 'bg-[#0071e3] text-white'
+                            : 'bg-[#0071e3]/10 text-[#0071e3] hover:bg-[#0071e3]/20'
+                        }`}
+                      >
+                        <Pencil className="h-2.5 w-2.5" aria-hidden="true" />
+                        <span>Edit</span>
+                      </span>
+                    )}
                     <span
                       className={`text-[12.5px] tabular-nums ${
                         isInteractiveOrder && selectedInCat > 0
@@ -306,10 +351,17 @@ export function BulkItemSelector({
                         return (
                           <li
                             key={item.id}
+                            onClick={
+                              editHooks ? () => editHooks.onEditItem(item) : undefined
+                            }
                             className={`px-4 py-3 ${
-                              isInteractiveOrder && anyAdded
-                                ? 'bg-[var(--slip-highlight)]'
-                                : 'bg-[var(--slip-surface)]'
+                              editHooks?.activeItemId === item.id
+                                ? 'bg-[#0071e3]/[0.08] ring-1 ring-inset ring-[#0071e3] cursor-pointer'
+                                : editHooks
+                                  ? 'bg-[var(--slip-surface)] hover:bg-[#0071e3]/[0.04] cursor-pointer'
+                                  : isInteractiveOrder && anyAdded
+                                    ? 'bg-[var(--slip-highlight)]'
+                                    : 'bg-[var(--slip-surface)]'
                             }`}
                           >
                             <div className="flex items-start gap-2.5">
@@ -349,7 +401,7 @@ export function BulkItemSelector({
                                       config.operatingMode
                                     );
 
-                                    if (!isInteractiveOrder) {
+                                    if (!isInteractiveOrder || editHooks) {
                                       return (
                                         <span
                                           key={variant.id}
@@ -438,10 +490,17 @@ export function BulkItemSelector({
                       return (
                         <li
                           key={item.id}
+                          onClick={
+                            editHooks ? () => editHooks.onEditItem(item) : undefined
+                          }
                           className={`flex min-h-[52px] items-start justify-between gap-3 px-4 py-3 ${
-                            isInteractiveOrder && isAdded
-                              ? 'bg-[var(--slip-highlight)]'
-                              : 'bg-[var(--slip-surface)]'
+                            editHooks?.activeItemId === item.id
+                              ? 'bg-[#0071e3]/[0.08] ring-1 ring-inset ring-[#0071e3] cursor-pointer'
+                              : editHooks
+                                ? 'bg-[var(--slip-surface)] hover:bg-[#0071e3]/[0.04] cursor-pointer'
+                                : isInteractiveOrder && isAdded
+                                  ? 'bg-[var(--slip-highlight)]'
+                                  : 'bg-[var(--slip-surface)]'
                           }`}
                         >
                           <div className="flex items-start gap-2.5 min-w-0 flex-1">
@@ -488,7 +547,25 @@ export function BulkItemSelector({
                           </div>
 
                           <div className="shrink-0 pt-0.5">
-                            {!isInteractiveOrder ? (
+                            {editHooks ? (
+                              <div className="flex items-center gap-2">
+                                {priceText && (
+                                  <span className="text-[13px] font-semibold tabular-nums text-[var(--ink-primary)] whitespace-nowrap">
+                                    {isMrpOnly ? item.priceLabel : priceText}
+                                  </span>
+                                )}
+                                <span
+                                  aria-hidden="true"
+                                  className={`inline-flex h-[24px] w-[24px] items-center justify-center rounded-full ${
+                                    editHooks.activeItemId === item.id
+                                      ? 'bg-[#0071e3] text-white'
+                                      : 'text-[#0071e3]/75'
+                                  }`}
+                                >
+                                  <Pencil className="h-3 w-3" />
+                                </span>
+                              </div>
+                            ) : !isInteractiveOrder ? (
                               <span className="text-[14px] font-semibold tabular-nums text-[var(--ink-primary)] whitespace-nowrap">
                                 {isMrpOnly
                                   ? item.priceLabel

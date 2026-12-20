@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowRight, Check, ChevronDown, Search, X } from 'lucide-react';
+import { ArrowRight, Check, ChevronDown, Pencil, Plus, Search, X } from 'lucide-react';
 import { formatINR } from '../lib/calculator';
 import { getSlipStrings } from '../lib/slipI18n';
 import {
@@ -25,6 +25,13 @@ interface DishSelectorProps {
   estimate: EstimateBreakdown;
   sections?: ResolvedSlipSections;
   onToggleDish: (dish: DishItem) => void;
+  editHooks?: {
+    activeCategoryId?: string | null;
+    activeDishId?: string | null;
+    onEditCategory: (categoryId: string) => void;
+    onEditDish: (dish: DishItem) => void;
+    onAddDish: (categoryId: string) => void;
+  };
 }
 
 function FssaiMark({ diet }: { diet: DishItem['diet'] }) {
@@ -107,6 +114,7 @@ export function DishSelector({
   estimate,
   sections: sectionsProp,
   onToggleDish,
+  editHooks,
 }: DishSelectorProps) {
   const sections = sectionsProp ?? resolveSlipSections(config.slipSections);
   const strings = getSlipStrings(config.slipLanguage);
@@ -159,6 +167,7 @@ export function DishSelector({
   const visibleSlots = useMemo(
     () =>
       activePackage.slots.filter((slot) => {
+        if (editHooks) return true;
         const slotDishes = config.dishes.filter(
           (d) =>
             d.categoryId === slot.categoryId &&
@@ -170,7 +179,7 @@ export function DishSelector({
           return true;
         });
       }),
-    [activePackage.id, activePackage.slots, config.dishes, contextDiet]
+    [activePackage.id, activePackage.slots, config.dishes, contextDiet, editHooks]
   );
 
   // If currently open slot disappears after switching package or diet, open the first visible course
@@ -205,6 +214,10 @@ export function DishSelector({
     .filter((entry) => !normalizedQuery || entry.filteredDishes.length > 0);
 
   const handleRowTap = (dish: DishItem, isSelected: boolean, isSlotFull: boolean) => {
+    if (editHooks) {
+      editHooks.onEditDish(dish);
+      return;
+    }
     if (config.dishBoundaryMode === 'strict' && isSlotFull && !isSelected) {
       setStrictNoticeSlotId(dish.categoryId);
       window.setTimeout(() => {
@@ -361,6 +374,32 @@ export function DishSelector({
                   </div>
 
                   <div className="flex items-center gap-2 shrink-0">
+                    {editHooks && (
+                      <span
+                        role="button"
+                        tabIndex={0}
+                        aria-label={`Edit ${slot.shortLabel || slot.label}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          editHooks.onEditCategory(slot.categoryId);
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            editHooks.onEditCategory(slot.categoryId);
+                          }
+                        }}
+                        className={`inline-flex h-[26px] items-center gap-1 rounded-[5px] px-2 text-[11px] font-medium cursor-pointer ${
+                          editHooks.activeCategoryId === slot.categoryId
+                            ? 'bg-[#0071e3] text-white'
+                            : 'bg-[#0071e3]/10 text-[#0071e3] hover:bg-[#0071e3]/20'
+                        }`}
+                      >
+                        <Pencil className="h-2.5 w-2.5" aria-hidden="true" />
+                        <span>Edit</span>
+                      </span>
+                    )}
                     <span
                       className={`inline-flex items-center gap-1 text-[12.5px] font-medium tabular-nums ${
                         isSlotFull || (unlimited && selectedCount > 0)
@@ -392,14 +431,25 @@ export function DishSelector({
                   <div className="border-t border-[var(--slip-divider)] bg-[var(--slip-highlight)]/35">
                     <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 text-[12px] text-[var(--ink-secondary)]">
                       <span>{selectionLabel}</span>
-                      {!unlimited &&
+                      {editHooks ? (
+                        <button
+                          type="button"
+                          onClick={() => editHooks.onAddDish(slot.categoryId)}
+                          className="inline-flex h-[28px] items-center gap-1 rounded-[5px] bg-[#0071e3] px-2.5 text-[11.5px] font-medium text-white hover:bg-[#0077ed] cursor-pointer"
+                        >
+                          <Plus className="h-3 w-3" aria-hidden="true" />
+                          <span>Add dish</span>
+                        </button>
+                      ) : (
+                        !unlimited &&
                         config.dishBoundaryMode === 'paid-upgrade' &&
                         config.operatingMode === 'A' &&
                         slot.extraDishRate > 0 && (
                           <span className="tabular-nums">
                             Extra +{formatINR(slot.extraDishRate)}/person
                           </span>
-                        )}
+                        )
+                      )}
                     </div>
 
                     {showStrictReminder && (
@@ -408,12 +458,29 @@ export function DishSelector({
                       </p>
                     )}
 
+                    {editHooks && filteredDishes.length === 0 ? (
+                      <div className="border-t border-[var(--slip-divider)] bg-[var(--slip-surface)] px-4 py-5 text-center">
+                        <p className="text-[13px] text-[var(--ink-secondary)]">
+                          No dishes in this section yet.
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => editHooks.onAddDish(slot.categoryId)}
+                          className="mt-2 inline-flex h-[34px] items-center gap-1 rounded-[6px] bg-[#0071e3] px-3.5 text-[12.5px] font-medium text-white hover:bg-[#0077ed] cursor-pointer"
+                        >
+                          <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Add first dish</span>
+                        </button>
+                      </div>
+                    ) : (
                     <ul className="divide-y divide-[var(--slip-divider)] border-t border-[var(--slip-divider)] bg-[var(--slip-surface)]">
                       {filteredDishes.map((dish) => {
                         const isSelected = selectedSet.has(dish.id);
+                        const isEditingDish = editHooks?.activeDishId === dish.id;
                         const isExtraSelected =
                           isSelected && extraDishIdSet.has(dish.id);
                         const isStrictBlocked =
+                          !editHooks &&
                           config.dishBoundaryMode === 'strict' &&
                           isSlotFull &&
                           !isSelected;
@@ -425,35 +492,43 @@ export function DishSelector({
                               onClick={() =>
                                 handleRowTap(dish, isSelected, isSlotFull)
                               }
-                              aria-pressed={isSelected}
+                              aria-pressed={editHooks ? undefined : isSelected}
                               className={`slip-tap flex min-h-[48px] w-full items-start justify-between gap-3 px-4 py-3 text-left cursor-pointer ${
-                                isSelected
-                                  ? 'bg-[var(--slip-highlight)]'
-                                  : isStrictBlocked
-                                    ? 'bg-[var(--slip-surface)] opacity-45'
-                                    : 'bg-[var(--slip-surface)]'
+                                isEditingDish
+                                  ? 'bg-[#0071e3]/[0.08] ring-1 ring-inset ring-[#0071e3]'
+                                  : isSelected && !editHooks
+                                    ? 'bg-[var(--slip-highlight)]'
+                                    : isStrictBlocked
+                                      ? 'bg-[var(--slip-surface)] opacity-45'
+                                      : editHooks
+                                        ? 'bg-[var(--slip-surface)] hover:bg-[#0071e3]/[0.04]'
+                                        : 'bg-[var(--slip-surface)]'
                               }`}
                             >
                               <div className="flex items-start gap-2.5 min-w-0 flex-1">
-                                <span
-                                  aria-hidden="true"
-                                  className={`mt-[1px] flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[4px] border ${
-                                    isSelected
-                                      ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-ink)]'
-                                      : 'border-[var(--ink-secondary)]/35 bg-[var(--slip-surface)]'
-                                  }`}
-                                >
-                                  {isSelected && (
-                                    <Check className="h-3 w-3 stroke-[2.75]" />
-                                  )}
-                                </span>
+                                {!editHooks && (
+                                  <span
+                                    aria-hidden="true"
+                                    className={`mt-[1px] flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[4px] border ${
+                                      isSelected
+                                        ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-ink)]'
+                                        : 'border-[var(--ink-secondary)]/35 bg-[var(--slip-surface)]'
+                                    }`}
+                                  >
+                                    {isSelected && (
+                                      <Check className="h-3 w-3 stroke-[2.75]" />
+                                    )}
+                                  </span>
+                                )}
 
                                 <FssaiMark diet={dish.diet} />
 
                                 <div className="min-w-0 flex-1">
                                   <span
                                     className={`block break-words text-[14px] leading-[1.35] text-[var(--ink-primary)] ${
-                                      isSelected ? 'font-semibold' : 'font-normal'
+                                      (isSelected && !editHooks) || isEditingDish
+                                        ? 'font-semibold'
+                                        : 'font-normal'
                                     }`}
                                   >
                                     {dish.name}
@@ -466,7 +541,18 @@ export function DishSelector({
                                 </div>
                               </div>
 
-                              {(isExtraSelected || dish.premiumUpgradePerGuest) && (
+                              {editHooks ? (
+                                <span
+                                  aria-hidden="true"
+                                  className={`mt-[1px] inline-flex h-[24px] w-[24px] shrink-0 items-center justify-center rounded-full ${
+                                    isEditingDish
+                                      ? 'bg-[#0071e3] text-white'
+                                      : 'text-[#0071e3]/75'
+                                  }`}
+                                >
+                                  <Pencil className="h-3 w-3" />
+                                </span>
+                              ) : (isExtraSelected || dish.premiumUpgradePerGuest) ? (
                                 <div className="mt-[1px] shrink-0 text-right tabular-nums">
                                   {isExtraSelected && (
                                     <span className="block text-[12px] font-medium text-[var(--accent)] whitespace-nowrap">
@@ -485,12 +571,13 @@ export function DishSelector({
                                       </span>
                                     )}
                                 </div>
-                              )}
+                              ) : null}
                             </button>
                           </li>
                         );
                       })}
                     </ul>
+                    )}
 
                     {showStrictReminder && !unlimited && (
                       <div className="border-t border-[var(--slip-divider)] bg-[var(--accent-soft)] px-4 py-2 text-[12px] font-medium text-[var(--accent)]">
