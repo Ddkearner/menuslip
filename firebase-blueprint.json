@@ -111,7 +111,7 @@
         },
         "dishes": {
           "type": "array",
-          "description": "Bounded list (max 400) of master menu dish items across slot categories, each supporting optional packageIds to restrict availability to specific tiers."
+          "description": "Bounded list (max 5000) of master menu dish items across slot categories, each supporting optional packageIds to restrict availability to specific tiers."
         },
         "addOns": {
           "type": "array",

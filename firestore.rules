@@ -110,7 +110,7 @@ service cloud.firestore {
         isBoundedMapList(data.gallery, 12) &&
         (!('galleryCount' in data) || (data.galleryCount is int && data.galleryCount >= 0 && data.galleryCount <= 12)) &&
         isBoundedMapList(data.packages, 8) &&
-        isBoundedMapList(data.dishes, 400) &&
+        isBoundedMapList(data.dishes, 5000) &&
         isBoundedMapList(data.addOns, 30) &&
         (!('catalogType' in data) || data.catalogType in ['packages', 'bulk', 'hybrid']) &&
         (!('allowSplitDietGuests' in data) || data.allowSplitDietGuests is bool) &&

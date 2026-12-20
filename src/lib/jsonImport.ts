@@ -19,6 +19,7 @@ import type {
 import {
   createBlankBusinessTemplate,
   isSafeImageSrc,
+  MAX_DISHES,
   slugifyBrandName,
 } from './catererStore';
 import { sanitizeSlipSections } from './slipSections';
@@ -528,7 +529,7 @@ Each package object:
 - "inclusions": array of strings explicitly listed as included, or [].
 - "exclusions": array of strings explicitly listed as excluded, or [].
 
-DISHES ("dishes", max 400 items — supports full 200-350+ dish wedding Master Menus; set [] if none or pure bulk):
+DISHES ("dishes", max 5000 items — for 250+ dish menus, leave "dishes": [] here or output the first batch, then import the rest in batches using the separate Dish Importer to avoid AI truncation/hallucination):
 Each dish object:
 - "id": unique lowercase slug (e.g. "st-paneer-tikka")
 - "categoryId": string — MUST EXACTLY MATCH a "categoryId" inside packages[].slots[]. Never leave orphan categoryIds.
@@ -896,7 +897,7 @@ export function parseBusinessJson(
   if (Array.isArray(rawDishes)) {
     const parsedDishes: DishItem[] = [];
     const seenDishIds = new Set<string>();
-    rawDishes.slice(0, 400).forEach((entry, idx) => {
+    rawDishes.slice(0, MAX_DISHES).forEach((entry, idx) => {
       const obj = asRecord(entry);
       if (!obj) return;
       const name = asString(obj.name, '').slice(0, 80);

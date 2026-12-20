@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowLeft, ChevronRight, Plus, Search, Trash2 } from 'lucide-react';
+import { ArrowLeft, ChevronRight, Plus, Search, Trash2, Upload } from 'lucide-react';
 import { isUnlimitedSlotLimit, resolveDietOptionLabel } from '../../lib/slipSections';
 import type {
   AddOnItem,
@@ -439,11 +439,13 @@ export function CategoryInspector({
   categoryId,
   onUpdateBusiness,
   onNavigate,
+  onOpenDishImporter,
 }: {
   business: CatererBusiness;
   categoryId: string;
   onUpdateBusiness: (fn: (prev: CatererBusiness) => CatererBusiness) => void;
   onNavigate: (target: StudioTarget) => void;
+  onOpenDishImporter?: (categoryId?: string) => void;
 }) {
   const [search, setSearch] = useState('');
   const [quickName, setQuickName] = useState('');
@@ -603,13 +605,25 @@ export function CategoryInspector({
             <span>Add</span>
           </button>
         </div>
-        <button
-          type="button"
-          onClick={() => onNavigate({ kind: 'newDish', categoryId })}
-          className="text-[12.5px] font-medium text-[#0071e3] hover:underline cursor-pointer"
-        >
-          + Add dish with note, Non-Veg, or Jain option
-        </button>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => onNavigate({ kind: 'newDish', categoryId })}
+            className="text-[12.5px] font-medium text-[#0071e3] hover:underline cursor-pointer"
+          >
+            + Add dish with note, Non-Veg, or Jain option
+          </button>
+          {onOpenDishImporter && (
+            <button
+              type="button"
+              onClick={() => onOpenDishImporter(categoryId)}
+              className="inline-flex items-center gap-1 text-[12.5px] font-medium text-[#1d1d1f] hover:text-[#0071e3] cursor-pointer"
+            >
+              <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Import list/JSON</span>
+            </button>
+          )}
+        </div>
       </form>
 
       {/* Dishes in this section */}

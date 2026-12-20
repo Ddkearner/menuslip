@@ -81,6 +81,7 @@ interface PortalInspectorProps {
   onUpdateBusiness: (fn: (prev: CatererBusiness) => CatererBusiness) => void;
   onNavigate: (target: StudioTarget) => void;
   onClose: () => void;
+  onOpenDishImporter?: (categoryId?: string) => void;
 }
 
 export function PortalInspector({
@@ -89,6 +90,7 @@ export function PortalInspector({
   onUpdateBusiness,
   onNavigate,
   onClose,
+  onOpenDishImporter,
 }: PortalInspectorProps) {
   const sections = resolveSlipSections(business.slipSections);
   const resolvedTheme = resolveSlipTheme(business.themePreset, business.customAccent);
@@ -136,6 +138,7 @@ export function PortalInspector({
         categoryId={target.categoryId}
         onUpdateBusiness={onUpdateBusiness}
         onNavigate={onNavigate}
+        onOpenDishImporter={onOpenDishImporter}
       />
     );
   }

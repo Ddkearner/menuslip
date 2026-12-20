@@ -61,6 +61,7 @@ function withTimeout<T>(promise: Promise<T>, ms = NETWORK_TIMEOUT_MS): Promise<T
 
 export const DEFAULT_BUSINESS_SLUG = 'saffron-and-brass';
 const MAX_FIRESTORE_DOC_BYTES = 920_000;
+export const MAX_DISHES = 5000;
 
 export function slugifyBrandName(input: string, maxLen = 60): string {
   const cleaned = input
@@ -648,7 +649,7 @@ function sanitizeBusinessForFirestore(biz: CatererBusiness) {
 
   const normalizedPackages = normalizePackagesForSave(biz.packages, catalogType);
   const validPackageIds = new Set(normalizedPackages.map((p) => p.id));
-  const sanitizedDishes = (biz.dishes ?? []).slice(0, 400).map((dish) => {
+  const sanitizedDishes = (biz.dishes ?? []).slice(0, MAX_DISHES).map((dish) => {
     const cleanPkgIds = Array.isArray(dish.packageIds)
       ? Array.from(
           new Set(

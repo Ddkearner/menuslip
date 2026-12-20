@@ -10,6 +10,7 @@ import {
   Plus,
   Search,
   Trash2,
+  Upload,
   UserPlus,
 } from 'lucide-react';
 import {
@@ -18,6 +19,7 @@ import {
   formatFriendlyError,
   isValidManagerEmail,
   listBusinessManagersForAdmin,
+  MAX_DISHES,
   removeBusinessManagerForAdmin,
   slugifyBrandName,
 } from '../../lib/catererStore';
@@ -38,11 +40,12 @@ import type {
 import { StaffPrefillBuilder } from '../portal/StaffPrefillBuilder';
 import { GalleryEditorSection } from './GalleryEditorSection';
 import { SectionCustomizerCard } from './SectionCustomizerCard';
+import { DishImporterModal } from './DishImporterModal';
 
 const MAX_PACKAGES = 8;
-const MAX_DISHES = 400;
 const MAX_BULK_ITEMS = 120;
 const MAX_ADDONS = 30;
+const DISH_PAGE_SIZE = 150;
 
 export type EditorStep = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
 
@@ -97,6 +100,9 @@ export function BusinessEditor({
   const [confirmDiscardBack, setConfirmDiscardBack] = useState(false);
   const [confirmUnpublish, setConfirmUnpublish] = useState(false);
   const [editingDishId, setEditingDishId] = useState<string | null>(null);
+  const [dishImporterOpen, setDishImporterOpen] = useState(false);
+  const [dishImportSummary, setDishImportSummary] = useState<string | null>(null);
+  const [visibleDishCount, setVisibleDishCount] = useState(DISH_PAGE_SIZE);
   const [editingBulkId, setEditingBulkId] = useState<string | null>(null);
   const [editingAddOnId, setEditingAddOnId] = useState<string | null>(null);
   const [menuSubTab, setMenuSubTab] = useState<'dishes' | 'bulk'>(() =>
@@ -2764,9 +2770,9 @@ export function BusinessEditor({
               )}
             </form>
 
-            {/* Filter Bar */}
+            {/* Filter Bar + Dedicated Dish Importer */}
             <div className="flex flex-wrap items-center gap-2.5">
-              <div className="relative w-full sm:w-[260px]">
+              <div className="relative w-full sm:w-[240px]">
                 <Search
                   className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#7a7a7a]"
                   aria-hidden="true"
@@ -2775,28 +2781,53 @@ export function BusinessEditor({
                   type="search"
                   placeholder="Filter dishes..."
                   value={dishSearch}
-                  onChange={(e) => setDishSearch(e.target.value)}
+                  onChange={(e) => {
+                    setDishSearch(e.target.value);
+                    setVisibleDishCount(DISH_PAGE_SIZE);
+                  }}
                   className="h-[38px] w-full rounded-full border border-black/[0.08] bg-white pl-9 pr-3.5 text-[14px]"
                 />
               </div>
 
-              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+              <button
+                type="button"
+                onClick={() => setDishImporterOpen(true)}
+                className="sa-press inline-flex h-[38px] shrink-0 items-center gap-1.5 rounded-full border border-[#0066cc]/30 bg-[#f0f7ff] px-3.5 text-[13px] font-medium text-[#0066cc] hover:bg-[#e3f0ff] whitespace-nowrap cursor-pointer"
+              >
+                <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Import Dishes</span>
+              </button>
+
+              {dishImportSummary && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-[#e8f7ee] px-3 py-1 text-[12px] font-medium text-[#167c3b]">
+                  <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{dishImportSummary}</span>
+                </span>
+              )}
+
+              <div className="flex w-full sm:w-auto sm:flex-1 items-center gap-1.5 overflow-x-auto no-scrollbar">
                 <button
                   type="button"
-                  onClick={() => setDishCategoryFilter('all')}
+                  onClick={() => {
+                    setDishCategoryFilter('all');
+                    setVisibleDishCount(DISH_PAGE_SIZE);
+                  }}
                   className={`sa-press h-[34px] shrink-0 rounded-full px-3.5 text-[12px] whitespace-nowrap cursor-pointer ${
                     dishCategoryFilter === 'all'
                       ? 'bg-[#1d1d1f] text-white font-semibold'
                       : 'border border-[#e0e0e0] bg-white text-[#333333]'
                   }`}
                 >
-                  All ({business.dishes.length}/{MAX_DISHES})
+                  All ({business.dishes.length.toLocaleString()}/{MAX_DISHES.toLocaleString()})
                 </button>
                 {allCategoryOptions.map((cat) => (
                   <button
                     key={cat.id}
                     type="button"
-                    onClick={() => setDishCategoryFilter(cat.id)}
+                    onClick={() => {
+                      setDishCategoryFilter(cat.id);
+                      setVisibleDishCount(DISH_PAGE_SIZE);
+                    }}
                     className={`sa-press h-[34px] shrink-0 rounded-full px-3.5 text-[12px] whitespace-nowrap cursor-pointer ${
                       dishCategoryFilter === cat.id
                         ? 'bg-[#1d1d1f] text-white font-semibold'
@@ -2812,7 +2843,7 @@ export function BusinessEditor({
             {/* Dish List with Inline Edit */}
             <div className="overflow-hidden rounded-[18px] border border-[#e0e0e0] bg-white">
               <ul className="divide-y divide-[#f0f0f0]">
-                {filteredDishes.map((dish) => {
+                {filteredDishes.slice(0, visibleDishCount).map((dish) => {
                   const isEditing = editingDishId === dish.id;
                   const updateThisDish = (patch: Partial<DishItem>) => {
                     onChange({
@@ -3026,6 +3057,20 @@ export function BusinessEditor({
                   );
                 })}
               </ul>
+              {filteredDishes.length > visibleDishCount && (
+                <div className="flex items-center justify-between gap-2 border-t border-[#f0f0f0] bg-[#fafafc] px-4 py-2.5 text-[12.5px] text-[#6e6e73]">
+                  <span className="tabular-nums">
+                    Showing {visibleDishCount.toLocaleString()} of {filteredDishes.length.toLocaleString()} dishes
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setVisibleDishCount((prev) => prev + DISH_PAGE_SIZE)}
+                    className="rounded-full border border-[#d2d2d7] bg-white px-3 py-1 text-[12px] font-medium text-[#1d1d1f] hover:bg-[#f2f2f7] cursor-pointer"
+                  >
+                    Show {Math.min(DISH_PAGE_SIZE, filteredDishes.length - visibleDishCount)} more
+                  </button>
+                </div>
+              )}
             </div>
               </>
             )}
@@ -3531,6 +3576,20 @@ export function BusinessEditor({
           </div>
         </div>
       )}
+      <DishImporterModal
+        open={dishImporterOpen}
+        business={business}
+        defaultCategoryId={
+          dishCategoryFilter !== 'all' ? dishCategoryFilter : allCategoryOptions[0]?.id
+        }
+        onClose={() => setDishImporterOpen(false)}
+        onApply={(nextBiz, summary) => {
+          onChange(nextBiz);
+          setDishImportSummary(summary);
+          setVisibleDishCount(DISH_PAGE_SIZE);
+          window.setTimeout(() => setDishImportSummary(null), 5000);
+        }}
+      />
     </div>
   );
 }

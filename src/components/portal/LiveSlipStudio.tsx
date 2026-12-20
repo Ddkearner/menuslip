@@ -13,10 +13,12 @@ import {
   Share2,
   Smartphone,
   SlidersHorizontal,
+  Upload,
   X,
 } from 'lucide-react';
 import { SLIP_SECTION_KEYS, resolveSlipSections } from '../../lib/slipSections';
 import type { CatererBusiness } from '../../types/menuslip';
+import { DishImporterModal } from '../superadmin/DishImporterModal';
 import { LiveSlipCanvas } from './LiveSlipCanvas';
 import { PortalInspector } from './PortalInspector';
 import { getTargetTitle, type StudioTarget } from './studioTypes';
@@ -41,6 +43,9 @@ export function LiveSlipStudio({
   const [previewWidth, setPreviewWidth] = useState<'phone' | 'wide'>('phone');
   const [activeTarget, setActiveTarget] = useState<StudioTarget | null>(null);
   const [drawerOpenOnMobile, setDrawerOpenOnMobile] = useState(false);
+  const [dishImporterOpen, setDishImporterOpen] = useState(false);
+  const [dishImporterCategory, setDishImporterCategory] = useState<string | undefined>(undefined);
+  const [dishImportToast, setDishImportToast] = useState<string | null>(null);
 
   // Sync only when a saved/new business prop arrives from parent
   useEffect(() => {
@@ -104,6 +109,12 @@ export function LiveSlipStudio({
   const handleClosePanel = () => {
     setDrawerOpenOnMobile(false);
     setActiveTarget(null);
+  };
+
+  const handleOpenDishImporter = (categoryId?: string) => {
+    setDishImporterCategory(categoryId);
+    setDrawerOpenOnMobile(false);
+    setDishImporterOpen(true);
   };
 
   const handleDiscard = () => {
@@ -403,6 +414,33 @@ export function LiveSlipStudio({
                     </button>
                   );
                 })}
+
+                {draft.catalogType !== 'bulk' && (
+                  <button
+                    type="button"
+                    onClick={() => handleOpenDishImporter()}
+                    className="flex w-full items-center gap-3 rounded-[12px] border border-[#0071e3]/25 bg-[#f5f9ff] px-3.5 py-3 text-left hover:border-[#0071e3]/50 hover:bg-[#ebf3ff] transition-colors cursor-pointer"
+                  >
+                    <span className="flex h-[36px] w-[36px] shrink-0 items-center justify-center rounded-[10px] bg-white border border-[#0071e3]/25 text-[#0071e3]">
+                      <Upload className="h-4 w-4" aria-hidden="true" />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[14px] font-semibold text-[#1d1d1f]">
+                        Import Dishes in Bulk
+                      </p>
+                      <p className="truncate text-[12px] text-[#6e6e73]">
+                        {draft.dishes.length.toLocaleString()} dishes · JSON, CSV, or list (up to 5,000)
+                      </p>
+                    </div>
+                  </button>
+                )}
+
+                {dishImportToast && (
+                  <div className="flex items-center gap-1.5 rounded-[10px] border border-[#b7e4c7] bg-[#e8f7ee] px-3 py-2 text-[12.5px] font-medium text-[#167c3b]">
+                    <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span>{dishImportToast}</span>
+                  </div>
+                )}
               </div>
             </div>
           ) : (
@@ -428,6 +466,7 @@ export function LiveSlipStudio({
                   onUpdateBusiness={handleUpdateDraft}
                   onNavigate={handleSelectTarget}
                   onClose={handleClosePanel}
+                  onOpenDishImporter={handleOpenDishImporter}
                 />
               </div>
 
@@ -542,6 +581,7 @@ export function LiveSlipStudio({
                   onUpdateBusiness={handleUpdateDraft}
                   onNavigate={handleSelectTarget}
                   onClose={() => setDrawerOpenOnMobile(false)}
+                  onOpenDishImporter={handleOpenDishImporter}
                 />
               </div>
             </motion.div>
@@ -583,6 +623,17 @@ export function LiveSlipStudio({
           </motion.div>
         )}
       </AnimatePresence>
+      <DishImporterModal
+        open={dishImporterOpen}
+        business={draft}
+        defaultCategoryId={dishImporterCategory}
+        onClose={() => setDishImporterOpen(false)}
+        onApply={(nextBiz, summary) => {
+          setDraft(nextBiz);
+          setDishImportToast(summary);
+          window.setTimeout(() => setDishImportToast(null), 5000);
+        }}
+      />
     </div>
   );
 }
