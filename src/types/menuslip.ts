@@ -131,12 +131,29 @@ export type HeaderBrandDisplay = 'logo-and-name' | 'logo-only' | 'name-only';
 
 export type HeaderLogoSize = 'sm' | 'md' | 'lg';
 
+export type HeaderButtonIcon =
+  | 'instagram'
+  | 'map'
+  | 'globe'
+  | 'youtube'
+  | 'facebook'
+  | 'file'
+  | 'link';
+
+export interface HeaderCustomButton {
+  id: string;
+  label: string;
+  url: string;
+  icon?: HeaderButtonIcon;
+}
+
 export interface CatererConfig {
   brandName: string;
   city: string;
   brandLogoUrl?: string;
   headerBrandDisplay?: HeaderBrandDisplay;
   headerLogoSize?: HeaderLogoSize;
+  headerCustomButtons?: HeaderCustomButton[];
   serviceWindowNote: string;
   whatsappNumber: string;
   displayPhone: string;
@@ -153,6 +170,7 @@ export interface CatererConfig {
   allowMultiSession?: boolean;
   isPureVeg?: boolean;
   dietOptionLabel?: string;
+  defaultGuestCount?: number;
   lockMinGuests?: boolean;
   slipLanguage?: SlipLanguage;
   slipSections?: SlipSections;

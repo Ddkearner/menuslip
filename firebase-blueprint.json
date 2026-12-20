@@ -139,6 +139,14 @@
           "maxLength": 32,
           "description": "Optional custom label for the dietary option (e.g. Jain, Marwadi, No Onion-Garlic, Sattvik)."
         },
+        "defaultGuestCount": {
+          "type": "integer",
+          "description": "Optional starting guest count (1 to 2000, default 50) shown when customers first open the slip."
+        },
+        "headerCustomButtons": {
+          "type": "array",
+          "description": "Optional bounded list (max 4) of custom header action buttons such as Instagram, Location, Website, or Brochure links."
+        },
         "lockMinGuests": {
           "type": "boolean",
           "description": "Optional flag preventing customers from reducing guest count below the active package minimum."

@@ -86,6 +86,24 @@ export function LiveSlipCanvas({
     });
   }, [business]);
 
+  const defaultGuestRef = useRef<number>(business.defaultGuestCount ?? 50);
+  useEffect(() => {
+    const nextDefault =
+      typeof business.defaultGuestCount === 'number' &&
+      Number.isFinite(business.defaultGuestCount)
+        ? Math.max(1, Math.min(2000, Math.round(business.defaultGuestCount)))
+        : 50;
+    if (defaultGuestRef.current === nextDefault) return;
+    defaultGuestRef.current = nextDefault;
+    setSelection((prev) => ({
+      ...prev,
+      context: {
+        ...prev.context,
+        guestCount: nextDefault,
+      },
+    }));
+  }, [business.defaultGuestCount]);
+
   const resolvedTheme = useMemo(
     () => resolveSlipTheme(business.themePreset, business.customAccent),
     [business.themePreset, business.customAccent]

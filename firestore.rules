@@ -80,12 +80,12 @@ service cloud.firestore {
         ]) &&
         data.keys().hasOnly([
           'slug', 'brandName', 'city', 'brandLogoUrl', 'headerBrandDisplay',
-          'headerLogoSize', 'serviceWindowNote', 'whatsappNumber',
+          'headerLogoSize', 'headerCustomButtons', 'serviceWindowNote', 'whatsappNumber',
           'displayPhone', 'operatingMode', 'rangeVariance', 'taxInclusive',
           'taxRate', 'dishBoundaryMode', 'disclaimer', 'themePreset',
           'customAccent', 'isPublished', 'gallery', 'galleryCount', 'packages', 'dishes',
           'addOns', 'catalogType', 'allowSplitDietGuests', 'allowMultiSession',
-          'isPureVeg', 'dietOptionLabel', 'lockMinGuests',
+          'isPureVeg', 'dietOptionLabel', 'defaultGuestCount', 'lockMinGuests',
           'slipLanguage', 'slipSections', 'bulkItems', 'ownerId', 'createdAt', 'updatedAt'
         ]) &&
         isValidSlug(data.slug) &&
@@ -95,6 +95,7 @@ service cloud.firestore {
         (!('brandLogoUrl' in data) || isValidLogoRef(data.brandLogoUrl)) &&
         (!('headerBrandDisplay' in data) || data.headerBrandDisplay in ['logo-and-name', 'logo-only', 'name-only']) &&
         (!('headerLogoSize' in data) || data.headerLogoSize in ['sm', 'md', 'lg']) &&
+        (!('headerCustomButtons' in data) || isBoundedMapList(data.headerCustomButtons, 4)) &&
         data.serviceWindowNote is string && data.serviceWindowNote.size() <= 160 &&
         data.whatsappNumber is string && data.whatsappNumber.size() >= 6 && data.whatsappNumber.size() <= 20 &&
         data.displayPhone is string && data.displayPhone.size() >= 6 && data.displayPhone.size() <= 24 &&
@@ -117,6 +118,7 @@ service cloud.firestore {
         (!('allowMultiSession' in data) || data.allowMultiSession is bool) &&
         (!('isPureVeg' in data) || data.isPureVeg is bool) &&
         (!('dietOptionLabel' in data) || (data.dietOptionLabel is string && data.dietOptionLabel.size() <= 32)) &&
+        (!('defaultGuestCount' in data) || (data.defaultGuestCount is int && data.defaultGuestCount >= 1 && data.defaultGuestCount <= 2000)) &&
         (!('lockMinGuests' in data) || data.lockMinGuests is bool) &&
         (!('slipLanguage' in data) || data.slipLanguage in ['en', 'hi', 'hinglish']) &&
         (!('slipSections' in data) || isValidSlipSections(data.slipSections)) &&

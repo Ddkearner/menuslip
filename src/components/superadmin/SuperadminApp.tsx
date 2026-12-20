@@ -506,8 +506,10 @@ export function SuperadminApp({
       brandLogoUrl: currentLogo,
       headerBrandDisplay: biz.headerBrandDisplay ?? (currentLogo ? 'logo-and-name' : 'name-only'),
       headerLogoSize: biz.headerLogoSize ?? 'md',
+      headerCustomButtons: biz.headerCustomButtons ?? [],
       isPureVeg: Boolean(biz.isPureVeg),
       dietOptionLabel: biz.dietOptionLabel ?? '',
+      defaultGuestCount: biz.defaultGuestCount ?? 50,
       lockMinGuests: Boolean(biz.lockMinGuests),
       slipLanguage: biz.slipLanguage ?? 'en',
       whatsappNumber: biz.whatsappNumber,
@@ -536,21 +538,28 @@ export function SuperadminApp({
       const cleanDietLabel = (draftQuickOptions.dietOptionLabel ?? '')
         .trim()
         .slice(0, 32);
+      const nextDefaultGuests = Math.max(
+        1,
+        Math.min(2000, Math.round(draftQuickOptions.defaultGuestCount ?? 50))
+      );
       const nextLang = draftQuickOptions.slipLanguage ?? 'en';
       const nextLogoUrl = (draftQuickOptions.brandLogoUrl ?? '').trim();
       const nextDisplay = draftQuickOptions.headerBrandDisplay ?? (nextLogoUrl ? 'logo-and-name' : 'name-only');
       const nextLogoSize = draftQuickOptions.headerLogoSize ?? 'md';
+      const nextCustomButtons = draftQuickOptions.headerCustomButtons ?? [];
       await updateBusinessQuickSettingsForAdmin(
         sectionsModalSlug,
         {
           slipSections: draftSections,
           isPureVeg: Boolean(draftQuickOptions.isPureVeg),
           dietOptionLabel: cleanDietLabel,
+          defaultGuestCount: nextDefaultGuests,
           lockMinGuests: Boolean(draftQuickOptions.lockMinGuests),
           slipLanguage: nextLang,
           brandLogoUrl: nextLogoUrl,
           headerBrandDisplay: nextDisplay,
           headerLogoSize: nextLogoSize,
+          headerCustomButtons: nextCustomButtons,
         },
         user
       );
@@ -562,11 +571,13 @@ export function SuperadminApp({
                 slipSections: draftSections,
                 isPureVeg: Boolean(draftQuickOptions.isPureVeg),
                 dietOptionLabel: cleanDietLabel,
+                defaultGuestCount: nextDefaultGuests,
                 lockMinGuests: Boolean(draftQuickOptions.lockMinGuests),
                 slipLanguage: nextLang,
                 brandLogoUrl: nextLogoUrl,
                 headerBrandDisplay: nextDisplay,
                 headerLogoSize: nextLogoSize,
+                headerCustomButtons: nextCustomButtons,
               }
             : b
         )

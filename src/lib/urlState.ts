@@ -89,10 +89,17 @@ export function getDefaultSelection(config: CatererConfig): SelectionState {
     config.catalogType === 'bulk' || (config.catalogType === 'hybrid' && !showPackages && hasBulkItems)
       ? 'bulk'
       : 'packages';
+  const configuredDefault =
+    typeof config.defaultGuestCount === 'number' &&
+    Number.isFinite(config.defaultGuestCount)
+      ? Math.max(1, Math.min(2000, Math.round(config.defaultGuestCount)))
+      : 50;
   const defaultGuestCount =
     defaultOrderMode === 'bulk' || !showGuestCount
       ? 1
-      : Math.max(50, defaultPkg?.minGuests ?? 50);
+      : config.lockMinGuests
+        ? Math.max(configuredDefault, defaultPkg?.minGuests ?? 1)
+        : configuredDefault;
 
   return {
     context: {

@@ -4,6 +4,7 @@ import { SLIP_THEMES, resolveSlipTheme } from '../../lib/themes';
 import type { CatererBusiness, SlipLanguage, SlipSections } from '../../types/menuslip';
 import { GalleryEditorSection } from '../superadmin/GalleryEditorSection';
 import { HeaderBrandingCard } from '../superadmin/HeaderBrandingCard';
+import { HeaderCustomButtonsEditor } from '../superadmin/HeaderCustomButtonsEditor';
 import { StaffPrefillBuilder } from './StaffPrefillBuilder';
 import {
   AddOnsInspector,
@@ -259,6 +260,16 @@ export function PortalInspector({
           </div>
         </div>
 
+        <HeaderCustomButtonsEditor
+          buttons={business.headerCustomButtons}
+          onChange={(nextButtons) =>
+            onUpdateBusiness((prev) => ({
+              ...prev,
+              headerCustomButtons: nextButtons,
+            }))
+          }
+        />
+
         <div className="space-y-2 border-t border-[#ececef] pt-4">
           <p className="text-[13px] font-semibold text-[#1d1d1f]">
             Show or Hide in Header
@@ -318,6 +329,62 @@ export function PortalInspector({
             checked={sections.showGuestCount}
             onChange={(val) => setSection('showGuestCount', val)}
           />
+          {sections.showGuestCount && (
+            <div className="rounded-[12px] border border-[#e5e5ea] bg-[#fafafc] p-3 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <label
+                  htmlFor="portal-default-guests"
+                  className="text-[13px] font-medium text-[#1d1d1f]"
+                >
+                  Default Guest Count
+                </label>
+                <input
+                  id="portal-default-guests"
+                  type="number"
+                  min={1}
+                  max={2000}
+                  value={business.defaultGuestCount ?? 50}
+                  onChange={(e) => {
+                    const parsed = Number.parseInt(e.target.value, 10);
+                    onUpdateBusiness((prev) => ({
+                      ...prev,
+                      defaultGuestCount: Number.isFinite(parsed)
+                        ? Math.max(1, Math.min(2000, parsed))
+                        : 50,
+                    }));
+                  }}
+                  className="h-[36px] w-[86px] rounded-[8px] border border-[#d2d2d7] bg-white px-2.5 text-center text-[14px] font-semibold tabular-nums text-[#1d1d1f] focus:border-[#0071e3] focus:outline-none"
+                />
+              </div>
+              <p className="text-[11.5px] text-[#6e6e73]">
+                Starting number customers see when they open your slip.
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {[25, 50, 100, 150, 200, 300].map((preset) => {
+                  const active = (business.defaultGuestCount ?? 50) === preset;
+                  return (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() =>
+                        onUpdateBusiness((prev) => ({
+                          ...prev,
+                          defaultGuestCount: preset,
+                        }))
+                      }
+                      className={`h-[28px] rounded-full px-2.5 text-[12px] font-medium tabular-nums cursor-pointer transition-colors ${
+                        active
+                          ? 'bg-[#0071e3] text-white'
+                          : 'border border-[#d2d2d7] bg-white text-[#1d1d1f] hover:bg-[#f0f0f3]'
+                      }`}
+                    >
+                      {preset}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
           <ToggleRow
             label="Lock Minimum Guests"
             hint="Don't let guests go below package minimum"

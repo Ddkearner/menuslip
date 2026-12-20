@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Calendar, Image, MessageCircle, Minus, Pencil, Plus } from 'lucide-react';
+import { Calendar, Image, MessageCircle, Minus, Pencil, Phone, Plus } from 'lucide-react';
+import { normalizeHeaderButtonUrl } from '../lib/catererStore';
 import { getSlipStrings } from '../lib/slipI18n';
 import { configHasNonVegOrEgg } from '../lib/urlState';
 import { formatEventDate, normalizeWhatsAppDigits } from '../lib/whatsapp';
@@ -8,6 +9,7 @@ import {
   resolveSlipSections,
   type ResolvedSlipSections,
 } from '../lib/slipSections';
+import { renderHeaderButtonIcon } from './superadmin/HeaderCustomButtonsEditor';
 import type {
   CatererConfig,
   DietPreference,
@@ -95,8 +97,18 @@ export function SlipHeaderAndEvent({
   const showPhotosBtn = sections.showPhotosButton && hasGalleryPhotos;
   const showCallBtn = sections.showCallButton && hasCallablePhone;
   const showWhatsAppBtn = sections.showWhatsAppButton && hasValidWhatsApp;
+  const customButtons = (config.headerCustomButtons ?? [])
+    .map((btn) => ({
+      ...btn,
+      safeUrl: normalizeHeaderButtonUrl(btn.url ?? ''),
+    }))
+    .filter((btn) => btn.label.trim().length > 0 && btn.safeUrl.length > 0)
+    .slice(0, 4);
   const headerButtonCount =
-    (showPhotosBtn ? 1 : 0) + (showCallBtn ? 1 : 0) + (showWhatsAppBtn ? 1 : 0);
+    (showPhotosBtn ? 1 : 0) +
+    (showCallBtn ? 1 : 0) +
+    (showWhatsAppBtn ? 1 : 0) +
+    customButtons.length;
 
   const isMobileUa =
     typeof navigator !== 'undefined' &&
@@ -201,6 +213,96 @@ export function SlipHeaderAndEvent({
                 : 'h-[38px] max-w-[132px]';
 
         const isHeaderActive = editHooks?.activeSection === 'header';
+        // Stack buttons cleanly below brand whenever 3+ buttons, custom links exist,
+        // or a long brand name + logo would otherwise get squeezed on phone width.
+        const useStackedHeader =
+          headerButtonCount >= 3 ||
+          customButtons.length > 0 ||
+          (headerButtonCount >= 2 &&
+            showLogo &&
+            showBrandText &&
+            config.brandName.trim().length > 16);
+
+        const renderActionButtons = (stacked: boolean) => (
+          <div
+            className={
+              stacked
+                ? 'flex flex-wrap items-center gap-1.5 border-t border-[var(--slip-divider)] pt-2.5'
+                : 'flex shrink-0 items-center gap-1.5 sm:gap-2'
+            }
+          >
+            {showCallBtn && (
+              <a
+                href={`tel:${config.displayPhone.replace(/\s+/g, '')}`}
+                onClick={
+                  editHooks
+                    ? (e) => {
+                        e.preventDefault();
+                        editHooks.onEditHeader();
+                      }
+                    : undefined
+                }
+                className="slip-tap inline-flex h-[32px] sm:h-[34px] items-center justify-center gap-1.5 rounded-[7px] border border-[var(--slip-border)] bg-[var(--slip-surface)] px-2.5 text-[12.5px] sm:text-[13px] font-medium text-[var(--ink-primary)] whitespace-nowrap"
+              >
+                <Phone className="h-3.5 w-3.5 shrink-0 text-[var(--ink-secondary)]" aria-hidden="true" />
+                <span>{strings.call}</span>
+              </a>
+            )}
+            {showWhatsAppBtn && (
+              <a
+                href={`https://wa.me/${waDigits}`}
+                target={waTarget}
+                rel={waRel}
+                onClick={
+                  editHooks
+                    ? (e) => {
+                        e.preventDefault();
+                        editHooks.onEditHeader();
+                      }
+                    : undefined
+                }
+                aria-label={strings.whatsapp}
+                className="slip-tap inline-flex h-[32px] sm:h-[34px] items-center gap-1.5 rounded-[7px] border border-[var(--accent)]/35 bg-[var(--accent-soft)] px-2.5 text-[12.5px] sm:text-[13px] font-medium text-[var(--accent)] whitespace-nowrap"
+              >
+                <MessageCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>{strings.whatsapp}</span>
+              </a>
+            )}
+            {showPhotosBtn && (
+              <button
+                type="button"
+                onClick={onOpenPhotos}
+                aria-label={strings.photos}
+                className="slip-tap inline-flex h-[32px] sm:h-[34px] items-center gap-1.5 rounded-[7px] border border-[var(--slip-border)] bg-[var(--slip-surface)] px-2.5 text-[12.5px] sm:text-[13px] font-medium text-[var(--ink-primary)] whitespace-nowrap cursor-pointer"
+              >
+                <Image className="h-3.5 w-3.5 shrink-0 text-[var(--ink-secondary)]" aria-hidden="true" />
+                <span>{strings.photos}</span>
+              </button>
+            )}
+            {customButtons.map((btn) => (
+              <a
+                key={btn.id}
+                href={btn.safeUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={
+                  editHooks
+                    ? (e) => {
+                        e.preventDefault();
+                        editHooks.onEditHeader();
+                      }
+                    : undefined
+                }
+                className="slip-tap inline-flex h-[32px] sm:h-[34px] max-w-full items-center gap-1.5 rounded-[7px] border border-[var(--slip-border)] bg-[var(--slip-surface)] px-2.5 text-[12.5px] sm:text-[13px] font-medium text-[var(--ink-primary)] whitespace-nowrap"
+              >
+                <span className="text-[var(--ink-secondary)]">
+                  {renderHeaderButtonIcon(btn.icon, 'h-3.5 w-3.5 shrink-0')}
+                </span>
+                <span className="truncate">{btn.label}</span>
+              </a>
+            ))}
+          </div>
+        );
 
         return (
         <div
@@ -213,7 +315,13 @@ export function SlipHeaderAndEvent({
                 }
               : undefined
           }
-          className={`relative flex items-center justify-between gap-2.5 border-b border-[var(--slip-border)] bg-[var(--slip-surface)] px-4 py-3.5 ${
+          className={`relative border-b border-[var(--slip-border)] bg-[var(--slip-surface)] px-4 ${
+            editHooks ? 'pt-6 pb-3.5' : 'py-3.5'
+          } ${
+            useStackedHeader
+              ? 'space-y-2.5'
+              : 'flex flex-wrap items-center justify-between gap-2.5'
+          } ${
             editHooks
               ? `cursor-pointer transition-all ${
                   isHeaderActive
@@ -230,7 +338,7 @@ export function SlipHeaderAndEvent({
                 e.stopPropagation();
                 editHooks.onEditHeader();
               }}
-              className={`absolute right-2 -top-0 z-10 inline-flex items-center gap-1 rounded-b-[6px] px-2 py-0.5 text-[10.5px] font-medium transition-colors cursor-pointer ${
+              className={`absolute right-2 top-0 z-10 inline-flex items-center gap-1 rounded-b-[6px] px-2 py-0.5 text-[10.5px] font-medium transition-colors cursor-pointer ${
                 isHeaderActive
                   ? 'bg-[#0071e3] text-white'
                   : 'bg-[#1d1d1f]/80 text-white hover:bg-[#0071e3]'
@@ -252,7 +360,7 @@ export function SlipHeaderAndEvent({
             )}
             {showBrandText ? (
               <div className="min-w-0 flex-1">
-                <h1 className="font-serif-brand line-clamp-2 break-words text-[18px] sm:text-[20px] leading-[1.2] font-medium tracking-[-0.01em] text-[var(--ink-primary)]">
+                <h1 className="font-serif-brand line-clamp-2 break-words text-[17.5px] sm:text-[20px] leading-[1.2] font-medium tracking-[-0.01em] text-[var(--ink-primary)]">
                   {config.brandName}
                 </h1>
                 {sections.showCityInHeader && config.city && (
@@ -273,67 +381,7 @@ export function SlipHeaderAndEvent({
             )}
           </div>
 
-          {headerButtonCount > 0 && (
-            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 pt-0.5">
-              {showPhotosBtn && (
-                <button
-                  type="button"
-                  onClick={onOpenPhotos}
-                  aria-label={strings.photos}
-                  className="slip-tap inline-flex h-[34px] items-center gap-1.5 rounded-[6px] border border-[var(--slip-border)] bg-[var(--slip-surface)] px-2.5 sm:px-3 text-[13px] font-medium text-[var(--ink-primary)] whitespace-nowrap cursor-pointer"
-                >
-                  <Image className="h-3.5 w-3.5 text-[var(--ink-secondary)]" aria-hidden="true" />
-                  <span className={headerButtonCount >= 3 ? 'hidden min-[460px]:inline' : ''}>
-                    {strings.photos}
-                  </span>
-                </button>
-              )}
-              {showCallBtn && (
-                <a
-                  href={`tel:${config.displayPhone.replace(/\s+/g, '')}`}
-                  onClick={
-                    editHooks
-                      ? (e) => {
-                          e.preventDefault();
-                          editHooks.onEditHeader();
-                        }
-                      : undefined
-                  }
-                  className="slip-tap inline-flex h-[34px] items-center justify-center rounded-[6px] border border-[var(--slip-border)] bg-[var(--slip-surface)] px-2.5 sm:px-3 text-[13px] font-medium text-[var(--ink-primary)] whitespace-nowrap"
-                >
-                  {strings.call}
-                </a>
-              )}
-              {showWhatsAppBtn && (
-                <a
-                  href={`https://wa.me/${waDigits}`}
-                  target={waTarget}
-                  rel={waRel}
-                  onClick={
-                    editHooks
-                      ? (e) => {
-                          e.preventDefault();
-                          editHooks.onEditHeader();
-                        }
-                      : undefined
-                  }
-                  aria-label={strings.whatsapp}
-                  className="slip-tap inline-flex h-[34px] items-center gap-1.5 rounded-[6px] border border-[var(--accent)]/35 bg-[var(--accent-soft)] px-2.5 sm:px-3 text-[13px] font-medium text-[var(--accent)] whitespace-nowrap"
-                >
-                  <MessageCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  <span
-                    className={
-                      headerButtonCount >= 3
-                        ? 'hidden min-[460px]:inline'
-                        : 'inline'
-                    }
-                  >
-                    {strings.whatsapp}
-                  </span>
-                </a>
-              )}
-            </div>
-          )}
+          {headerButtonCount > 0 && renderActionButtons(useStackedHeader)}
         </div>
         );
       })()}

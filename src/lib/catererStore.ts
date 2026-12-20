@@ -174,6 +174,59 @@ function sanitizeHeaderLogoSize(
   return 'md';
 }
 
+const VALID_HEADER_BTN_ICONS = new Set([
+  'instagram',
+  'map',
+  'globe',
+  'youtube',
+  'facebook',
+  'file',
+  'link',
+]);
+
+export function sanitizeDefaultGuestCount(val: unknown): number {
+  const num = typeof val === 'number' ? val : Number.parseInt(String(val ?? ''), 10);
+  if (!Number.isFinite(num)) return 50;
+  return Math.max(1, Math.min(2000, Math.round(num)));
+}
+
+export function normalizeHeaderButtonUrl(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  if (/^https?:\/\//i.test(trimmed)) return trimmed.slice(0, 500);
+  if (/^[a-z0-9-]+(\.[a-z0-9-]+)+(\/.*)?$/i.test(trimmed)) {
+    return `https://${trimmed}`.slice(0, 500);
+  }
+  return '';
+}
+
+export function sanitizeHeaderCustomButtons(
+  raw: unknown
+): NonNullable<CatererBusiness['headerCustomButtons']> {
+  if (!Array.isArray(raw)) return [];
+  const out: NonNullable<CatererBusiness['headerCustomButtons']> = [];
+  const seen = new Set<string>();
+  for (let i = 0; i < raw.length && out.length < 4; i += 1) {
+    const item = raw[i] as Record<string, unknown> | null;
+    if (!item || typeof item !== 'object') continue;
+    const label = typeof item.label === 'string' ? item.label.trim().slice(0, 24) : '';
+    const url = typeof item.url === 'string' ? normalizeHeaderButtonUrl(item.url) : '';
+    if (!label || !url) continue;
+    const rawIcon = typeof item.icon === 'string' ? item.icon.trim() : 'link';
+    const icon = VALID_HEADER_BTN_ICONS.has(rawIcon)
+      ? (rawIcon as NonNullable<CatererBusiness['headerCustomButtons']>[number]['icon'])
+      : 'link';
+    let id =
+      typeof item.id === 'string' && item.id.trim()
+        ? slugifyBrandName(item.id, 32)
+        : `btn-${i + 1}`;
+    if (!id || seen.has(id)) id = `btn-${i + 1}-${out.length + 1}`;
+    seen.add(id);
+    out.push({ id, label, url, icon });
+  }
+  return out;
+}
+
 export function formatFriendlyError(error: unknown, fallback: string): string {
   const raw = error instanceof Error ? error.message : String(error ?? '');
   let inner = raw;
@@ -674,6 +727,7 @@ function sanitizeBusinessForFirestore(biz: CatererBusiness) {
         : normalizeLogoSrc(biz.brandLogoUrl),
     headerBrandDisplay: sanitizeHeaderBrandDisplay(biz.headerBrandDisplay),
     headerLogoSize: sanitizeHeaderLogoSize(biz.headerLogoSize),
+    headerCustomButtons: sanitizeHeaderCustomButtons(biz.headerCustomButtons),
     serviceWindowNote: (biz.serviceWindowNote ?? '').trim().slice(0, 160),
     whatsappNumber: safeWa,
     displayPhone: safePhone,
@@ -696,6 +750,7 @@ function sanitizeBusinessForFirestore(biz: CatererBusiness) {
     allowMultiSession: Boolean(biz.allowMultiSession),
     isPureVeg: Boolean(biz.isPureVeg),
     dietOptionLabel: (biz.dietOptionLabel ?? '').trim().slice(0, 32),
+    defaultGuestCount: sanitizeDefaultGuestCount(biz.defaultGuestCount),
     lockMinGuests: Boolean(biz.lockMinGuests),
     slipLanguage,
     slipSections: sanitizeSlipSections(biz.slipSections),
@@ -765,6 +820,7 @@ function normalizeLoadedBusiness(id: string, raw: CatererBusiness): CatererBusin
     })(),
     headerBrandDisplay: sanitizeHeaderBrandDisplay(raw.headerBrandDisplay),
     headerLogoSize: sanitizeHeaderLogoSize(raw.headerLogoSize),
+    headerCustomButtons: sanitizeHeaderCustomButtons(raw.headerCustomButtons),
     catalogType:
       raw.catalogType === 'bulk' || raw.catalogType === 'hybrid'
         ? raw.catalogType
@@ -776,6 +832,7 @@ function normalizeLoadedBusiness(id: string, raw: CatererBusiness): CatererBusin
       typeof raw.dietOptionLabel === 'string'
         ? raw.dietOptionLabel.trim().slice(0, 32)
         : '',
+    defaultGuestCount: sanitizeDefaultGuestCount(raw.defaultGuestCount),
     lockMinGuests: Boolean(raw.lockMinGuests),
     slipLanguage:
       raw.slipLanguage === 'hi' || raw.slipLanguage === 'hinglish'
@@ -1048,6 +1105,7 @@ export async function saveBusinessForAdmin(
         brandLogoUrl: menuPayload.brandLogoUrl,
         headerBrandDisplay: menuPayload.headerBrandDisplay,
         headerLogoSize: menuPayload.headerLogoSize,
+        headerCustomButtons: menuPayload.headerCustomButtons,
         serviceWindowNote: menuPayload.serviceWindowNote,
         whatsappNumber: menuPayload.whatsappNumber,
         displayPhone: menuPayload.displayPhone,
@@ -1064,6 +1122,7 @@ export async function saveBusinessForAdmin(
         allowMultiSession: menuPayload.allowMultiSession,
         isPureVeg: menuPayload.isPureVeg,
         dietOptionLabel: menuPayload.dietOptionLabel,
+        defaultGuestCount: menuPayload.defaultGuestCount,
         lockMinGuests: menuPayload.lockMinGuests,
         slipLanguage: menuPayload.slipLanguage,
         slipSections: menuPayload.slipSections,
@@ -1156,11 +1215,13 @@ export async function updateBusinessQuickSettingsForAdmin(
     slipSections?: CatererBusiness['slipSections'];
     isPureVeg?: boolean;
     dietOptionLabel?: string;
+    defaultGuestCount?: number;
     lockMinGuests?: boolean;
     slipLanguage?: CatererBusiness['slipLanguage'];
     brandLogoUrl?: string;
     headerBrandDisplay?: CatererBusiness['headerBrandDisplay'];
     headerLogoSize?: CatererBusiness['headerLogoSize'];
+    headerCustomButtons?: CatererBusiness['headerCustomButtons'];
   },
   user: User
 ): Promise<void> {
@@ -1190,6 +1251,9 @@ export async function updateBusinessQuickSettingsForAdmin(
   if (patch.dietOptionLabel !== undefined) {
     updatePayload.dietOptionLabel = patch.dietOptionLabel.trim().slice(0, 32);
   }
+  if (patch.defaultGuestCount !== undefined) {
+    updatePayload.defaultGuestCount = sanitizeDefaultGuestCount(patch.defaultGuestCount);
+  }
   if (patch.lockMinGuests !== undefined) {
     updatePayload.lockMinGuests = Boolean(patch.lockMinGuests);
   }
@@ -1211,6 +1275,11 @@ export async function updateBusinessQuickSettingsForAdmin(
   }
   if (patch.headerLogoSize !== undefined) {
     updatePayload.headerLogoSize = sanitizeHeaderLogoSize(patch.headerLogoSize);
+  }
+  if (patch.headerCustomButtons !== undefined) {
+    updatePayload.headerCustomButtons = sanitizeHeaderCustomButtons(
+      patch.headerCustomButtons
+    );
   }
   let activePath = docPath;
   let activeOp: OperationType = OperationType.UPDATE;
@@ -1546,6 +1615,7 @@ export async function saveBusinessForManager(
       brandLogoUrl: menuPayload.brandLogoUrl,
       headerBrandDisplay: menuPayload.headerBrandDisplay,
       headerLogoSize: menuPayload.headerLogoSize,
+      headerCustomButtons: menuPayload.headerCustomButtons,
       serviceWindowNote: menuPayload.serviceWindowNote,
       whatsappNumber: menuPayload.whatsappNumber,
       displayPhone: menuPayload.displayPhone,
@@ -1562,6 +1632,7 @@ export async function saveBusinessForManager(
       allowMultiSession: menuPayload.allowMultiSession,
       isPureVeg: menuPayload.isPureVeg,
       dietOptionLabel: menuPayload.dietOptionLabel,
+      defaultGuestCount: menuPayload.defaultGuestCount,
       lockMinGuests: menuPayload.lockMinGuests,
       slipLanguage: menuPayload.slipLanguage,
       slipSections: menuPayload.slipSections,

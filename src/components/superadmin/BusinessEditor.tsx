@@ -3392,8 +3392,10 @@ export function BusinessEditor({
                 brandLogoUrl: business.brandLogoUrl,
                 headerBrandDisplay: business.headerBrandDisplay,
                 headerLogoSize: business.headerLogoSize,
+                headerCustomButtons: business.headerCustomButtons,
                 isPureVeg: business.isPureVeg,
                 dietOptionLabel: business.dietOptionLabel,
+                defaultGuestCount: business.defaultGuestCount,
                 lockMinGuests: business.lockMinGuests,
                 slipLanguage: business.slipLanguage,
                 whatsappNumber: business.whatsappNumber,
@@ -3415,11 +3417,17 @@ export function BusinessEditor({
                   ...(patch.headerLogoSize !== undefined
                     ? { headerLogoSize: patch.headerLogoSize }
                     : {}),
+                  ...(patch.headerCustomButtons !== undefined
+                    ? { headerCustomButtons: patch.headerCustomButtons }
+                    : {}),
                   ...(patch.isPureVeg !== undefined
                     ? { isPureVeg: patch.isPureVeg }
                     : {}),
                   ...(patch.dietOptionLabel !== undefined
                     ? { dietOptionLabel: patch.dietOptionLabel }
+                    : {}),
+                  ...(patch.defaultGuestCount !== undefined
+                    ? { defaultGuestCount: patch.defaultGuestCount }
                     : {}),
                   ...(patch.lockMinGuests !== undefined
                     ? { lockMinGuests: patch.lockMinGuests }

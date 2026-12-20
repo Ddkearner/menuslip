@@ -7,11 +7,13 @@ import {
 import { normalizeWhatsAppDigits } from '../../lib/whatsapp';
 import type {
   HeaderBrandDisplay,
+  HeaderCustomButton,
   HeaderLogoSize,
   SlipLanguage,
   SlipSections,
 } from '../../types/menuslip';
 import { HeaderBrandingCard } from './HeaderBrandingCard';
+import { HeaderCustomButtonsEditor } from './HeaderCustomButtonsEditor';
 
 export interface SlipQuickOptions {
   brandName?: string;
@@ -19,8 +21,10 @@ export interface SlipQuickOptions {
   brandLogoUrl?: string;
   headerBrandDisplay?: HeaderBrandDisplay;
   headerLogoSize?: HeaderLogoSize;
+  headerCustomButtons?: HeaderCustomButton[];
   isPureVeg?: boolean;
   dietOptionLabel?: string;
+  defaultGuestCount?: number;
   lockMinGuests?: boolean;
   slipLanguage?: SlipLanguage;
   whatsappNumber?: string;
@@ -261,6 +265,15 @@ export function SectionCustomizerCard({
         />
       )}
 
+      {options && onChangeOptions && (
+        <HeaderCustomButtonsEditor
+          buttons={options.headerCustomButtons}
+          onChange={(nextButtons) =>
+            onChangeOptions({ headerCustomButtons: nextButtons })
+          }
+        />
+      )}
+
       {/* Diet, Language & Guest Controls — surfaced right here so nobody has to hunt inside Pricing */}
       {options && onChangeOptions && (
         <div className="space-y-3 border-b border-[#f0f0f0] pb-5">
@@ -332,6 +345,35 @@ export function SectionCustomizerCard({
                   onChangeOptions({ lockMinGuests: !options.lockMinGuests })
                 }
               />
+              <div className="flex items-center justify-between gap-3 px-3 py-2.5">
+                <div className="min-w-0">
+                  <label
+                    htmlFor="sc-default-guests"
+                    className="block text-[13px] font-medium text-[#1d1d1f]"
+                  >
+                    Default Guest Count
+                  </label>
+                  <p className="text-[11px] leading-[1.3] text-[#6e6e73]">
+                    Starting number shown when customers open the slip
+                  </p>
+                </div>
+                <input
+                  id="sc-default-guests"
+                  type="number"
+                  min={1}
+                  max={2000}
+                  value={options.defaultGuestCount ?? 50}
+                  onChange={(e) => {
+                    const parsed = Number.parseInt(e.target.value, 10);
+                    onChangeOptions({
+                      defaultGuestCount: Number.isFinite(parsed)
+                        ? Math.max(1, Math.min(2000, parsed))
+                        : 50,
+                    });
+                  }}
+                  className="h-[34px] w-[78px] shrink-0 rounded-[8px] border border-[#d2d2d7] bg-white px-2 text-center text-[13px] font-semibold tabular-nums text-[#1d1d1f]"
+                />
+              </div>
             </div>
 
             {/* Slip Language */}
