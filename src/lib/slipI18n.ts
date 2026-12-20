@@ -74,6 +74,16 @@ export interface SlipStrings {
   customDishLabel: string;
   customDishPlaceholder: string;
   minGuestsLockedHint: string;
+  detailsLabel: string;
+  moreLabel: string;
+  licensesHeading: string;
+  certificatesHeading: string;
+  linksHeading: string;
+  contactHeading: string;
+  copyLabel: string;
+  viewDocument: string;
+  aboutHeading: string;
+  closeLabel: string;
 }
 
 const DICTIONARIES: Record<SlipLanguage, SlipStrings> = {
@@ -151,6 +161,16 @@ const DICTIONARIES: Record<SlipLanguage, SlipStrings> = {
     customDishLabel: 'Other / Custom dish request (optional)',
     customDishPlaceholder: 'e.g. Any dish not listed above...',
     minGuestsLockedHint: 'Min',
+    detailsLabel: 'Details',
+    moreLabel: 'more',
+    licensesHeading: 'Licenses & Registrations',
+    certificatesHeading: 'Certificates & Standards',
+    linksHeading: 'Links',
+    contactHeading: 'Contact',
+    copyLabel: 'Copy',
+    viewDocument: 'View',
+    aboutHeading: 'About & Credentials',
+    closeLabel: 'Close',
   },
   hinglish: {
     photos: 'Photos',
@@ -226,6 +246,16 @@ const DICTIONARIES: Record<SlipLanguage, SlipStrings> = {
     customDishLabel: 'Koi aur dish request (optional)',
     customDishPlaceholder: 'Jaise list me na ho koi dish...',
     minGuestsLockedHint: 'Kam se kam',
+    detailsLabel: 'Details',
+    moreLabel: 'aur',
+    licensesHeading: 'License & Registration',
+    certificatesHeading: 'Certificates',
+    linksHeading: 'Links',
+    contactHeading: 'Sampark',
+    copyLabel: 'Copy',
+    viewDocument: 'Dekhein',
+    aboutHeading: 'Jaankari & License',
+    closeLabel: 'Band karein',
   },
   hi: {
     photos: 'फ़ोटो',
@@ -301,6 +331,16 @@ const DICTIONARIES: Record<SlipLanguage, SlipStrings> = {
     customDishLabel: 'अन्य / कस्टम व्यंजन अनुरोध (वैकल्पिक)',
     customDishPlaceholder: 'जैसे कोई व्यंजन जो सूची में न हो...',
     minGuestsLockedHint: 'न्यूनतम',
+    detailsLabel: 'विवरण',
+    moreLabel: 'अन्य',
+    licensesHeading: 'लाइसेंस और पंजीकरण',
+    certificatesHeading: 'प्रमाणपत्र',
+    linksHeading: 'लिंक',
+    contactHeading: 'संपर्क',
+    copyLabel: 'कॉपी',
+    viewDocument: 'देखें',
+    aboutHeading: 'परिचय और प्रमाणपत्र',
+    closeLabel: 'बंद करें',
   },
 };
 

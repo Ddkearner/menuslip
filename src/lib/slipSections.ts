@@ -3,6 +3,7 @@ import type { CatererConfig, DishItem, SlipSections } from '../types/menuslip';
 export const SLIP_SECTION_KEYS = [
   'showHeader',
   'showCityInHeader',
+  'showCredentialsStrip',
   'showPhotosButton',
   'showCallButton',
   'showWhatsAppButton',
@@ -23,6 +24,7 @@ export type SlipSectionKey = (typeof SLIP_SECTION_KEYS)[number];
 export interface ResolvedSlipSections {
   showHeader: boolean;
   showCityInHeader: boolean;
+  showCredentialsStrip: boolean;
   showPhotosButton: boolean;
   showCallButton: boolean;
   showWhatsAppButton: boolean;
@@ -41,6 +43,7 @@ export interface ResolvedSlipSections {
 export const DEFAULT_SLIP_SECTIONS: ResolvedSlipSections = {
   showHeader: true,
   showCityInHeader: true,
+  showCredentialsStrip: true,
   showPhotosButton: true,
   showCallButton: true,
   showWhatsAppButton: true,
@@ -60,6 +63,7 @@ export function resolveSlipSections(raw?: SlipSections): ResolvedSlipSections {
   return {
     showHeader: raw?.showHeader !== false,
     showCityInHeader: raw?.showCityInHeader !== false,
+    showCredentialsStrip: raw?.showCredentialsStrip !== false,
     showPhotosButton: raw?.showPhotosButton !== false,
     showCallButton: raw?.showCallButton !== false,
     showWhatsAppButton: raw?.showWhatsAppButton !== false,
@@ -140,6 +144,7 @@ export const SLIP_SECTION_PRESETS: Array<{
     sections: {
       showHeader: false,
       showCityInHeader: false,
+      showCredentialsStrip: false,
       showPhotosButton: false,
       showCallButton: false,
       showWhatsAppButton: false,
@@ -162,6 +167,7 @@ export const SLIP_SECTION_PRESETS: Array<{
     sections: {
       showHeader: true,
       showCityInHeader: true,
+      showCredentialsStrip: true,
       showPhotosButton: true,
       showCallButton: true,
       showWhatsAppButton: true,
@@ -184,6 +190,7 @@ export const SLIP_SECTION_PRESETS: Array<{
     sections: {
       showHeader: false,
       showCityInHeader: false,
+      showCredentialsStrip: false,
       showPhotosButton: false,
       showCallButton: false,
       showWhatsAppButton: false,

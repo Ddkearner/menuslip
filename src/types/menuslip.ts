@@ -84,6 +84,7 @@ export interface BulkCatalogItem {
 export interface SlipSections {
   showHeader?: boolean;
   showCityInHeader?: boolean;
+  showCredentialsStrip?: boolean;
   showPhotosButton?: boolean;
   showCallButton?: boolean;
   showWhatsAppButton?: boolean;
@@ -138,6 +139,7 @@ export type HeaderButtonIcon =
   | 'youtube'
   | 'facebook'
   | 'file'
+  | 'star'
   | 'link';
 
 export interface HeaderCustomButton {
@@ -147,13 +149,29 @@ export interface HeaderCustomButton {
   icon?: HeaderButtonIcon;
 }
 
+export type HeaderCredentialKind = 'license' | 'certificate';
+
+export interface HeaderCredential {
+  id: string;
+  kind: HeaderCredentialKind;
+  label: string;
+  number?: string;
+  issuer?: string;
+  url?: string;
+}
+
+export type HeaderLinksStyle = 'sheet' | 'inline';
+
 export interface CatererConfig {
   brandName: string;
   city: string;
   brandLogoUrl?: string;
   headerBrandDisplay?: HeaderBrandDisplay;
   headerLogoSize?: HeaderLogoSize;
+  headerTagline?: string;
+  headerLinksStyle?: HeaderLinksStyle;
   headerCustomButtons?: HeaderCustomButton[];
+  headerCredentials?: HeaderCredential[];
   serviceWindowNote: string;
   whatsappNumber: string;
   displayPhone: string;

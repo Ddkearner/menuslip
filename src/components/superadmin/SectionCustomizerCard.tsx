@@ -7,12 +7,15 @@ import {
 import { normalizeWhatsAppDigits } from '../../lib/whatsapp';
 import type {
   HeaderBrandDisplay,
+  HeaderCredential,
   HeaderCustomButton,
+  HeaderLinksStyle,
   HeaderLogoSize,
   SlipLanguage,
   SlipSections,
 } from '../../types/menuslip';
 import { HeaderBrandingCard } from './HeaderBrandingCard';
+import { HeaderCredentialsEditor } from './HeaderCredentialsEditor';
 import { HeaderCustomButtonsEditor } from './HeaderCustomButtonsEditor';
 
 export interface SlipQuickOptions {
@@ -21,7 +24,10 @@ export interface SlipQuickOptions {
   brandLogoUrl?: string;
   headerBrandDisplay?: HeaderBrandDisplay;
   headerLogoSize?: HeaderLogoSize;
+  headerTagline?: string;
+  headerLinksStyle?: HeaderLinksStyle;
   headerCustomButtons?: HeaderCustomButton[];
+  headerCredentials?: HeaderCredential[];
   isPureVeg?: boolean;
   dietOptionLabel?: string;
   defaultGuestCount?: number;
@@ -66,6 +72,11 @@ const SECTION_GROUPS: Array<{
         key: 'showCityInHeader',
         label: 'City Name in Header',
         desc: 'Show the city name under the brand name or beside the logo',
+      },
+      {
+        key: 'showCredentialsStrip',
+        label: 'Licenses & Details Line',
+        desc: 'Quiet 1-line summary of licenses, certificates & links (tap to expand)',
       },
       {
         key: 'showPhotosButton',
@@ -242,6 +253,31 @@ export function SectionCustomizerCard({
       : group.items,
   })).filter((g) => g.items.length > 0);
 
+  const previewCredentials = (options?.headerCredentials ?? []).filter((c) =>
+    c.label.trim()
+  );
+  const previewLinks = (options?.headerCustomButtons ?? []).filter((l) =>
+    l.label.trim()
+  );
+  const previewTagline = (options?.headerTagline ?? '').trim();
+  const previewLinksStyle =
+    options?.headerLinksStyle ?? (previewLinks.length > 0 ? 'inline' : 'sheet');
+  const previewStripText = (() => {
+    if (!resolved.showCredentialsStrip) return '';
+    if (previewCredentials.length > 0) {
+      const shown = previewCredentials.slice(0, 3).map((c) => c.label.trim());
+      const rest = previewCredentials.length - shown.length;
+      return rest > 0 ? `${shown.join(' · ')} +${rest}` : shown.join(' · ');
+    }
+    if (previewTagline) return previewTagline;
+    if (previewLinksStyle === 'sheet' && previewLinks.length > 0) {
+      const shown = previewLinks.slice(0, 3).map((l) => l.label.trim());
+      const rest = previewLinks.length - shown.length;
+      return rest > 0 ? `${shown.join(' · ')} +${rest}` : shown.join(' · ');
+    }
+    return '';
+  })();
+
   return (
     <div className="rounded-[18px] border border-[#e0e0e0] bg-white p-5 space-y-5">
       {/* Header Logo & Branding Controls */}
@@ -262,6 +298,21 @@ export function SectionCustomizerCard({
           previewSubInk={previewSubInk}
           previewBorder={previewBorder}
           previewAccent={previewAccent}
+          previewStripText={previewStripText}
+          previewHasCredentials={previewCredentials.length > 0}
+        />
+      )}
+
+      {options && onChangeOptions && (
+        <HeaderCredentialsEditor
+          tagline={options.headerTagline}
+          onChangeTagline={(nextTagline) =>
+            onChangeOptions({ headerTagline: nextTagline })
+          }
+          credentials={options.headerCredentials}
+          onChange={(nextCreds) =>
+            onChangeOptions({ headerCredentials: nextCreds })
+          }
         />
       )}
 
@@ -270,6 +321,10 @@ export function SectionCustomizerCard({
           buttons={options.headerCustomButtons}
           onChange={(nextButtons) =>
             onChangeOptions({ headerCustomButtons: nextButtons })
+          }
+          linksStyle={previewLinksStyle}
+          onChangeLinksStyle={(nextStyle) =>
+            onChangeOptions({ headerLinksStyle: nextStyle })
           }
         />
       )}

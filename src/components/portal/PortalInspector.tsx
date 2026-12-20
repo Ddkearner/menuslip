@@ -4,6 +4,7 @@ import { SLIP_THEMES, resolveSlipTheme } from '../../lib/themes';
 import type { CatererBusiness, SlipLanguage, SlipSections } from '../../types/menuslip';
 import { GalleryEditorSection } from '../superadmin/GalleryEditorSection';
 import { HeaderBrandingCard } from '../superadmin/HeaderBrandingCard';
+import { HeaderCredentialsEditor } from '../superadmin/HeaderCredentialsEditor';
 import { HeaderCustomButtonsEditor } from '../superadmin/HeaderCustomButtonsEditor';
 import { StaffPrefillBuilder } from './StaffPrefillBuilder';
 import {
@@ -22,6 +23,7 @@ const labelCls = 'block text-[12.5px] font-medium text-[#424245]';
 export const SECTION_LABELS: Record<SlipSectionKey, { title: string; hint: string }> = {
   showHeader: { title: 'Header & Logo', hint: 'Top bar with business name and logo' },
   showCityInHeader: { title: 'City Name in Header', hint: 'Show city under your name/logo' },
+  showCredentialsStrip: { title: 'Licenses & Details Line', hint: 'Quiet 1-line credentials summary under header' },
   showPhotosButton: { title: 'Photos Button', hint: 'Let customers view your photos' },
   showCallButton: { title: 'Call Button', hint: 'One-tap phone call in header' },
   showWhatsAppButton: { title: 'WhatsApp Button', hint: 'Direct WhatsApp chat in header' },
@@ -204,6 +206,31 @@ export function PortalInspector({
   }
 
   if (target.kind === 'header') {
+    const previewCredentials = (business.headerCredentials ?? []).filter((c) =>
+      c.label.trim()
+    );
+    const previewLinks = (business.headerCustomButtons ?? []).filter((l) =>
+      l.label.trim()
+    );
+    const previewTagline = (business.headerTagline ?? '').trim();
+    const linksStyle =
+      business.headerLinksStyle ?? (previewLinks.length > 0 ? 'inline' : 'sheet');
+    const previewStripText = (() => {
+      if (!sections.showCredentialsStrip) return '';
+      if (previewCredentials.length > 0) {
+        const shown = previewCredentials.slice(0, 3).map((c) => c.label.trim());
+        const rest = previewCredentials.length - shown.length;
+        return rest > 0 ? `${shown.join(' · ')} +${rest}` : shown.join(' · ');
+      }
+      if (previewTagline) return previewTagline;
+      if (linksStyle === 'sheet' && previewLinks.length > 0) {
+        const shown = previewLinks.slice(0, 3).map((l) => l.label.trim());
+        const rest = previewLinks.length - shown.length;
+        return rest > 0 ? `${shown.join(' · ')} +${rest}` : shown.join(' · ');
+      }
+      return '';
+    })();
+
     return (
       <div className="space-y-4">
         <HeaderBrandingCard
@@ -221,6 +248,8 @@ export function PortalInspector({
           previewSubInk={resolvedTheme.inkSecondary}
           previewBorder={resolvedTheme.slipBorder}
           previewAccent={resolvedTheme.accent}
+          previewStripText={previewStripText}
+          previewHasCredentials={previewCredentials.length > 0}
           onChange={(patch) =>
             onUpdateBusiness((prev) => ({
               ...prev,
@@ -260,12 +289,36 @@ export function PortalInspector({
           </div>
         </div>
 
+        <HeaderCredentialsEditor
+          tagline={business.headerTagline}
+          onChangeTagline={(nextTagline) =>
+            onUpdateBusiness((prev) => ({
+              ...prev,
+              headerTagline: nextTagline,
+            }))
+          }
+          credentials={business.headerCredentials}
+          onChange={(nextCreds) =>
+            onUpdateBusiness((prev) => ({
+              ...prev,
+              headerCredentials: nextCreds,
+            }))
+          }
+        />
+
         <HeaderCustomButtonsEditor
           buttons={business.headerCustomButtons}
           onChange={(nextButtons) =>
             onUpdateBusiness((prev) => ({
               ...prev,
               headerCustomButtons: nextButtons,
+            }))
+          }
+          linksStyle={linksStyle}
+          onChangeLinksStyle={(nextStyle) =>
+            onUpdateBusiness((prev) => ({
+              ...prev,
+              headerLinksStyle: nextStyle,
             }))
           }
         />
@@ -283,6 +336,12 @@ export function PortalInspector({
             label="Show City Name"
             checked={sections.showCityInHeader}
             onChange={(val) => setSection('showCityInHeader', val)}
+          />
+          <ToggleRow
+            label="Show Licenses & Details Line"
+            hint="One quiet hairline row below header"
+            checked={sections.showCredentialsStrip}
+            onChange={(val) => setSection('showCredentialsStrip', val)}
           />
           <ToggleRow
             label="Show Photos Button"

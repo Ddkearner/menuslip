@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { ImagePlus, Link2, Trash2 } from 'lucide-react';
+import { ChevronRight, ImagePlus, Info, Link2, ShieldCheck, Trash2 } from 'lucide-react';
 import { isSafeLogoSrc } from '../../lib/catererStore';
 import { compressLogoImage, normalizeImageLink } from '../../lib/imageUpload';
 import type { HeaderBrandDisplay, HeaderLogoSize } from '../../types/menuslip';
@@ -22,6 +22,8 @@ interface HeaderBrandingCardProps {
   previewSubInk?: string;
   previewBorder?: string;
   previewAccent?: string;
+  previewStripText?: string;
+  previewHasCredentials?: boolean;
 }
 
 const DISPLAY_OPTIONS: Array<{ id: HeaderBrandDisplay; label: string }> = [
@@ -60,6 +62,8 @@ export function HeaderBrandingCard({
   previewSubInk = '#6e6e73',
   previewBorder = '#e5e5ea',
   previewAccent = '#0071e3',
+  previewStripText = '',
+  previewHasCredentials = false,
 }: HeaderBrandingCardProps) {
   const fileRef = useRef<HTMLInputElement | null>(null);
   const [urlInput, setUrlInput] = useState('');
@@ -136,64 +140,93 @@ export function HeaderBrandingCard({
 
       {/* Live Header Preview */}
       <div
-        className="flex items-center justify-between gap-3 rounded-[12px] border px-3.5 py-2.5"
+        className="rounded-[12px] border px-3.5 py-2.5 space-y-2"
         style={{
           backgroundColor: previewSurface,
           borderColor: previewBorder,
         }}
       >
-        <div className="flex min-w-0 flex-1 items-center gap-2.5">
-          {showLogoInPreview && (
-            <img
-              src={logoUrl}
-              alt={`${brandName} logo preview`}
-              referrerPolicy="no-referrer"
-              onError={() => setPreviewBroken(true)}
-              className={`${getPreviewLogoClasses(logoSize, displayMode)} w-auto shrink-0 object-contain`}
-            />
-          )}
-          {showNameInPreview && (
-            <div className="min-w-0">
-              <p
-                className="truncate text-[14.5px] font-semibold leading-[1.2]"
-                style={{ color: previewInk }}
-              >
-                {brandName}
-              </p>
-              {showCityInHeader && city && (
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex min-w-0 flex-1 items-center gap-2.5">
+            {showLogoInPreview && (
+              <img
+                src={logoUrl}
+                alt={`${brandName} logo preview`}
+                referrerPolicy="no-referrer"
+                onError={() => setPreviewBroken(true)}
+                className={`${getPreviewLogoClasses(logoSize, displayMode)} w-auto shrink-0 object-contain`}
+              />
+            )}
+            {showNameInPreview && (
+              <div className="min-w-0">
                 <p
-                  className="truncate text-[11px]"
-                  style={{ color: previewSubInk }}
+                  className="truncate text-[14.5px] font-semibold leading-[1.2]"
+                  style={{ color: previewInk }}
                 >
-                  {city}
+                  {brandName}
                 </p>
-              )}
-            </div>
-          )}
-          {!showNameInPreview && showCityInHeader && city && (
+                {showCityInHeader && city && (
+                  <p
+                    className="truncate text-[11px]"
+                    style={{ color: previewSubInk }}
+                  >
+                    {city}
+                  </p>
+                )}
+              </div>
+            )}
+            {!showNameInPreview && showCityInHeader && city && (
+              <span
+                className="hidden sm:inline truncate text-[11px]"
+                style={{ color: previewSubInk }}
+              >
+                {city}
+              </span>
+            )}
+          </div>
+
+          <div className="flex shrink-0 items-center gap-1.5">
             <span
-              className="hidden sm:inline truncate text-[11px]"
-              style={{ color: previewSubInk }}
+              className="rounded-[5px] border px-2 py-1 text-[11px] font-medium"
+              style={{ borderColor: previewBorder, color: previewInk }}
             >
-              {city}
+              Call
             </span>
-          )}
+            <span
+              className="rounded-[5px] border px-2 py-1 text-[11px] font-medium"
+              style={{ borderColor: previewAccent, color: previewAccent }}
+            >
+              WhatsApp
+            </span>
+          </div>
         </div>
 
-        <div className="flex shrink-0 items-center gap-1.5">
-          <span
-            className="rounded-[5px] border px-2 py-1 text-[11px] font-medium"
-            style={{ borderColor: previewBorder, color: previewInk }}
+        {previewStripText && (
+          <div
+            className="flex items-center justify-between gap-2 border-t pt-2 text-[11px]"
+            style={{ borderColor: previewBorder, color: previewSubInk }}
           >
-            Call
-          </span>
-          <span
-            className="rounded-[5px] border px-2 py-1 text-[11px] font-medium"
-            style={{ borderColor: previewAccent, color: previewAccent }}
-          >
-            WhatsApp
-          </span>
-        </div>
+            <span className="flex min-w-0 flex-1 items-center gap-1">
+              {previewHasCredentials ? (
+                <ShieldCheck
+                  className="h-3 w-3 shrink-0"
+                  style={{ color: previewAccent }}
+                  aria-hidden="true"
+                />
+              ) : (
+                <Info className="h-3 w-3 shrink-0" aria-hidden="true" />
+              )}
+              <span className="truncate">{previewStripText}</span>
+            </span>
+            <span
+              className="inline-flex shrink-0 items-center gap-0.5 font-medium whitespace-nowrap"
+              style={{ color: previewAccent }}
+            >
+              <span>Details</span>
+              <ChevronRight className="h-3 w-3" aria-hidden="true" />
+            </span>
+          </div>
+        )}
       </div>
 
       {showTextFields && (

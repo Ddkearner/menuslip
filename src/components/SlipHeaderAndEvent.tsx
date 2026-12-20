@@ -1,5 +1,16 @@
 import { useEffect, useState } from 'react';
-import { Calendar, Image, MessageCircle, Minus, Pencil, Phone, Plus } from 'lucide-react';
+import {
+  Calendar,
+  ChevronRight,
+  Image,
+  Info,
+  MessageCircle,
+  Minus,
+  Pencil,
+  Phone,
+  Plus,
+  ShieldCheck,
+} from 'lucide-react';
 import { normalizeHeaderButtonUrl } from '../lib/catererStore';
 import { getSlipStrings } from '../lib/slipI18n';
 import { configHasNonVegOrEgg } from '../lib/urlState';
@@ -9,6 +20,7 @@ import {
   resolveSlipSections,
   type ResolvedSlipSections,
 } from '../lib/slipSections';
+import { HeaderCredentialsSheet } from './HeaderCredentialsSheet';
 import { renderHeaderButtonIcon } from './superadmin/HeaderCustomButtonsEditor';
 import type {
   CatererConfig,
@@ -54,6 +66,7 @@ export function SlipHeaderAndEvent({
   const strings = getSlipStrings(config.slipLanguage);
   const [guestInput, setGuestInput] = useState(String(context.guestCount));
   const [logoFailed, setLogoFailed] = useState(false);
+  const [credentialsOpen, setCredentialsOpen] = useState(false);
 
   useEffect(() => {
     setGuestInput(String(context.guestCount));
@@ -97,18 +110,57 @@ export function SlipHeaderAndEvent({
   const showPhotosBtn = sections.showPhotosButton && hasGalleryPhotos;
   const showCallBtn = sections.showCallButton && hasCallablePhone;
   const showWhatsAppBtn = sections.showWhatsAppButton && hasValidWhatsApp;
-  const customButtons = (config.headerCustomButtons ?? [])
+  const allCustomLinks = (config.headerCustomButtons ?? [])
     .map((btn) => ({
       ...btn,
       safeUrl: normalizeHeaderButtonUrl(btn.url ?? ''),
     }))
     .filter((btn) => btn.label.trim().length > 0 && btn.safeUrl.length > 0)
-    .slice(0, 4);
+    .slice(0, 8);
+  const credentials = (config.headerCredentials ?? [])
+    .filter((c) => c && c.label.trim().length > 0)
+    .slice(0, 8);
+  const headerTagline = (config.headerTagline ?? '').trim();
+  const linksStyle =
+    config.headerLinksStyle ?? (allCustomLinks.length > 0 ? 'inline' : 'sheet');
+
+  const inlineLinks = linksStyle === 'inline' ? allCustomLinks.slice(0, 3) : [];
+  const overflowInlineLinkCount =
+    linksStyle === 'inline' ? Math.max(0, allCustomLinks.length - 3) : 0;
+
+  const hasSheetContent =
+    credentials.length > 0 ||
+    allCustomLinks.length > 0 ||
+    headerTagline.length > 0;
+  const showCredentialsStrip =
+    sections.showCredentialsStrip &&
+    (credentials.length > 0 ||
+      headerTagline.length > 0 ||
+      (linksStyle === 'sheet' && allCustomLinks.length > 0));
+
   const headerButtonCount =
     (showPhotosBtn ? 1 : 0) +
     (showCallBtn ? 1 : 0) +
     (showWhatsAppBtn ? 1 : 0) +
-    customButtons.length;
+    inlineLinks.length +
+    (overflowInlineLinkCount > 0 ? 1 : 0);
+
+  const stripSummaryText = (() => {
+    if (credentials.length > 0) {
+      const shown = credentials.slice(0, 3).map((c) => c.label.trim());
+      const rest = credentials.length - shown.length;
+      const base = shown.join(' · ');
+      return rest > 0 ? `${base} +${rest}` : base;
+    }
+    if (headerTagline) return headerTagline;
+    if (linksStyle === 'sheet' && allCustomLinks.length > 0) {
+      const shown = allCustomLinks.slice(0, 3).map((l) => l.label.trim());
+      const rest = allCustomLinks.length - shown.length;
+      const base = shown.join(' · ');
+      return rest > 0 ? `${base} +${rest}` : base;
+    }
+    return '';
+  })();
 
   const isMobileUa =
     typeof navigator !== 'undefined' &&
@@ -217,7 +269,8 @@ export function SlipHeaderAndEvent({
         // or a long brand name + logo would otherwise get squeezed on phone width.
         const useStackedHeader =
           headerButtonCount >= 3 ||
-          customButtons.length > 0 ||
+          inlineLinks.length > 0 ||
+          overflowInlineLinkCount > 0 ||
           (headerButtonCount >= 2 &&
             showLogo &&
             showBrandText &&
@@ -279,7 +332,7 @@ export function SlipHeaderAndEvent({
                 <span>{strings.photos}</span>
               </button>
             )}
-            {customButtons.map((btn) => (
+            {inlineLinks.map((btn) => (
               <a
                 key={btn.id}
                 href={btn.safeUrl}
@@ -301,6 +354,21 @@ export function SlipHeaderAndEvent({
                 <span className="truncate">{btn.label}</span>
               </a>
             ))}
+            {overflowInlineLinkCount > 0 && (
+              <button
+                type="button"
+                onClick={
+                  editHooks
+                    ? () => editHooks.onEditHeader()
+                    : () => setCredentialsOpen(true)
+                }
+                className="slip-tap inline-flex h-[32px] sm:h-[34px] items-center gap-1 rounded-[7px] border border-[var(--slip-border)] bg-[var(--slip-highlight)] px-2.5 text-[12.5px] sm:text-[13px] font-medium text-[var(--ink-secondary)] whitespace-nowrap cursor-pointer"
+              >
+                <span>
+                  +{overflowInlineLinkCount} {strings.moreLabel}
+                </span>
+              </button>
+            )}
           </div>
         );
 
@@ -382,6 +450,37 @@ export function SlipHeaderAndEvent({
           </div>
 
           {headerButtonCount > 0 && renderActionButtons(useStackedHeader)}
+
+          {showCredentialsStrip && stripSummaryText && (
+            <button
+              type="button"
+              onClick={
+                editHooks
+                  ? () => editHooks.onEditHeader()
+                  : () => setCredentialsOpen(true)
+              }
+              className="slip-tap flex w-full items-center justify-between gap-2 border-t border-[var(--slip-divider)] pt-2.5 text-left text-[12px] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] cursor-pointer"
+            >
+              <span className="flex min-w-0 flex-1 items-center gap-1.5">
+                {credentials.length > 0 ? (
+                  <ShieldCheck
+                    className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]"
+                    aria-hidden="true"
+                  />
+                ) : (
+                  <Info
+                    className="h-3.5 w-3.5 shrink-0 text-[var(--ink-secondary)]"
+                    aria-hidden="true"
+                  />
+                )}
+                <span className="truncate">{stripSummaryText}</span>
+              </span>
+              <span className="inline-flex shrink-0 items-center gap-0.5 font-medium text-[var(--accent)] whitespace-nowrap">
+                <span>{strings.detailsLabel}</span>
+                <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </span>
+            </button>
+          )}
         </div>
         );
       })()}
@@ -749,6 +848,15 @@ export function SlipHeaderAndEvent({
         </div>
         );
       })()}
+      {hasSheetContent && !editHooks && (
+        <HeaderCredentialsSheet
+          open={credentialsOpen}
+          config={config}
+          credentials={credentials}
+          links={allCustomLinks}
+          onClose={() => setCredentialsOpen(false)}
+        />
+      )}
     </header>
   );
 }

@@ -3392,7 +3392,10 @@ export function BusinessEditor({
                 brandLogoUrl: business.brandLogoUrl,
                 headerBrandDisplay: business.headerBrandDisplay,
                 headerLogoSize: business.headerLogoSize,
+                headerTagline: business.headerTagline,
+                headerLinksStyle: business.headerLinksStyle,
                 headerCustomButtons: business.headerCustomButtons,
+                headerCredentials: business.headerCredentials,
                 isPureVeg: business.isPureVeg,
                 dietOptionLabel: business.dietOptionLabel,
                 defaultGuestCount: business.defaultGuestCount,
@@ -3417,8 +3420,17 @@ export function BusinessEditor({
                   ...(patch.headerLogoSize !== undefined
                     ? { headerLogoSize: patch.headerLogoSize }
                     : {}),
+                  ...(patch.headerTagline !== undefined
+                    ? { headerTagline: patch.headerTagline }
+                    : {}),
+                  ...(patch.headerLinksStyle !== undefined
+                    ? { headerLinksStyle: patch.headerLinksStyle }
+                    : {}),
                   ...(patch.headerCustomButtons !== undefined
                     ? { headerCustomButtons: patch.headerCustomButtons }
+                    : {}),
+                  ...(patch.headerCredentials !== undefined
+                    ? { headerCredentials: patch.headerCredentials }
                     : {}),
                   ...(patch.isPureVeg !== undefined
                     ? { isPureVeg: patch.isPureVeg }

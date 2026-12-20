@@ -506,7 +506,11 @@ export function SuperadminApp({
       brandLogoUrl: currentLogo,
       headerBrandDisplay: biz.headerBrandDisplay ?? (currentLogo ? 'logo-and-name' : 'name-only'),
       headerLogoSize: biz.headerLogoSize ?? 'md',
+      headerTagline: biz.headerTagline ?? '',
+      headerLinksStyle:
+        biz.headerLinksStyle ?? ((biz.headerCustomButtons?.length ?? 0) > 0 ? 'inline' : 'sheet'),
       headerCustomButtons: biz.headerCustomButtons ?? [],
+      headerCredentials: biz.headerCredentials ?? [],
       isPureVeg: Boolean(biz.isPureVeg),
       dietOptionLabel: biz.dietOptionLabel ?? '',
       defaultGuestCount: biz.defaultGuestCount ?? 50,
@@ -546,7 +550,11 @@ export function SuperadminApp({
       const nextLogoUrl = (draftQuickOptions.brandLogoUrl ?? '').trim();
       const nextDisplay = draftQuickOptions.headerBrandDisplay ?? (nextLogoUrl ? 'logo-and-name' : 'name-only');
       const nextLogoSize = draftQuickOptions.headerLogoSize ?? 'md';
+      const nextTagline = (draftQuickOptions.headerTagline ?? '').trim().slice(0, 100);
       const nextCustomButtons = draftQuickOptions.headerCustomButtons ?? [];
+      const nextLinksStyle =
+        draftQuickOptions.headerLinksStyle ?? (nextCustomButtons.length > 0 ? 'inline' : 'sheet');
+      const nextCredentials = draftQuickOptions.headerCredentials ?? [];
       await updateBusinessQuickSettingsForAdmin(
         sectionsModalSlug,
         {
@@ -559,7 +567,10 @@ export function SuperadminApp({
           brandLogoUrl: nextLogoUrl,
           headerBrandDisplay: nextDisplay,
           headerLogoSize: nextLogoSize,
+          headerTagline: nextTagline,
+          headerLinksStyle: nextLinksStyle,
           headerCustomButtons: nextCustomButtons,
+          headerCredentials: nextCredentials,
         },
         user
       );
@@ -577,7 +588,10 @@ export function SuperadminApp({
                 brandLogoUrl: nextLogoUrl,
                 headerBrandDisplay: nextDisplay,
                 headerLogoSize: nextLogoSize,
+                headerTagline: nextTagline,
+                headerLinksStyle: nextLinksStyle,
                 headerCustomButtons: nextCustomButtons,
+                headerCredentials: nextCredentials,
               }
             : b
         )

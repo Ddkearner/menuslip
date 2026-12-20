@@ -119,11 +119,14 @@ export const LOGO_MEDIA_SENTINEL = 'media:logo';
 
 function normalizeLogoSrc(raw: unknown): string {
   if (typeof raw !== 'string') return '';
-  const src = raw.trim();
+  const src = raw.replace(/[\r\n]+/g, '').trim();
   if (!isSafeLogoSrc(src)) return '';
   const commaIdx = src.indexOf(',');
   if (commaIdx > 0 && /^data:image\//i.test(src)) {
     return `${src.slice(0, commaIdx).toLowerCase()}${src.slice(commaIdx)}`;
+  }
+  if (/^https?:\/\//i.test(src)) {
+    return src.replace(/^https?:\/\//i, (scheme) => scheme.toLowerCase());
   }
   return src;
 }
@@ -181,8 +184,22 @@ const VALID_HEADER_BTN_ICONS = new Set([
   'youtube',
   'facebook',
   'file',
+  'star',
   'link',
 ]);
+
+export function sanitizeHeaderTagline(val: unknown): string {
+  if (typeof val !== 'string') return '';
+  return val.trim().slice(0, 100);
+}
+
+export function sanitizeHeaderLinksStyle(
+  val: unknown,
+  fallbackHasInlineButtons = false
+): NonNullable<CatererBusiness['headerLinksStyle']> {
+  if (val === 'sheet' || val === 'inline') return val;
+  return fallbackHasInlineButtons ? 'inline' : 'sheet';
+}
 
 export function sanitizeDefaultGuestCount(val: unknown): number {
   const num = typeof val === 'number' ? val : Number.parseInt(String(val ?? ''), 10);
@@ -206,7 +223,7 @@ export function sanitizeHeaderCustomButtons(
   if (!Array.isArray(raw)) return [];
   const out: NonNullable<CatererBusiness['headerCustomButtons']> = [];
   const seen = new Set<string>();
-  for (let i = 0; i < raw.length && out.length < 4; i += 1) {
+  for (let i = 0; i < raw.length && out.length < 8; i += 1) {
     const item = raw[i] as Record<string, unknown> | null;
     if (!item || typeof item !== 'object') continue;
     const label = typeof item.label === 'string' ? item.label.trim().slice(0, 24) : '';
@@ -223,6 +240,42 @@ export function sanitizeHeaderCustomButtons(
     if (!id || seen.has(id)) id = `btn-${i + 1}-${out.length + 1}`;
     seen.add(id);
     out.push({ id, label, url, icon });
+  }
+  return out;
+}
+
+export function sanitizeHeaderCredentials(
+  raw: unknown
+): NonNullable<CatererBusiness['headerCredentials']> {
+  if (!Array.isArray(raw)) return [];
+  const out: NonNullable<CatererBusiness['headerCredentials']> = [];
+  const seen = new Set<string>();
+  for (let i = 0; i < raw.length && out.length < 8; i += 1) {
+    const item = raw[i] as Record<string, unknown> | null;
+    if (!item || typeof item !== 'object') continue;
+    const label = typeof item.label === 'string' ? item.label.trim().slice(0, 36) : '';
+    if (!label) continue;
+    const kind = item.kind === 'certificate' ? 'certificate' : 'license';
+    const number =
+      typeof item.number === 'string' ? item.number.trim().slice(0, 48) : '';
+    const issuer =
+      typeof item.issuer === 'string' ? item.issuer.trim().slice(0, 60) : '';
+    const url =
+      typeof item.url === 'string' ? normalizeHeaderButtonUrl(item.url) : '';
+    let id =
+      typeof item.id === 'string' && item.id.trim()
+        ? slugifyBrandName(item.id, 32)
+        : `cred-${i + 1}`;
+    if (!id || seen.has(id)) id = `cred-${i + 1}-${out.length + 1}`;
+    seen.add(id);
+    out.push({
+      id,
+      kind,
+      label,
+      ...(number ? { number } : {}),
+      ...(issuer ? { issuer } : {}),
+      ...(url ? { url } : {}),
+    });
   }
   return out;
 }
@@ -702,20 +755,28 @@ function sanitizeBusinessForFirestore(biz: CatererBusiness) {
 
   const normalizedPackages = normalizePackagesForSave(biz.packages, catalogType);
   const validPackageIds = new Set(normalizedPackages.map((p) => p.id));
-  const sanitizedDishes = (biz.dishes ?? []).slice(0, MAX_DISHES).map((dish) => {
-    const cleanPkgIds = Array.isArray(dish.packageIds)
-      ? Array.from(
-          new Set(
-            dish.packageIds
-              .map((id) => (typeof id === 'string' ? id.trim() : ''))
-              .filter((id) => id && validPackageIds.has(id))
+  const sanitizedDishes = (biz.dishes ?? [])
+    .filter((dish) => dish && typeof dish === 'object' && !Array.isArray(dish))
+    .slice(0, MAX_DISHES)
+    .map((dish) => {
+      const cleanPkgIds = Array.isArray(dish.packageIds)
+        ? Array.from(
+            new Set(
+              dish.packageIds
+                .map((id) => (typeof id === 'string' ? id.trim() : ''))
+                .filter((id) => id && validPackageIds.has(id))
+            )
           )
-        )
-      : [];
-    const { packageIds: _ignored, ...rest } = dish;
-    void _ignored;
-    return cleanPkgIds.length > 0 ? { ...rest, packageIds: cleanPkgIds } : rest;
-  });
+        : [];
+      const { packageIds: _ignored, ...rest } = dish;
+      void _ignored;
+      return cleanPkgIds.length > 0 ? { ...rest, packageIds: cleanPkgIds } : rest;
+    });
+
+  const cleanHeaderButtons = sanitizeHeaderCustomButtons(biz.headerCustomButtons);
+  const cleanAddOns = (biz.addOns ?? [])
+    .filter((item) => item && typeof item === 'object' && !Array.isArray(item))
+    .slice(0, 30);
 
   return {
     slug: cleanSlug,
@@ -727,7 +788,13 @@ function sanitizeBusinessForFirestore(biz: CatererBusiness) {
         : normalizeLogoSrc(biz.brandLogoUrl),
     headerBrandDisplay: sanitizeHeaderBrandDisplay(biz.headerBrandDisplay),
     headerLogoSize: sanitizeHeaderLogoSize(biz.headerLogoSize),
-    headerCustomButtons: sanitizeHeaderCustomButtons(biz.headerCustomButtons),
+    headerTagline: sanitizeHeaderTagline(biz.headerTagline),
+    headerCustomButtons: cleanHeaderButtons,
+    headerLinksStyle: sanitizeHeaderLinksStyle(
+      biz.headerLinksStyle,
+      cleanHeaderButtons.length > 0
+    ),
+    headerCredentials: sanitizeHeaderCredentials(biz.headerCredentials),
     serviceWindowNote: (biz.serviceWindowNote ?? '').trim().slice(0, 160),
     whatsappNumber: safeWa,
     displayPhone: safePhone,
@@ -759,8 +826,90 @@ function sanitizeBusinessForFirestore(biz: CatererBusiness) {
     gallery: safeGallery,
     packages: normalizedPackages,
     dishes: sanitizedDishes,
-    addOns: (biz.addOns ?? []).slice(0, 30),
+    addOns: cleanAddOns,
   };
+}
+
+const ALLOWED_CATERER_DOC_KEYS = new Set([
+  'slug', 'brandName', 'city', 'brandLogoUrl', 'headerBrandDisplay',
+  'headerLogoSize', 'headerTagline', 'headerLinksStyle', 'headerCustomButtons',
+  'headerCredentials', 'serviceWindowNote', 'whatsappNumber',
+  'displayPhone', 'operatingMode', 'rangeVariance', 'taxInclusive',
+  'taxRate', 'dishBoundaryMode', 'disclaimer', 'themePreset',
+  'customAccent', 'isPublished', 'gallery', 'galleryCount', 'packages', 'dishes',
+  'addOns', 'catalogType', 'allowSplitDietGuests', 'allowMultiSession',
+  'isPureVeg', 'dietOptionLabel', 'defaultGuestCount', 'lockMinGuests',
+  'slipLanguage', 'slipSections', 'bulkItems', 'ownerId', 'createdAt', 'updatedAt',
+]);
+
+async function diagnosePermissionDeniedOnSave(
+  docRef: ReturnType<typeof doc>,
+  menuPayload: ReturnType<typeof sanitizeBusinessForFirestore> & { galleryCount: number },
+  activeOp: OperationType,
+  activePath: string,
+  menuBytes: number
+): Promise<string | null> {
+  const issues: string[] = [];
+  if (
+    menuPayload.brandLogoUrl &&
+    menuPayload.brandLogoUrl !== LOGO_MEDIA_SENTINEL &&
+    !/^(https?:\/\/|\/assets\/|\/src\/assets\/)/i.test(menuPayload.brandLogoUrl)
+  ) {
+    issues.push('logo URL format');
+  }
+  if (menuPayload.brandLogoUrl.length > 2048) issues.push('logo URL length');
+  if (menuPayload.packages.length > 8) issues.push(`packages (${menuPayload.packages.length}/8)`);
+  if (menuPayload.dishes.length > MAX_DISHES) issues.push(`dishes (${menuPayload.dishes.length}/${MAX_DISHES})`);
+  if (menuPayload.addOns.length > 30) issues.push(`add-ons (${menuPayload.addOns.length}/30)`);
+  if ((menuPayload.bulkItems?.length ?? 0) > 120) issues.push(`bulk items (${menuPayload.bulkItems?.length}/120)`);
+  if (!Number.isInteger(menuPayload.defaultGuestCount) || menuPayload.defaultGuestCount < 1 || menuPayload.defaultGuestCount > 2000) {
+    issues.push('default guest count');
+  }
+
+  let extraKeys: string[] = [];
+  let missingImmutableKeys: string[] = [];
+  try {
+    const snap = await getDoc(docRef);
+    if (snap.exists()) {
+      const data = snap.data() as Record<string, unknown>;
+      extraKeys = Object.keys(data).filter((k) => !ALLOWED_CATERER_DOC_KEYS.has(k));
+      for (const reqKey of ['slug', 'ownerId', 'createdAt']) {
+        if (!(reqKey in data)) missingImmutableKeys.push(reqKey);
+      }
+      if (data.slug !== menuPayload.slug) issues.push('slug mismatch');
+    }
+  } catch {
+    // Ignore secondary read failure
+  }
+
+  console.error('Save permission debug:', {
+    op: activeOp,
+    path: activePath,
+    slug: menuPayload.slug,
+    brandLogoUrlLen: menuPayload.brandLogoUrl.length,
+    brandLogoIsSentinel: menuPayload.brandLogoUrl === LOGO_MEDIA_SENTINEL,
+    galleryCount: menuPayload.galleryCount,
+    packagesLen: menuPayload.packages.length,
+    dishesLen: menuPayload.dishes.length,
+    addOnsLen: menuPayload.addOns.length,
+    bulkItemsLen: menuPayload.bulkItems?.length ?? 0,
+    extraKeys,
+    missingImmutableKeys,
+    issues,
+    slipSectionKeys: Object.keys(menuPayload.slipSections),
+    menuBytes,
+  });
+
+  if (issues.length > 0) {
+    return `Save rejected by validation (${issues.join(', ')}). Check those fields and try again.`;
+  }
+  if (missingImmutableKeys.length > 0) {
+    return `This business record is missing required metadata (${missingImmutableKeys.join(', ')}). Ask your Menuslip admin to re-save it.`;
+  }
+  if (extraKeys.length > 0) {
+    return `This business record contains legacy fields (${extraKeys.slice(0, 4).join(', ')}). Ensure the latest Firestore rules are deployed and try again.`;
+  }
+  return null;
 }
 
 export function estimateBusinessByteSize(biz: CatererBusiness): number {
@@ -820,7 +969,13 @@ function normalizeLoadedBusiness(id: string, raw: CatererBusiness): CatererBusin
     })(),
     headerBrandDisplay: sanitizeHeaderBrandDisplay(raw.headerBrandDisplay),
     headerLogoSize: sanitizeHeaderLogoSize(raw.headerLogoSize),
+    headerTagline: sanitizeHeaderTagline(raw.headerTagline),
     headerCustomButtons: sanitizeHeaderCustomButtons(raw.headerCustomButtons),
+    headerLinksStyle: sanitizeHeaderLinksStyle(
+      raw.headerLinksStyle,
+      sanitizeHeaderCustomButtons(raw.headerCustomButtons).length > 0
+    ),
+    headerCredentials: sanitizeHeaderCredentials(raw.headerCredentials),
     catalogType:
       raw.catalogType === 'bulk' || raw.catalogType === 'hybrid'
         ? raw.catalogType
@@ -1105,7 +1260,10 @@ export async function saveBusinessForAdmin(
         brandLogoUrl: menuPayload.brandLogoUrl,
         headerBrandDisplay: menuPayload.headerBrandDisplay,
         headerLogoSize: menuPayload.headerLogoSize,
+        headerTagline: menuPayload.headerTagline,
+        headerLinksStyle: menuPayload.headerLinksStyle,
         headerCustomButtons: menuPayload.headerCustomButtons,
+        headerCredentials: menuPayload.headerCredentials,
         serviceWindowNote: menuPayload.serviceWindowNote,
         whatsappNumber: menuPayload.whatsappNumber,
         displayPhone: menuPayload.displayPhone,
@@ -1189,19 +1347,16 @@ export async function saveBusinessForAdmin(
   } catch (error) {
     const msg = error instanceof Error ? error.message : String(error ?? '');
     if (msg.toLowerCase().includes('permission') || msg.toLowerCase().includes('insufficient')) {
-      console.error('Save debug (keys/sizes):', {
-        op: activeOp,
-        path: activePath,
-        slug: menuPayload.slug,
-        brandLogoUrlLen: menuPayload.brandLogoUrl.length,
-        brandLogoIsSentinel: menuPayload.brandLogoUrl === LOGO_MEDIA_SENTINEL,
-        galleryCount: menuPayload.galleryCount,
-        packagesLen: menuPayload.packages.length,
-        dishesLen: menuPayload.dishes.length,
-        addOnsLen: menuPayload.addOns.length,
-        slipSectionKeys: Object.keys(menuPayload.slipSections),
-        menuBytes,
-      });
+      const hint = await diagnosePermissionDeniedOnSave(
+        docRef,
+        menuPayload,
+        activeOp,
+        activePath,
+        menuBytes
+      );
+      if (hint) {
+        throw new Error(hint);
+      }
     }
     handleFirestoreError(error, activeOp, activePath);
   }
@@ -1221,7 +1376,10 @@ export async function updateBusinessQuickSettingsForAdmin(
     brandLogoUrl?: string;
     headerBrandDisplay?: CatererBusiness['headerBrandDisplay'];
     headerLogoSize?: CatererBusiness['headerLogoSize'];
+    headerTagline?: string;
+    headerLinksStyle?: CatererBusiness['headerLinksStyle'];
     headerCustomButtons?: CatererBusiness['headerCustomButtons'];
+    headerCredentials?: CatererBusiness['headerCredentials'];
   },
   user: User
 ): Promise<void> {
@@ -1276,9 +1434,20 @@ export async function updateBusinessQuickSettingsForAdmin(
   if (patch.headerLogoSize !== undefined) {
     updatePayload.headerLogoSize = sanitizeHeaderLogoSize(patch.headerLogoSize);
   }
+  if (patch.headerTagline !== undefined) {
+    updatePayload.headerTagline = sanitizeHeaderTagline(patch.headerTagline);
+  }
+  if (patch.headerLinksStyle !== undefined) {
+    updatePayload.headerLinksStyle = sanitizeHeaderLinksStyle(patch.headerLinksStyle);
+  }
   if (patch.headerCustomButtons !== undefined) {
     updatePayload.headerCustomButtons = sanitizeHeaderCustomButtons(
       patch.headerCustomButtons
+    );
+  }
+  if (patch.headerCredentials !== undefined) {
+    updatePayload.headerCredentials = sanitizeHeaderCredentials(
+      patch.headerCredentials
     );
   }
   let activePath = docPath;
@@ -1615,7 +1784,10 @@ export async function saveBusinessForManager(
       brandLogoUrl: menuPayload.brandLogoUrl,
       headerBrandDisplay: menuPayload.headerBrandDisplay,
       headerLogoSize: menuPayload.headerLogoSize,
+      headerTagline: menuPayload.headerTagline,
+      headerLinksStyle: menuPayload.headerLinksStyle,
       headerCustomButtons: menuPayload.headerCustomButtons,
+      headerCredentials: menuPayload.headerCredentials,
       serviceWindowNote: menuPayload.serviceWindowNote,
       whatsappNumber: menuPayload.whatsappNumber,
       displayPhone: menuPayload.displayPhone,
@@ -1677,19 +1849,16 @@ export async function saveBusinessForManager(
   } catch (error) {
     const msg = error instanceof Error ? error.message : String(error ?? '');
     if (msg.toLowerCase().includes('permission') || msg.toLowerCase().includes('insufficient')) {
-      console.error('Manager save debug (keys/sizes):', {
-        op: activeOp,
-        path: activePath,
-        slug: menuPayload.slug,
-        brandLogoUrlLen: menuPayload.brandLogoUrl.length,
-        brandLogoIsSentinel: menuPayload.brandLogoUrl === LOGO_MEDIA_SENTINEL,
-        galleryCount: menuPayload.galleryCount,
-        packagesLen: menuPayload.packages.length,
-        dishesLen: menuPayload.dishes.length,
-        addOnsLen: menuPayload.addOns.length,
-        slipSectionKeys: Object.keys(menuPayload.slipSections),
-        menuBytes,
-      });
+      const hint = await diagnosePermissionDeniedOnSave(
+        docRef,
+        menuPayload,
+        activeOp,
+        activePath,
+        menuBytes
+      );
+      if (hint) {
+        throw new Error(hint);
+      }
     }
     handleFirestoreError(error, activeOp, activePath);
   }
