@@ -66,27 +66,45 @@ service cloud.firestore {
         (
           url == '' ||
           url == 'media:logo' ||
-          url.matches('^(https?://|/assets/|/src/assets/).*')
+          url.matches('^([hH][tT][tT][pP][sS]?://|/assets/|/src/assets/).*')
         );
     }
 
-    function isValidCaterer(data, catererId) {
+    function editableCatererKeys() {
+      return [
+        'brandName', 'city', 'brandLogoUrl', 'headerBrandDisplay',
+        'headerLogoSize', 'headerTagline', 'headerLinksStyle', 'headerCustomButtons',
+        'headerCredentials', 'serviceWindowNote', 'whatsappNumber',
+        'displayPhone', 'operatingMode', 'rangeVariance', 'taxInclusive',
+        'taxRate', 'dishBoundaryMode', 'disclaimer', 'themePreset',
+        'customAccent', 'isPublished', 'gallery', 'galleryCount', 'packages', 'dishes',
+        'addOns', 'catalogType', 'allowSplitDietGuests', 'allowMultiSession',
+        'isPureVeg', 'dietOptionLabel', 'defaultGuestCount', 'lockMinGuests',
+        'slipLanguage', 'slipSections', 'bulkItems', 'updatedAt'
+      ];
+    }
+
+    function allowedCatererKeys() {
+      return [
+        'slug', 'brandName', 'city', 'brandLogoUrl', 'headerBrandDisplay',
+        'headerLogoSize', 'headerTagline', 'headerLinksStyle', 'headerCustomButtons',
+        'headerCredentials', 'serviceWindowNote', 'whatsappNumber',
+        'displayPhone', 'operatingMode', 'rangeVariance', 'taxInclusive',
+        'taxRate', 'dishBoundaryMode', 'disclaimer', 'themePreset',
+        'customAccent', 'isPublished', 'gallery', 'galleryCount', 'packages', 'dishes',
+        'addOns', 'catalogType', 'allowSplitDietGuests', 'allowMultiSession',
+        'isPureVeg', 'dietOptionLabel', 'defaultGuestCount', 'lockMinGuests',
+        'slipLanguage', 'slipSections', 'bulkItems', 'ownerId', 'createdAt', 'updatedAt'
+      ];
+    }
+
+    function isValidCatererFields(data, catererId) {
       return data.keys().hasAll([
           'slug', 'brandName', 'city', 'serviceWindowNote', 'whatsappNumber',
           'displayPhone', 'operatingMode', 'rangeVariance', 'taxInclusive',
           'taxRate', 'dishBoundaryMode', 'disclaimer', 'isPublished',
           'gallery', 'packages', 'dishes', 'addOns',
           'ownerId', 'createdAt', 'updatedAt'
-        ]) &&
-        data.keys().hasOnly([
-          'slug', 'brandName', 'city', 'brandLogoUrl', 'headerBrandDisplay',
-          'headerLogoSize', 'headerCustomButtons', 'serviceWindowNote', 'whatsappNumber',
-          'displayPhone', 'operatingMode', 'rangeVariance', 'taxInclusive',
-          'taxRate', 'dishBoundaryMode', 'disclaimer', 'themePreset',
-          'customAccent', 'isPublished', 'gallery', 'galleryCount', 'packages', 'dishes',
-          'addOns', 'catalogType', 'allowSplitDietGuests', 'allowMultiSession',
-          'isPureVeg', 'dietOptionLabel', 'defaultGuestCount', 'lockMinGuests',
-          'slipLanguage', 'slipSections', 'bulkItems', 'ownerId', 'createdAt', 'updatedAt'
         ]) &&
         isValidSlug(data.slug) &&
         data.slug == catererId &&
@@ -95,7 +113,10 @@ service cloud.firestore {
         (!('brandLogoUrl' in data) || isValidLogoRef(data.brandLogoUrl)) &&
         (!('headerBrandDisplay' in data) || data.headerBrandDisplay in ['logo-and-name', 'logo-only', 'name-only']) &&
         (!('headerLogoSize' in data) || data.headerLogoSize in ['sm', 'md', 'lg']) &&
-        (!('headerCustomButtons' in data) || isBoundedMapList(data.headerCustomButtons, 4)) &&
+        (!('headerTagline' in data) || (data.headerTagline is string && data.headerTagline.size() <= 100)) &&
+        (!('headerLinksStyle' in data) || data.headerLinksStyle in ['sheet', 'inline']) &&
+        (!('headerCustomButtons' in data) || isBoundedMapList(data.headerCustomButtons, 8)) &&
+        (!('headerCredentials' in data) || isBoundedMapList(data.headerCredentials, 8)) &&
         data.serviceWindowNote is string && data.serviceWindowNote.size() <= 160 &&
         data.whatsappNumber is string && data.whatsappNumber.size() >= 6 && data.whatsappNumber.size() <= 20 &&
         data.displayPhone is string && data.displayPhone.size() >= 6 && data.displayPhone.size() <= 24 &&
@@ -131,13 +152,14 @@ service cloud.firestore {
     function isValidSlipSections(s) {
       return s is map &&
         s.keys().hasOnly([
-          'showHeader', 'showCityInHeader', 'showPhotosButton', 'showCallButton', 'showWhatsAppButton',
+          'showHeader', 'showCityInHeader', 'showCredentialsStrip', 'showPhotosButton', 'showCallButton', 'showWhatsAppButton',
           'showGuestCount', 'showDietFilter', 'showOrderModeTabs',
           'showPackages', 'showAddOns', 'showSearch', 'showCustomDishRequest',
           'showBottomBar', 'showFooter', 'menuExpandAll'
         ]) &&
         (!('showHeader' in s) || s.showHeader is bool) &&
         (!('showCityInHeader' in s) || s.showCityInHeader is bool) &&
+        (!('showCredentialsStrip' in s) || s.showCredentialsStrip is bool) &&
         (!('showPhotosButton' in s) || s.showPhotosButton is bool) &&
         (!('showCallButton' in s) || s.showCallButton is bool) &&
         (!('showWhatsAppButton' in s) || s.showWhatsAppButton is bool) &&
@@ -217,7 +239,8 @@ service cloud.firestore {
 
       allow create: if isVerified() &&
         isValidId(catererId) &&
-        isValidCaterer(incoming(), catererId) &&
+        incoming().keys().hasOnly(allowedCatererKeys()) &&
+        isValidCatererFields(incoming(), catererId) &&
         incoming().ownerId == request.auth.uid &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time &&
@@ -226,7 +249,8 @@ service cloud.firestore {
       allow update: if isVerified() &&
         isValidId(catererId) &&
         (isAdmin() || isBusinessManager(catererId)) &&
-        isValidCaterer(incoming(), catererId) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(editableCatererKeys()) &&
+        isValidCatererFields(incoming(), catererId) &&
         incoming().slug == existing().slug &&
         incoming().ownerId == existing().ownerId &&
         incoming().createdAt == existing().createdAt &&
