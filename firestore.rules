@@ -246,15 +246,18 @@ service cloud.firestore {
         incoming().updatedAt == request.time &&
         isAdmin();
 
-      allow update: if isVerified() &&
-        isValidId(catererId) &&
-        (isAdmin() || isBusinessManager(catererId)) &&
-        incoming().diff(existing()).affectedKeys().hasOnly(editableCatererKeys()) &&
-        isValidCatererFields(incoming(), catererId) &&
-        incoming().slug == existing().slug &&
-        incoming().ownerId == existing().ownerId &&
-        incoming().createdAt == existing().createdAt &&
-        incoming().updatedAt == request.time;
+      allow update: if isValidId(catererId) && (
+        isAdmin() || (
+          isVerified() &&
+          isBusinessManager(catererId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(editableCatererKeys()) &&
+          isValidCatererFields(incoming(), catererId) &&
+          incoming().slug == existing().slug &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time
+        )
+      );
 
       allow delete: if isVerified() && isValidId(catererId) && isAdmin();
 
