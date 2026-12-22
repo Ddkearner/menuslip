@@ -239,11 +239,6 @@ service cloud.firestore {
 
       allow create: if isVerified() &&
         isValidId(catererId) &&
-        incoming().keys().hasOnly(allowedCatererKeys()) &&
-        isValidCatererFields(incoming(), catererId) &&
-        incoming().ownerId == request.auth.uid &&
-        incoming().createdAt == request.time &&
-        incoming().updatedAt == request.time &&
         isAdmin();
 
       allow update: if isValidId(catererId) && (
