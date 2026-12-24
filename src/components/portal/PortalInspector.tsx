@@ -103,7 +103,7 @@ export function PortalInspector({
   const sections = resolveSlipSections(business.slipSections);
   const resolvedTheme = resolveSlipTheme(business.themePreset, business.customAccent);
   const [testingSheet, setTestingSheet] = useState(false);
-  const [sheetStatus, setSheetStatus] = useState<string | null>(null);
+  const [sheetStatus, setSheetStatus] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [copiedScript, setCopiedScript] = useState(false);
 
   const setSection = (key: SlipSectionKey, value: boolean) => {
@@ -759,9 +759,15 @@ export function PortalInspector({
                 setSheetStatus(null);
                 try {
                   await testGoogleSheetConnection(webhookUrl, business.brandName);
-                  setSheetStatus('Test row sent! Check your Google Sheet and click Save at the top.');
+                  setSheetStatus({
+                    type: 'ok',
+                    text: 'Verified! Test row added to your Google Sheet. Click Save at the top.',
+                  });
                 } catch (err) {
-                  setSheetStatus(err instanceof Error ? err.message : 'Test failed.');
+                  setSheetStatus({
+                    type: 'err',
+                    text: err instanceof Error ? err.message : 'Test failed.',
+                  });
                 } finally {
                   setTestingSheet(false);
                 }
@@ -784,8 +790,14 @@ export function PortalInspector({
             )}
           </div>
           {sheetStatus && (
-            <p className="rounded-[8px] bg-[#e8f7ee] px-3 py-2 text-[12px] font-medium text-[#167c3b]">
-              {sheetStatus}
+            <p
+              className={`rounded-[8px] px-3 py-2 text-[12px] font-medium ${
+                sheetStatus.type === 'err'
+                  ? 'bg-[#fff2f2] text-[#d70015]'
+                  : 'bg-[#e8f7ee] text-[#167c3b]'
+              }`}
+            >
+              {sheetStatus.text}
             </p>
           )}
         </div>

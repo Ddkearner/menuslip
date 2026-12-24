@@ -10,7 +10,8 @@ import { formatDietLabel, formatEventDate } from './whatsapp';
 export const GOOGLE_APPS_SCRIPT_CODE = `function doPost(e) {
   try {
     var sheet = SpreadsheetApp.getActiveSpreadsheet().getActiveSheet();
-    var data = JSON.parse(e.postData.contents || '{}');
+    var raw = (e && e.postData && e.postData.contents) ? e.postData.contents : '{}';
+    var data = JSON.parse(raw);
 
     if (sheet.getLastRow() === 0) {
       sheet.appendRow([
@@ -65,12 +66,12 @@ export function isValidSheetWebhookUrl(url: string): boolean {
   return !trimmed || /^https:\/\/[^\s]+$/i.test(trimmed);
 }
 
-export async function sendSlipToGoogleSheet(
+export function sendSlipToGoogleSheet(
   config: CatererConfig,
   activePackage: PackageDefinition | undefined,
   context: EventContext,
   estimate: EstimateBreakdown
-): Promise<void> {
+): void {
   const webhookUrl = (config.sheetWebhookUrl ?? '').trim();
   if (!webhookUrl || !/^https:\/\//i.test(webhookUrl)) return;
 
@@ -113,7 +114,7 @@ export async function sendSlipToGoogleSheet(
     .filter(Boolean)
     .join(' | ');
 
-  const payload = {
+  const bodyStr = JSON.stringify({
     timestamp: new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }),
     brandName: config.brandName,
     eventDate: context.eventDate ? formatEventDate(context.eventDate) : 'TBD',
@@ -131,19 +132,28 @@ export async function sendSlipToGoogleSheet(
     addOns: addOnsList,
     extraFunctions: extraSessionsText,
     notes: notesParts,
-  };
+  });
 
-  try {
-    await fetch(webhookUrl, {
-      method: 'POST',
-      mode: 'no-cors',
-      keepalive: true,
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify(payload),
-    });
-  } catch {
-    // Non-blocking: never prevent WhatsApp from opening
+  // Use sendBeacon first (guaranteed delivery across WhatsApp tab/app redirect)
+  if (typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function') {
+    try {
+      const ok = navigator.sendBeacon(
+        webhookUrl,
+        new Blob([bodyStr], { type: 'text/plain;charset=utf-8' })
+      );
+      if (ok) return;
+    } catch {
+      // Fall through to fetch
+    }
   }
+
+  fetch(webhookUrl, {
+    method: 'POST',
+    mode: 'no-cors',
+    keepalive: true,
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: bodyStr,
+  }).catch(() => {});
 }
 
 export async function testGoogleSheetConnection(
@@ -154,10 +164,15 @@ export async function testGoogleSheetConnection(
   if (!/^https:\/\//i.test(cleanUrl)) {
     throw new Error('Please enter a valid https:// Google Apps Script Web App URL.');
   }
+  if (cleanUrl.endsWith('/dev')) {
+    throw new Error(
+      'You pasted the /dev test URL. Please deploy as Web App and paste the /exec URL.'
+    );
+  }
 
-  await fetch(cleanUrl, {
+  const res = await fetch(cleanUrl, {
     method: 'POST',
-    mode: 'no-cors',
+    redirect: 'follow',
     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
     body: JSON.stringify({
       timestamp: new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }),
@@ -177,4 +192,25 @@ export async function testGoogleSheetConnection(
       notes: 'Test row sent from MenuSlip /:slug/manage',
     }),
   });
+
+  if (!res.ok) {
+    throw new Error(
+      `Google Sheet returned HTTP ${res.status}. Make sure Apps Script was saved and deployed with "Who has access: Anyone".`
+    );
+  }
+
+  const text = await res.text();
+  try {
+    const parsed = JSON.parse(text) as { ok?: boolean; error?: string };
+    if (!parsed.ok) {
+      throw new Error(parsed.error || 'Apps Script returned an error.');
+    }
+  } catch (err) {
+    if (err instanceof Error && err.message !== 'Apps Script returned an error.') {
+      throw new Error(
+        'Script returned HTML instead of JSON. In Apps Script, verify: (1) You saved the script before deploying, and (2) "Who has access" is set to "Anyone".'
+      );
+    }
+    throw err;
+  }
 }
