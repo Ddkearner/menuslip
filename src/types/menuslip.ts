@@ -175,6 +175,7 @@ export interface CatererConfig {
   serviceWindowNote: string;
   whatsappNumber: string;
   displayPhone: string;
+  sheetWebhookUrl?: string;
   operatingMode: OperatingMode;
   rangeVariance: number;
   taxInclusive: boolean;

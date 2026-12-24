@@ -3,6 +3,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   Check,
   Eye,
+  FileSpreadsheet,
   Image as ImageIcon,
   Layers,
   LayoutTemplate,
@@ -261,6 +262,22 @@ export function LiveSlipStudio({
 
             <button
               type="button"
+              onClick={() => handleSelectTarget({ kind: 'sheets' })}
+              aria-label="Connect Google Sheet"
+              className={`inline-flex h-[34px] items-center gap-1.5 rounded-[8px] px-2.5 text-[12.5px] font-medium whitespace-nowrap cursor-pointer ${
+                activeTarget?.kind === 'sheets'
+                  ? 'bg-[#0071e3]/10 text-[#0071e3]'
+                  : draft.sheetWebhookUrl
+                    ? 'bg-[#e8f7ee] text-[#167c3b]'
+                    : 'text-[#1d1d1f] hover:bg-[#f2f2f7]'
+              }`}
+            >
+              <FileSpreadsheet className="h-4 w-4" aria-hidden="true" />
+              <span className="hidden sm:inline">Sheet</span>
+            </button>
+
+            <button
+              type="button"
               onClick={() => handleSelectTarget({ kind: 'hidden' })}
               aria-label="Show or hide sections"
               className={`inline-flex h-[34px] items-center gap-1.5 rounded-[8px] px-2.5 text-[12.5px] font-medium whitespace-nowrap cursor-pointer ${
@@ -390,6 +407,14 @@ export function LiveSlipStudio({
                     title: 'Share Pre-filled Link',
                     hint: 'Send a ready link to a customer on WhatsApp',
                     icon: Share2,
+                  },
+                  {
+                    target: { kind: 'sheets' } as StudioTarget,
+                    title: 'Connect Google Sheet',
+                    hint: draft.sheetWebhookUrl
+                      ? 'Connected — WhatsApp slips auto-sync'
+                      : 'Auto-save every WhatsApp enquiry to your sheet',
+                    icon: FileSpreadsheet,
                   },
                 ].map((item) => {
                   const Icon = item.icon;

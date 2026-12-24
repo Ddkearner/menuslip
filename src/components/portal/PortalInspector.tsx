@@ -1,6 +1,11 @@
-import { Check, Eye, Image as ImageIcon } from 'lucide-react';
+import { useState } from 'react';
+import { Check, Copy, Eye, FileSpreadsheet, Image as ImageIcon } from 'lucide-react';
 import { SLIP_SECTION_KEYS, resolveSlipSections, type SlipSectionKey } from '../../lib/slipSections';
 import { SLIP_THEMES, resolveSlipTheme } from '../../lib/themes';
+import {
+  GOOGLE_APPS_SCRIPT_CODE,
+  testGoogleSheetConnection,
+} from '../../lib/sheetSync';
 import type { CatererBusiness, SlipLanguage, SlipSections } from '../../types/menuslip';
 import { GalleryEditorSection } from '../superadmin/GalleryEditorSection';
 import { HeaderBrandingCard } from '../superadmin/HeaderBrandingCard';
@@ -97,6 +102,9 @@ export function PortalInspector({
 }: PortalInspectorProps) {
   const sections = resolveSlipSections(business.slipSections);
   const resolvedTheme = resolveSlipTheme(business.themePreset, business.customAccent);
+  const [testingSheet, setTestingSheet] = useState(false);
+  const [sheetStatus, setSheetStatus] = useState<string | null>(null);
+  const [copiedScript, setCopiedScript] = useState(false);
 
   const setSection = (key: SlipSectionKey, value: boolean) => {
     onUpdateBusiness((prev) => ({
@@ -708,6 +716,114 @@ export function PortalInspector({
     return (
       <div className="-mx-4 -my-3">
         <StaffPrefillBuilder business={business} />
+      </div>
+    );
+  }
+
+  if (target.kind === 'sheets') {
+    const webhookUrl = business.sheetWebhookUrl ?? '';
+    return (
+      <div className="space-y-4">
+        <div className="rounded-[12px] border border-[#e5e5ea] bg-[#fafafc] p-3.5 space-y-2">
+          <div className="flex items-center gap-2 text-[#1d1d1f]">
+            <FileSpreadsheet className="h-4 w-4 text-[#167c3b]" aria-hidden="true" />
+            <p className="text-[14px] font-semibold">Auto-Sync Slips to Google Sheet</p>
+          </div>
+          <p className="text-[12.5px] leading-[1.45] text-[#6e6e73]">
+            Whenever a customer clicks <strong>Send on WhatsApp</strong>, their event date, guests, estimate, and selected dishes are automatically added as a new row in your Google Sheet.
+          </p>
+        </div>
+
+        <div className="space-y-2">
+          <label className={labelCls}>Google Apps Script Web App URL</label>
+          <input
+            type="url"
+            maxLength={500}
+            placeholder="https://script.google.com/macros/s/.../exec"
+            value={webhookUrl}
+            onChange={(e) => {
+              setSheetStatus(null);
+              onUpdateBusiness((prev) => ({
+                ...prev,
+                sheetWebhookUrl: e.target.value.trim(),
+              }));
+            }}
+            className={inputCls}
+          />
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            <button
+              type="button"
+              disabled={testingSheet || !webhookUrl}
+              onClick={async () => {
+                setTestingSheet(true);
+                setSheetStatus(null);
+                try {
+                  await testGoogleSheetConnection(webhookUrl, business.brandName);
+                  setSheetStatus('Test row sent! Check your Google Sheet and click Save at the top.');
+                } catch (err) {
+                  setSheetStatus(err instanceof Error ? err.message : 'Test failed.');
+                } finally {
+                  setTestingSheet(false);
+                }
+              }}
+              className="inline-flex h-[36px] items-center justify-center rounded-[9px] border border-[#d2d2d7] bg-white px-3.5 text-[12.5px] font-semibold text-[#1d1d1f] hover:bg-[#f2f2f7] disabled:opacity-50 cursor-pointer"
+            >
+              {testingSheet ? 'Sending...' : 'Test Connection'}
+            </button>
+            {webhookUrl && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSheetStatus(null);
+                  onUpdateBusiness((prev) => ({ ...prev, sheetWebhookUrl: '' }));
+                }}
+                className="inline-flex h-[36px] items-center justify-center rounded-[9px] px-3 text-[12.5px] font-medium text-[#d70015] hover:bg-[#fff2f2] cursor-pointer"
+              >
+                Disconnect
+              </button>
+            )}
+          </div>
+          {sheetStatus && (
+            <p className="rounded-[8px] bg-[#e8f7ee] px-3 py-2 text-[12px] font-medium text-[#167c3b]">
+              {sheetStatus}
+            </p>
+          )}
+        </div>
+
+        <div className="rounded-[12px] border border-[#e5e5ea] bg-white p-3.5 space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[12.5px] font-semibold text-[#1d1d1f]">
+              2-Minute Google Sheet Setup
+            </p>
+            <button
+              type="button"
+              onClick={async () => {
+                await navigator.clipboard.writeText(GOOGLE_APPS_SCRIPT_CODE);
+                setCopiedScript(true);
+                window.setTimeout(() => setCopiedScript(false), 2500);
+              }}
+              className="inline-flex h-[30px] items-center gap-1 rounded-[7px] border border-[#d2d2d7] bg-[#fafafc] px-2.5 text-[11.5px] font-semibold text-[#1d1d1f] hover:bg-[#f2f2f7] cursor-pointer"
+            >
+              {copiedScript ? (
+                <>
+                  <Check className="h-3.5 w-3.5 text-[#167c3b]" aria-hidden="true" />
+                  <span>Copied</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Copy Script</span>
+                </>
+              )}
+            </button>
+          </div>
+          <ol className="list-decimal pl-4 space-y-1 text-[12px] leading-[1.45] text-[#424245]">
+            <li>Open your Google Sheet → <strong>Extensions → Apps Script</strong>.</li>
+            <li>Clear existing code, click <strong>Copy Script</strong> above, paste, and save.</li>
+            <li>Click <strong>Deploy → New deployment → Web app</strong> (Execute as: <strong>Me</strong>, Access: <strong>Anyone</strong>).</li>
+            <li>Paste the Web App URL above, click <strong>Test Connection</strong>, and press <strong>Save</strong>.</li>
+          </ol>
+        </div>
       </div>
     );
   }

@@ -19,6 +19,7 @@ import {
 import { formatINR, formatQty } from '../lib/calculator';
 import { getSlipStrings } from '../lib/slipI18n';
 import { formatEventDate } from '../lib/whatsapp';
+import { sendSlipToGoogleSheet } from '../lib/sheetSync';
 import {
   isUnlimitedSlotLimit,
   resolveSlipSections,
@@ -803,6 +804,9 @@ export function ReceiptDrawer({
                   href={catererWhatsAppHref}
                   target={waTarget}
                   rel={waRel}
+                  onClick={() =>
+                    void sendSlipToGoogleSheet(config, activePackage, context, estimate)
+                  }
                   className="slip-tap flex h-[44px] w-full items-center justify-center rounded-[6px] bg-[var(--accent)] px-4 text-[14.5px] font-medium text-[var(--accent-ink)]"
                 >
                   {strings.sendOnWhatsApp}

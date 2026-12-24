@@ -798,6 +798,10 @@ function sanitizeBusinessForFirestore(biz: CatererBusiness) {
     serviceWindowNote: (biz.serviceWindowNote ?? '').trim().slice(0, 160),
     whatsappNumber: safeWa,
     displayPhone: safePhone,
+    sheetWebhookUrl: (() => {
+      const raw = (biz.sheetWebhookUrl ?? '').trim().slice(0, 500);
+      return raw && /^https:\/\//i.test(raw) ? raw : '';
+    })(),
     operatingMode:
       biz.operatingMode === 'B' || biz.operatingMode === 'C'
         ? biz.operatingMode
@@ -839,7 +843,7 @@ const ALLOWED_CATERER_DOC_KEYS = new Set([
   'customAccent', 'isPublished', 'gallery', 'galleryCount', 'packages', 'dishes',
   'addOns', 'catalogType', 'allowSplitDietGuests', 'allowMultiSession',
   'isPureVeg', 'dietOptionLabel', 'defaultGuestCount', 'lockMinGuests',
-  'slipLanguage', 'slipSections', 'bulkItems', 'ownerId', 'createdAt', 'updatedAt',
+  'slipLanguage', 'slipSections', 'bulkItems', 'sheetWebhookUrl', 'ownerId', 'createdAt', 'updatedAt',
 ]);
 
 async function diagnosePermissionDeniedOnSave(
@@ -995,6 +999,10 @@ function normalizeLoadedBusiness(id: string, raw: CatererBusiness): CatererBusin
         : 'en',
     slipSections: sanitizeSlipSections(raw.slipSections),
     bulkItems: Array.isArray(raw.bulkItems) ? raw.bulkItems : [],
+    sheetWebhookUrl:
+      typeof raw.sheetWebhookUrl === 'string'
+        ? raw.sheetWebhookUrl.trim().slice(0, 500)
+        : '',
     gallery: inlineGallery,
     galleryCount,
     ...(createdAtMs !== undefined ? { createdAtMs } : {}),
@@ -1267,6 +1275,7 @@ export async function saveBusinessForAdmin(
         serviceWindowNote: menuPayload.serviceWindowNote,
         whatsappNumber: menuPayload.whatsappNumber,
         displayPhone: menuPayload.displayPhone,
+        sheetWebhookUrl: menuPayload.sheetWebhookUrl,
         operatingMode: menuPayload.operatingMode,
         rangeVariance: menuPayload.rangeVariance,
         taxInclusive: menuPayload.taxInclusive,
@@ -1791,6 +1800,7 @@ export async function saveBusinessForManager(
       serviceWindowNote: menuPayload.serviceWindowNote,
       whatsappNumber: menuPayload.whatsappNumber,
       displayPhone: menuPayload.displayPhone,
+      sheetWebhookUrl: menuPayload.sheetWebhookUrl,
       operatingMode: menuPayload.operatingMode,
       rangeVariance: menuPayload.rangeVariance,
       taxInclusive: menuPayload.taxInclusive,
