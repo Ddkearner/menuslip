@@ -1474,6 +1474,28 @@ export function BusinessEditor({
                     </span>
                   </span>
                 </label>
+
+                <label className="flex items-start gap-2.5 rounded-[12px] border border-[#ececef] bg-[#fafafc] p-3 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(business.enablePdfSlip)}
+                    onChange={(e) =>
+                      onChange({
+                        ...business,
+                        enablePdfSlip: e.target.checked,
+                      })
+                    }
+                    className="mt-0.5 h-4 w-4 shrink-0 accent-[#0066cc]"
+                  />
+                  <span>
+                    <span className="block text-[13px] font-semibold text-[#1d1d1f]">
+                      Branded PDF + Menu Code Mode
+                    </span>
+                    <span className="block text-[11.5px] text-[#6e6e73]">
+                      Customers download a branded English PDF &amp; send a short Menu Code on WhatsApp.
+                    </span>
+                  </span>
+                </label>
               </div>
             </div>
 

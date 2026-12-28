@@ -22,6 +22,7 @@ export type StudioTarget =
   | { kind: 'photos' }
   | { kind: 'share' }
   | { kind: 'sheets' }
+  | { kind: 'submissions' }
   | { kind: 'hidden' };
 
 export function makeStudioId(prefix: string): string {
@@ -77,6 +78,8 @@ export function getTargetTitle(
       return 'Share Link';
     case 'sheets':
       return 'Google Sheet';
+    case 'submissions':
+      return 'Received Slips';
     case 'hidden':
       return 'Hidden Sections';
   }

@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { FileDown, X } from 'lucide-react';
 import { AddOnSelector } from './AddOnSelector';
 import { BulkItemSelector } from './BulkItemSelector';
 import { DishSelector } from './DishSelector';
@@ -33,10 +34,13 @@ import {
   buildGroupWhatsAppShareHref,
   buildStructuredSummary,
 } from '../lib/whatsapp';
+import { fetchMenuSubmission } from '../lib/submissionStore';
+import { generateBrandedMenuPdf } from '../lib/pdfGenerator';
 import type {
   CatererBusiness,
   DishItem,
   EventContext,
+  MenuSlipSubmission,
   OrderMode,
   SelectionState,
 } from '../types/menuslip';
@@ -91,6 +95,43 @@ export function CustomerSlipView({
   const [receiptFocusDetails, setReceiptFocusDetails] = useState(false);
   const [copiedState, setCopiedState] = useState<'none' | 'link' | 'text'>('none');
   const [confirmReset, setConfirmReset] = useState(false);
+  const [codeLookup, setCodeLookup] = useState<{
+    loading: boolean;
+    code: string;
+    submission: MenuSlipSubmission | null;
+    notFound?: boolean;
+  } | null>(() => {
+    if (typeof window === 'undefined') return null;
+    const c = new URLSearchParams(window.location.search).get('code')?.trim();
+    return c ? { loading: true, code: c, submission: null } : null;
+  });
+
+  useEffect(() => {
+    if (!codeLookup?.code || !codeLookup.loading) return;
+    let active = true;
+    fetchMenuSubmission(business.slug, codeLookup.code)
+      .then((sub) => {
+        if (!active) return;
+        setCodeLookup({
+          loading: false,
+          code: codeLookup.code,
+          submission: sub,
+          notFound: !sub,
+        });
+      })
+      .catch(() => {
+        if (!active) return;
+        setCodeLookup({
+          loading: false,
+          code: codeLookup.code,
+          submission: null,
+          notFound: true,
+        });
+      });
+    return () => {
+      active = false;
+    };
+  }, [business.slug, codeLookup?.code, codeLookup?.loading]);
 
   useEffect(() => {
     const prevTitle = document.title;
@@ -833,6 +874,7 @@ export function CustomerSlipView({
 
       <ReceiptDrawer
         open={sections.showBottomBar && receiptOpen}
+        slug={effectiveConfig.slug}
         defaultExpandDetails={receiptFocusDetails}
         config={effectiveConfig}
         activePackage={activePackage}
@@ -849,6 +891,91 @@ export function CustomerSlipView({
           setReceiptFocusDetails(false);
         }}
       />
+
+      {codeLookup && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4"
+          onClick={() => setCodeLookup(null)}
+        >
+          <div
+            className="w-full max-w-[460px] max-h-[88vh] flex flex-col rounded-[12px] border border-[var(--slip-border)] bg-[var(--slip-surface)] shadow-xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-[var(--slip-border)] px-4 py-3">
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
+                  Submitted Menu Slip
+                </p>
+                <p className="font-mono text-[15px] font-bold text-[var(--ink-primary)]">
+                  {codeLookup.code}
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Close"
+                onClick={() => setCodeLookup(null)}
+                className="rounded-full p-1.5 text-[var(--ink-secondary)] hover:bg-black/5 cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-4 space-y-4">
+              {codeLookup.loading ? (
+                <p className="py-8 text-center text-[13px] text-[var(--ink-secondary)]">
+                  Loading menu slip...
+                </p>
+              ) : codeLookup.notFound || !codeLookup.submission ? (
+                <p className="py-8 text-center text-[13px] text-[var(--ink-secondary)]">
+                  No menu slip found for code <strong>{codeLookup.code}</strong>.
+                </p>
+              ) : (
+                <>
+                  <div className="rounded-[8px] border border-[var(--slip-border)] bg-[var(--slip-highlight)] p-3 text-[12.5px] space-y-1">
+                    <p className="font-semibold text-[var(--ink-primary)]">
+                      {codeLookup.submission.eventType} · {codeLookup.submission.eventDate}
+                      {codeLookup.submission.mealSlot ? ` (${codeLookup.submission.mealSlot})` : ''}
+                    </p>
+                    <p className="text-[var(--ink-secondary)]">
+                      {codeLookup.submission.guestsText}
+                      {codeLookup.submission.locality ? ` · ${codeLookup.submission.locality}` : ''}
+                    </p>
+                    <p className="font-semibold text-[var(--ink-primary)]">
+                      {codeLookup.submission.packageName} · {codeLookup.submission.estimateText}
+                    </p>
+                  </div>
+
+                  {codeLookup.submission.categories.map((cat) => (
+                    <div key={cat.label} className="space-y-1">
+                      <p className="text-[12.5px] font-bold text-[var(--ink-primary)] border-b border-[var(--slip-border)] pb-1">
+                        {cat.label} ({cat.dishes.length})
+                      </p>
+                      <ul className="space-y-0.5 text-[12.5px] text-[var(--ink-secondary)]">
+                        {cat.dishes.map((d) => (
+                          <li key={d.name}>• {d.name}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  ))}
+                </>
+              )}
+            </div>
+
+            {codeLookup.submission && (
+              <div className="border-t border-[var(--slip-border)] p-3">
+                <button
+                  type="button"
+                  onClick={() => void generateBrandedMenuPdf(codeLookup.submission!)}
+                  className="flex h-[42px] w-full items-center justify-center gap-2 rounded-[8px] bg-[var(--accent)] px-4 text-[13.5px] font-semibold text-[var(--accent-ink)] cursor-pointer"
+                >
+                  <FileDown className="h-4 w-4" />
+                  <span>Download Branded Menu PDF</span>
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

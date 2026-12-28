@@ -78,7 +78,7 @@ service cloud.firestore {
         'displayPhone', 'operatingMode', 'rangeVariance', 'taxInclusive',
         'taxRate', 'dishBoundaryMode', 'disclaimer', 'themePreset',
         'customAccent', 'isPublished', 'gallery', 'galleryCount', 'packages', 'dishes',
-        'addOns', 'catalogType', 'allowSplitDietGuests', 'allowMultiSession',
+        'addOns', 'catalogType', 'allowSplitDietGuests', 'allowMultiSession', 'enablePdfSlip',
         'isPureVeg', 'dietOptionLabel', 'defaultGuestCount', 'lockMinGuests',
         'slipLanguage', 'slipSections', 'bulkItems', 'sheetWebhookUrl', 'updatedAt'
       ];
@@ -92,7 +92,7 @@ service cloud.firestore {
         'displayPhone', 'operatingMode', 'rangeVariance', 'taxInclusive',
         'taxRate', 'dishBoundaryMode', 'disclaimer', 'themePreset',
         'customAccent', 'isPublished', 'gallery', 'galleryCount', 'packages', 'dishes',
-        'addOns', 'catalogType', 'allowSplitDietGuests', 'allowMultiSession',
+        'addOns', 'catalogType', 'allowSplitDietGuests', 'allowMultiSession', 'enablePdfSlip',
         'isPureVeg', 'dietOptionLabel', 'defaultGuestCount', 'lockMinGuests',
         'slipLanguage', 'slipSections', 'bulkItems', 'sheetWebhookUrl', 'ownerId', 'createdAt', 'updatedAt'
       ];
@@ -138,6 +138,7 @@ service cloud.firestore {
         (!('catalogType' in data) || data.catalogType in ['packages', 'bulk', 'hybrid']) &&
         (!('allowSplitDietGuests' in data) || data.allowSplitDietGuests is bool) &&
         (!('allowMultiSession' in data) || data.allowMultiSession is bool) &&
+        (!('enablePdfSlip' in data) || data.enablePdfSlip is bool) &&
         (!('isPureVeg' in data) || data.isPureVeg is bool) &&
         (!('dietOptionLabel' in data) || (data.dietOptionLabel is string && data.dietOptionLabel.size() <= 32)) &&
         (!('defaultGuestCount' in data) || (data.defaultGuestCount is int && data.defaultGuestCount >= 1 && data.defaultGuestCount <= 2000)) &&
@@ -256,6 +257,19 @@ service cloud.firestore {
       );
 
       allow delete: if isVerified() && isValidId(catererId) && isAdmin();
+
+      // Customer submitted menu slips (looked up by ?code=MS-XXXX and visible in /:slug/manage)
+      match /submissions/{submissionCode} {
+        allow get: if isValidId(catererId) && isValidId(submissionCode);
+        allow list, delete: if isValidId(catererId) && (isAdmin() || isBusinessManager(catererId));
+        allow create: if isValidId(catererId) &&
+          isValidId(submissionCode) &&
+          exists(/databases/$(database)/documents/caterers/$(catererId)) &&
+          incoming().keys().hasAll(['code', 'slug', 'brandName', 'createdAtMs']) &&
+          incoming().code == submissionCode &&
+          incoming().slug == catererId &&
+          incoming().createdAtMs is int;
+      }
 
       // Lazy-loaded media subcollection (gallery photos & uploaded header logo kept off main menu document)
       match /media/{mediaId} {

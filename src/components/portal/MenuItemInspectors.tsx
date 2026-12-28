@@ -362,6 +362,18 @@ export function DishInspector({
         />
       </div>
 
+      <div>
+        <label className={labelCls}>Dish Photo URL (optional · shown in PDF)</label>
+        <input
+          type="url"
+          maxLength={1000}
+          placeholder="https://... (optional thumbnail for PDF)"
+          value={existing.imageUrl ?? ''}
+          onChange={(e) => updateDish({ imageUrl: e.target.value.trim() })}
+          className={inputCls}
+        />
+      </div>
+
       {business.operatingMode === 'A' && (
         <div>
           <label className={labelCls}>Extra Charge per Guest (₹, optional)</label>

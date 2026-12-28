@@ -2,6 +2,7 @@ import type {
   CatererConfig,
   DietPreference,
   EstimateBreakdown,
+  MenuSlipSubmission,
   SelectionState,
 } from '../types/menuslip';
 import { formatINR, formatQty } from './calculator';
@@ -341,15 +342,43 @@ function fitMessageToWhatsAppLimit(message: string): string {
     return combined;
   }
 
-  // Extreme fallback if share URL itself is huge
-  let trimmed = message;
-  while (
-    trimmed.length > 100 &&
-    encodeURIComponent(trimmed).length > MAX_WHATSAPP_ENCODED_LEN
-  ) {
-    trimmed = trimmed.slice(0, Math.floor(trimmed.length * 0.85));
+  // Extreme fallback if share URL itself is huge: drop query string from link line
+  const baseUrlLine = linkLine.split('?')[0] ?? linkLine;
+  const cleanTail = `\n… (full selection attached)\n\n${baseUrlLine}`;
+  const cleanBudget = Math.max(200, MAX_WHATSAPP_ENCODED_LEN - encodeURIComponent(cleanTail).length);
+  const safeKept: string[] = [];
+  for (let i = 0; i < lines.length - 1; i++) {
+    const candidate = [...safeKept, lines[i]].join('\n');
+    if (encodeURIComponent(candidate).length > cleanBudget) {
+      break;
+    }
+    safeKept.push(lines[i]);
   }
-  return trimmed;
+  return `${safeKept.join('\n')}${cleanTail}`;
+}
+
+export function buildPdfCodeWhatsAppHref(
+  whatsappNumber: string,
+  submission: MenuSlipSubmission,
+  codeLookupUrl: string
+): string {
+  const digits = normalizeWhatsAppDigits(whatsappNumber);
+  const lines = [
+    `*${submission.brandName}*`,
+    `I have selected the menu. This is the code: *${submission.code}*`,
+    '',
+    `Occasion: ${submission.eventType} · ${submission.eventDate}${
+      submission.mealSlot ? ` (${submission.mealSlot})` : ''
+    }`,
+    `Guests: ${submission.guestsText}`,
+    submission.locality ? `Location: ${submission.locality}` : '',
+    `Estimate: ${submission.estimateText}`,
+    '',
+    `Menu PDF Link:`,
+    codeLookupUrl,
+  ].filter((line, idx, arr) => !(line === '' && arr[idx - 1] === ''));
+
+  return `https://wa.me/${digits}?text=${encodeURIComponent(lines.join('\n'))}`;
 }
 
 export function normalizeWhatsAppDigits(whatsappNumber: string): string {

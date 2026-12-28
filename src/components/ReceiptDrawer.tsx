@@ -11,6 +11,7 @@ import {
   Check,
   ChevronDown,
   Copy,
+  FileDown,
   Plus,
   Share2,
   Trash2,
@@ -18,8 +19,14 @@ import {
 } from 'lucide-react';
 import { formatINR, formatQty } from '../lib/calculator';
 import { getSlipStrings } from '../lib/slipI18n';
-import { formatEventDate } from '../lib/whatsapp';
+import { buildPdfCodeWhatsAppHref, formatEventDate } from '../lib/whatsapp';
 import { sendSlipToGoogleSheet } from '../lib/sheetSync';
+import { generateBrandedMenuPdf } from '../lib/pdfGenerator';
+import {
+  buildSubmissionPayload,
+  generateMenuCode,
+  saveMenuSubmission,
+} from '../lib/submissionStore';
 import {
   isUnlimitedSlotLimit,
   resolveSlipSections,
@@ -43,6 +50,7 @@ const MEAL_SLOTS: Exclude<MealSlot, ''>[] = [
 
 interface ReceiptDrawerProps {
   open: boolean;
+  slug?: string;
   defaultExpandDetails?: boolean;
   config: CatererConfig;
   activePackage?: PackageDefinition;
@@ -67,6 +75,7 @@ function getTodayIsoLocal(): string {
 
 export function ReceiptDrawer({
   open,
+  slug = '',
   defaultExpandDetails = false,
   config,
   activePackage,
@@ -84,6 +93,11 @@ export function ReceiptDrawer({
   const prefersReducedMotion = useReducedMotion();
   const dragControls = useDragControls();
   const [detailsExpanded, setDetailsExpanded] = useState(false);
+  const [pdfBusy, setPdfBusy] = useState(false);
+  const [generatedSlip, setGeneratedSlip] = useState<{
+    code: string;
+    waHref: string;
+  } | null>(null);
 
   const extraSessions = context.extraSessions ?? [];
 
@@ -799,13 +813,84 @@ export function ReceiptDrawer({
                 </div>
               )}
 
-              {hasValidWhatsApp ? (
+              {config.enablePdfSlip && generatedSlip && (
+                <div className="rounded-[8px] border border-[var(--slip-border)] bg-[var(--slip-highlight)] p-3 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[12px] text-[var(--ink-secondary)]">
+                      Menu Code Ready
+                    </span>
+                    <span className="rounded bg-[var(--slip-surface)] px-2 py-0.5 font-mono text-[13px] font-bold text-[var(--ink-primary)] border border-[var(--slip-border)]">
+                      {generatedSlip.code}
+                    </span>
+                  </div>
+                  {hasValidWhatsApp && (
+                    <a
+                      href={generatedSlip.waHref}
+                      target={waTarget}
+                      rel={waRel}
+                      className="slip-tap flex h-[38px] w-full items-center justify-center rounded-[6px] bg-[#167c3b] px-3 text-[13px] font-semibold text-white"
+                    >
+                      Send Code on WhatsApp ({generatedSlip.code})
+                    </a>
+                  )}
+                </div>
+              )}
+
+              {config.enablePdfSlip ? (
+                <button
+                  type="button"
+                  disabled={pdfBusy}
+                  onClick={async () => {
+                    setPdfBusy(true);
+                    try {
+                      const effectiveSlug =
+                        slug ||
+                        window.location.pathname.split('/').filter(Boolean)[0] ||
+                        'menu';
+                      const code = generateMenuCode();
+                      const submission = buildSubmissionPayload(
+                        effectiveSlug,
+                        config,
+                        activePackage,
+                        context,
+                        estimate,
+                        code
+                      );
+                      await saveMenuSubmission(submission);
+                      sendSlipToGoogleSheet(config, activePackage, context, estimate);
+                      await generateBrandedMenuPdf(submission);
+                      const codeUrl = `${window.location.origin}/${effectiveSlug}?code=${encodeURIComponent(code)}`;
+                      const waHref = buildPdfCodeWhatsAppHref(
+                        config.whatsappNumber,
+                        submission,
+                        codeUrl
+                      );
+                      setGeneratedSlip({ code, waHref });
+                      if (hasValidWhatsApp) {
+                        window.open(waHref, waTarget, 'noopener,noreferrer');
+                      }
+                    } finally {
+                      setPdfBusy(false);
+                    }
+                  }}
+                  className="slip-tap flex h-[44px] w-full items-center justify-center gap-2 rounded-[6px] bg-[var(--accent)] px-4 text-[14.5px] font-medium text-[var(--accent-ink)] disabled:opacity-60 cursor-pointer"
+                >
+                  <FileDown className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>
+                    {pdfBusy
+                      ? 'Preparing PDF...'
+                      : hasValidWhatsApp
+                        ? 'Download PDF & Send Code'
+                        : 'Download Branded Menu PDF'}
+                  </span>
+                </button>
+              ) : hasValidWhatsApp ? (
                 <a
                   href={catererWhatsAppHref}
                   target={waTarget}
                   rel={waRel}
                   onClick={() =>
-                    void sendSlipToGoogleSheet(config, activePackage, context, estimate)
+                    sendSlipToGoogleSheet(config, activePackage, context, estimate)
                   }
                   className="slip-tap flex h-[44px] w-full items-center justify-center rounded-[6px] bg-[var(--accent)] px-4 text-[14.5px] font-medium text-[var(--accent-ink)]"
                 >
@@ -821,12 +906,12 @@ export function ReceiptDrawer({
                 </button>
               )}
 
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-3 gap-2">
                 <a
                   href={groupShareHref}
                   target={waTarget}
                   rel={waRel}
-                  className="slip-tap flex h-[38px] items-center justify-center gap-1.5 rounded-[6px] border border-[var(--slip-border)] bg-[var(--slip-surface)] px-3 text-[12.5px] font-medium text-[var(--ink-primary)] whitespace-nowrap"
+                  className="slip-tap flex h-[38px] items-center justify-center gap-1.5 rounded-[6px] border border-[var(--slip-border)] bg-[var(--slip-surface)] px-2.5 text-[12px] font-medium text-[var(--ink-primary)] whitespace-nowrap"
                 >
                   <Share2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   <span className="truncate">{strings.shareWithFamily}</span>
@@ -834,8 +919,38 @@ export function ReceiptDrawer({
 
                 <button
                   type="button"
+                  disabled={pdfBusy}
+                  onClick={async () => {
+                    setPdfBusy(true);
+                    try {
+                      const effectiveSlug =
+                        slug ||
+                        window.location.pathname.split('/').filter(Boolean)[0] ||
+                        'menu';
+                      const code = generatedSlip?.code || generateMenuCode();
+                      const submission = buildSubmissionPayload(
+                        effectiveSlug,
+                        config,
+                        activePackage,
+                        context,
+                        estimate,
+                        code
+                      );
+                      await generateBrandedMenuPdf(submission);
+                    } finally {
+                      setPdfBusy(false);
+                    }
+                  }}
+                  className="slip-tap flex h-[38px] items-center justify-center gap-1.5 rounded-[6px] border border-[var(--slip-border)] bg-[var(--slip-surface)] px-2.5 text-[12px] font-medium text-[var(--ink-primary)] whitespace-nowrap cursor-pointer disabled:opacity-50"
+                >
+                  <FileDown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span className="truncate">{pdfBusy ? 'PDF...' : 'Save PDF'}</span>
+                </button>
+
+                <button
+                  type="button"
                   onClick={onCopyShareLink}
-                  className="slip-tap flex h-[38px] items-center justify-center gap-1.5 rounded-[6px] border border-[var(--slip-border)] bg-[var(--slip-surface)] px-3 text-[12.5px] font-medium text-[var(--ink-primary)] whitespace-nowrap cursor-pointer"
+                  className="slip-tap flex h-[38px] items-center justify-center gap-1.5 rounded-[6px] border border-[var(--slip-border)] bg-[var(--slip-surface)] px-2.5 text-[12px] font-medium text-[var(--ink-primary)] whitespace-nowrap cursor-pointer"
                 >
                   {copiedState === 'link' ? (
                     <>

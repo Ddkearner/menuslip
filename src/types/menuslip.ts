@@ -56,6 +56,7 @@ export interface DishItem {
   packageIds?: string[];
   premiumUpgradePerGuest?: number;
   note?: string;
+  imageUrl?: string;
 }
 
 export interface BulkItemVariant {
@@ -187,6 +188,7 @@ export interface CatererConfig {
   catalogType?: CatalogType;
   allowSplitDietGuests?: boolean;
   allowMultiSession?: boolean;
+  enablePdfSlip?: boolean;
   isPureVeg?: boolean;
   dietOptionLabel?: string;
   defaultGuestCount?: number;
@@ -220,6 +222,41 @@ export interface OnboardingRequest {
 }
 
 export type MealSlot = '' | 'Breakfast' | 'Lunch' | 'Hi-Tea' | 'Dinner';
+
+export interface MealSlotBreakdownItem {
+  name: string;
+  diet: DishDiet;
+  imageUrl?: string;
+}
+
+export interface MenuSlipSubmission {
+  code: string;
+  slug: string;
+  brandName: string;
+  city: string;
+  displayPhone: string;
+  whatsappNumber?: string;
+  brandLogoUrl?: string;
+  eventType: string;
+  eventDate: string;
+  mealSlot?: MealSlot;
+  locality: string;
+  guestsText: string;
+  dietLabel: string;
+  packageName: string;
+  estimateText: string;
+  extraFunctions: string[];
+  categories: Array<{
+    label: string;
+    dishes: MealSlotBreakdownItem[];
+  }>;
+  bulkItems: Array<{ label: string; quantityText: string }>;
+  addOns: string[];
+  customDishRequest?: string;
+  notes?: string;
+  disclaimer?: string;
+  createdAtMs: number;
+}
 
 export interface EventSession {
   id: string;

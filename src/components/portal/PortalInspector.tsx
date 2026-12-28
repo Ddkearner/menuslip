@@ -1,12 +1,28 @@
-import { useState } from 'react';
-import { Check, Copy, Eye, FileSpreadsheet, Image as ImageIcon } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import {
+  Check,
+  Copy,
+  Eye,
+  FileDown,
+  FileSpreadsheet,
+  Image as ImageIcon,
+  RefreshCw,
+  Trash2,
+} from 'lucide-react';
 import { SLIP_SECTION_KEYS, resolveSlipSections, type SlipSectionKey } from '../../lib/slipSections';
 import { SLIP_THEMES, resolveSlipTheme } from '../../lib/themes';
 import {
   GOOGLE_APPS_SCRIPT_CODE,
   testGoogleSheetConnection,
 } from '../../lib/sheetSync';
-import type { CatererBusiness, SlipLanguage, SlipSections } from '../../types/menuslip';
+import { generateBrandedMenuPdf } from '../../lib/pdfGenerator';
+import { deleteMenuSubmission, listMenuSubmissions } from '../../lib/submissionStore';
+import type {
+  CatererBusiness,
+  MenuSlipSubmission,
+  SlipLanguage,
+  SlipSections,
+} from '../../types/menuslip';
 import { GalleryEditorSection } from '../superadmin/GalleryEditorSection';
 import { HeaderBrandingCard } from '../superadmin/HeaderBrandingCard';
 import { HeaderCredentialsEditor } from '../superadmin/HeaderCredentialsEditor';
@@ -105,6 +121,31 @@ export function PortalInspector({
   const [testingSheet, setTestingSheet] = useState(false);
   const [sheetStatus, setSheetStatus] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [copiedScript, setCopiedScript] = useState(false);
+  const [submissions, setSubmissions] = useState<MenuSlipSubmission[]>([]);
+  const [loadingSubmissions, setLoadingSubmissions] = useState(false);
+  const [submissionsError, setSubmissionsError] = useState<string | null>(null);
+
+  const loadSubmissions = async () => {
+    setLoadingSubmissions(true);
+    setSubmissionsError(null);
+    try {
+      const rows = await listMenuSubmissions(business.slug);
+      setSubmissions(rows);
+    } catch (err) {
+      setSubmissionsError(
+        err instanceof Error ? err.message : 'Could not load received slips.'
+      );
+    } finally {
+      setLoadingSubmissions(false);
+    }
+  };
+
+  useEffect(() => {
+    if (target.kind === 'submissions') {
+      void loadSubmissions();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [target.kind, business.slug]);
 
   const setSection = (key: SlipSectionKey, value: boolean) => {
     onUpdateBusiness((prev) => ({
@@ -550,6 +591,14 @@ export function PortalInspector({
           onChange={(val) => setSection('showBottomBar', val)}
         />
         <ToggleRow
+          label="Branded PDF + Menu Code Mode"
+          hint="Customers download an English PDF & send a short Menu Code on WhatsApp instead of a long text message"
+          checked={Boolean(business.enablePdfSlip)}
+          onChange={(val) =>
+            onUpdateBusiness((prev) => ({ ...prev, enablePdfSlip: val }))
+          }
+        />
+        <ToggleRow
           label="Custom Dish Request Box"
           hint="Let customers type a dish that isn't on your list"
           checked={sections.showCustomDishRequest}
@@ -836,6 +885,112 @@ export function PortalInspector({
             <li>Paste the Web App URL above, click <strong>Test Connection</strong>, and press <strong>Save</strong>.</li>
           </ol>
         </div>
+      </div>
+    );
+  }
+
+  if (target.kind === 'submissions') {
+    return (
+      <div className="space-y-4">
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <p className="text-[14px] font-semibold text-[#1d1d1f]">
+              Received Menu Slips ({submissions.length})
+            </p>
+            <p className="text-[12px] text-[#6e6e73]">
+              Every slip submitted with a Menu Code appears here for instant PDF download.
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={loadingSubmissions}
+            onClick={() => void loadSubmissions()}
+            aria-label="Refresh slips"
+            className="inline-flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-[8px] border border-[#d2d2d7] bg-white text-[#1d1d1f] hover:bg-[#f2f2f7] cursor-pointer"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${loadingSubmissions ? 'animate-spin' : ''}`} />
+          </button>
+        </div>
+
+        <ToggleRow
+          label="Branded PDF + Menu Code Mode"
+          hint="Customers download PDF & send short Menu Code on WhatsApp"
+          checked={Boolean(business.enablePdfSlip)}
+          onChange={(val) =>
+            onUpdateBusiness((prev) => ({ ...prev, enablePdfSlip: val }))
+          }
+        />
+
+        {submissionsError && (
+          <p className="rounded-[8px] bg-[#fff2f2] px-3 py-2 text-[12px] font-medium text-[#d70015]">
+            {submissionsError}
+          </p>
+        )}
+
+        {loadingSubmissions ? (
+          <p className="py-6 text-center text-[13px] text-[#6e6e73]">
+            Loading submitted slips...
+          </p>
+        ) : submissions.length === 0 ? (
+          <div className="rounded-[12px] border border-dashed border-[#d2d2d7] bg-[#fafafc] p-5 text-center text-[12.5px] text-[#6e6e73]">
+            No menu slips received yet. When a customer downloads a PDF or sends a code on WhatsApp, it appears here.
+          </div>
+        ) : (
+          <div className="space-y-2.5">
+            {submissions.map((sub) => (
+              <div
+                key={sub.code}
+                className="rounded-[12px] border border-[#e5e5ea] bg-white p-3.5 space-y-2"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="rounded bg-[#f2f2f7] px-2 py-0.5 font-mono text-[12px] font-bold text-[#1d1d1f]">
+                        {sub.code}
+                      </span>
+                      <span className="text-[12px] font-semibold text-[#1d1d1f]">
+                        {sub.eventType}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-[12px] text-[#6e6e73]">
+                      {sub.eventDate}
+                      {sub.mealSlot ? ` (${sub.mealSlot})` : ''} · {sub.guestsText}
+                    </p>
+                    <p className="text-[12px] font-medium text-[#1d1d1f]">
+                      {sub.packageName} · {sub.estimateText}
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    aria-label="Delete submission"
+                    onClick={async () => {
+                      await deleteMenuSubmission(business.slug, sub.code);
+                      setSubmissions((prev) => prev.filter((s) => s.code !== sub.code));
+                    }}
+                    className="p-1.5 text-[#d70015] hover:bg-[#fff2f2] rounded-[7px] cursor-pointer"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+
+                <div className="flex items-center gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => void generateBrandedMenuPdf(sub)}
+                    className="inline-flex h-[32px] items-center gap-1.5 rounded-[8px] bg-[#0071e3] px-3 text-[12px] font-semibold text-white hover:bg-[#0077ed] cursor-pointer"
+                  >
+                    <FileDown className="h-3.5 w-3.5" />
+                    <span>Download PDF</span>
+                  </button>
+                  <span className="text-[11px] text-[#6e6e73]">
+                    {sub.categories.reduce((acc, c) => acc + c.dishes.length, 0)} dishes
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     );
   }

@@ -3,6 +3,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   Check,
   Eye,
+  FileDown,
   FileSpreadsheet,
   Image as ImageIcon,
   Layers,
@@ -278,6 +279,20 @@ export function LiveSlipStudio({
 
             <button
               type="button"
+              onClick={() => handleSelectTarget({ kind: 'submissions' })}
+              aria-label="Received menu slips"
+              className={`inline-flex h-[34px] items-center gap-1.5 rounded-[8px] px-2.5 text-[12.5px] font-medium whitespace-nowrap cursor-pointer ${
+                activeTarget?.kind === 'submissions'
+                  ? 'bg-[#0071e3]/10 text-[#0071e3]'
+                  : 'text-[#1d1d1f] hover:bg-[#f2f2f7]'
+              }`}
+            >
+              <FileDown className="h-4 w-4" aria-hidden="true" />
+              <span className="hidden sm:inline">Slips</span>
+            </button>
+
+            <button
+              type="button"
               onClick={() => handleSelectTarget({ kind: 'hidden' })}
               aria-label="Show or hide sections"
               className={`inline-flex h-[34px] items-center gap-1.5 rounded-[8px] px-2.5 text-[12.5px] font-medium whitespace-nowrap cursor-pointer ${
@@ -415,6 +430,12 @@ export function LiveSlipStudio({
                       ? 'Connected — WhatsApp slips auto-sync'
                       : 'Auto-save every WhatsApp enquiry to your sheet',
                     icon: FileSpreadsheet,
+                  },
+                  {
+                    target: { kind: 'submissions' } as StudioTarget,
+                    title: 'Received Slips & PDFs',
+                    hint: 'View submitted menu codes & download branded PDFs',
+                    icon: FileDown,
                   },
                 ].map((item) => {
                   const Icon = item.icon;

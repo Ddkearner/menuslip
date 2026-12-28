@@ -819,6 +819,7 @@ function sanitizeBusinessForFirestore(biz: CatererBusiness) {
     catalogType,
     allowSplitDietGuests: Boolean(biz.allowSplitDietGuests),
     allowMultiSession: Boolean(biz.allowMultiSession),
+    enablePdfSlip: Boolean(biz.enablePdfSlip),
     isPureVeg: Boolean(biz.isPureVeg),
     dietOptionLabel: (biz.dietOptionLabel ?? '').trim().slice(0, 32),
     defaultGuestCount: sanitizeDefaultGuestCount(biz.defaultGuestCount),
@@ -841,7 +842,7 @@ const ALLOWED_CATERER_DOC_KEYS = new Set([
   'displayPhone', 'operatingMode', 'rangeVariance', 'taxInclusive',
   'taxRate', 'dishBoundaryMode', 'disclaimer', 'themePreset',
   'customAccent', 'isPublished', 'gallery', 'galleryCount', 'packages', 'dishes',
-  'addOns', 'catalogType', 'allowSplitDietGuests', 'allowMultiSession',
+  'addOns', 'catalogType', 'allowSplitDietGuests', 'allowMultiSession', 'enablePdfSlip',
   'isPureVeg', 'dietOptionLabel', 'defaultGuestCount', 'lockMinGuests',
   'slipLanguage', 'slipSections', 'bulkItems', 'sheetWebhookUrl', 'ownerId', 'createdAt', 'updatedAt',
 ]);
@@ -986,6 +987,7 @@ function normalizeLoadedBusiness(id: string, raw: CatererBusiness): CatererBusin
         : 'packages',
     allowSplitDietGuests: Boolean(raw.allowSplitDietGuests),
     allowMultiSession: Boolean(raw.allowMultiSession),
+    enablePdfSlip: Boolean(raw.enablePdfSlip),
     isPureVeg: Boolean(raw.isPureVeg),
     dietOptionLabel:
       typeof raw.dietOptionLabel === 'string'
@@ -1287,6 +1289,7 @@ export async function saveBusinessForAdmin(
         catalogType: menuPayload.catalogType,
         allowSplitDietGuests: menuPayload.allowSplitDietGuests,
         allowMultiSession: menuPayload.allowMultiSession,
+        enablePdfSlip: menuPayload.enablePdfSlip,
         isPureVeg: menuPayload.isPureVeg,
         dietOptionLabel: menuPayload.dietOptionLabel,
         defaultGuestCount: menuPayload.defaultGuestCount,
@@ -1812,6 +1815,7 @@ export async function saveBusinessForManager(
       catalogType: menuPayload.catalogType,
       allowSplitDietGuests: menuPayload.allowSplitDietGuests,
       allowMultiSession: menuPayload.allowMultiSession,
+      enablePdfSlip: menuPayload.enablePdfSlip,
       isPureVeg: menuPayload.isPureVeg,
       dietOptionLabel: menuPayload.dietOptionLabel,
       defaultGuestCount: menuPayload.defaultGuestCount,
