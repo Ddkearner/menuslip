@@ -22,7 +22,6 @@ import {
   type ResolvedSlipSections,
 } from '../lib/slipSections';
 import { HeaderCredentialsSheet } from './HeaderCredentialsSheet';
-import { LiquidGlassLens } from './liquidglassflintprism';
 import { renderHeaderButtonIcon } from './superadmin/HeaderCustomButtonsEditor';
 import type {
   CatererConfig,
@@ -403,10 +402,7 @@ export function SlipHeaderAndEvent({
           heroSlides.length > 0
             ? heroSlides[slideIndex % heroSlides.length]
             : '';
-        const isLiquidGlass =
-          config.layoutVariant === 'catering-liquid-glass' ||
-          config.layoutVariant === 'tent-liquid-glass';
-        const showHeroSlider = Boolean(activeHeroUrl) || isLiquidGlass;
+        const showHeroSlider = Boolean(activeHeroUrl);
 
         return (
         <div
@@ -433,37 +429,28 @@ export function SlipHeaderAndEvent({
         >
           {showHeroSlider && (
             <div className="relative h-[180px] sm:h-[210px] w-full bg-[var(--slip-highlight)]">
-              {isLiquidGlass ? (
-                <LiquidGlassLens
-                  backgroundSrc={activeHeroUrl || undefined}
-                  label={config.brandName}
-                  accentColor={config.customAccent || undefined}
-                  className="h-full w-full"
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onOpenPhotos();
+                }}
+                aria-label="Open work proof gallery"
+                className="block h-full w-full cursor-pointer"
+              >
+                <img
+                  src={activeHeroUrl}
+                  alt={`${config.brandName} work sample`}
+                  referrerPolicy="no-referrer"
+                  onError={() =>
+                    setFailedHeroUrls((prev) => ({
+                      ...prev,
+                      [activeHeroUrl]: true,
+                    }))
+                  }
+                  className="h-full w-full object-cover"
                 />
-              ) : (
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onOpenPhotos();
-                  }}
-                  aria-label="Open work proof gallery"
-                  className="block h-full w-full cursor-pointer"
-                >
-                  <img
-                    src={activeHeroUrl}
-                    alt={`${config.brandName} work sample`}
-                    referrerPolicy="no-referrer"
-                    onError={() =>
-                      setFailedHeroUrls((prev) => ({
-                        ...prev,
-                        [activeHeroUrl]: true,
-                      }))
-                    }
-                    className="h-full w-full object-cover"
-                  />
-                </button>
-              )}
+              </button>
 
               {heroSlides.length > 1 && (
                 <>
