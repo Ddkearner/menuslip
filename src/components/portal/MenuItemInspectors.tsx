@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ArrowLeft, ChevronRight, Plus, Search, Trash2, Upload } from 'lucide-react';
 import { isUnlimitedSlotLimit, resolveDietOptionLabel } from '../../lib/slipSections';
+import { resolveManagePermissions } from '../../lib/managePermissions';
 import { UnifiedImageInput } from '../UnifiedImageInput';
 import type {
   AddOnItem,
@@ -129,6 +130,7 @@ export function DishInspector({
   onClose: () => void;
 }) {
   const dietLabel = resolveDietOptionLabel(business, 'Jain');
+  const canEditDishImages = resolveManagePermissions(business.managePermissions).allowDishImages;
   const existing = !isNew && dishId ? business.dishes.find((d) => d.id === dishId) : undefined;
 
   const [newName, setNewName] = useState('');
@@ -226,11 +228,13 @@ export function DishInspector({
           />
         </div>
 
-        <UnifiedImageInput
-          label="Dish Photo (optional)"
-          value={newImageUrl}
-          onChange={setNewImageUrl}
-        />
+        {canEditDishImages && (
+          <UnifiedImageInput
+            label="Dish Photo (optional)"
+            value={newImageUrl}
+            onChange={setNewImageUrl}
+          />
+        )}
 
         {business.packages.length > 1 && (
           <div>
@@ -372,11 +376,13 @@ export function DishInspector({
         />
       </div>
 
-      <UnifiedImageInput
-        label="Dish Photo (optional · menu & PDF)"
-        value={existing.imageUrl ?? ''}
-        onChange={(url) => updateDish({ imageUrl: url || undefined })}
-      />
+      {canEditDishImages && (
+        <UnifiedImageInput
+          label="Dish Photo (optional · menu & PDF)"
+          value={existing.imageUrl ?? ''}
+          onChange={(url) => updateDish({ imageUrl: url || undefined })}
+        />
+      )}
 
       {business.operatingMode === 'A' && (
         <div>
@@ -465,6 +471,7 @@ export function CategoryInspector({
 }) {
   const [search, setSearch] = useState('');
   const [quickName, setQuickName] = useState('');
+  const canEditDishImages = resolveManagePermissions(business.managePermissions).allowDishImages;
 
   const matchingSlot = business.packages
     .flatMap((p) => p.slots)
@@ -527,19 +534,21 @@ export function CategoryInspector({
             />
           </div>
 
-          <UnifiedImageInput
-            label="Section Photo (optional)"
-            value={matchingSlot.imageUrl || business.sectionImages?.[categoryId] || ''}
-            onChange={(url) => {
-              updateSlotAcrossPackages({ imageUrl: url || undefined });
-              onUpdateBusiness((prev) => {
-                const nextMap = { ...(prev.sectionImages ?? {}) };
-                if (url) nextMap[categoryId] = url;
-                else delete nextMap[categoryId];
-                return { ...prev, sectionImages: nextMap };
-              });
-            }}
-          />
+          {canEditDishImages && (
+            <UnifiedImageInput
+              label="Section Photo (optional)"
+              value={matchingSlot.imageUrl || business.sectionImages?.[categoryId] || ''}
+              onChange={(url) => {
+                updateSlotAcrossPackages({ imageUrl: url || undefined });
+                onUpdateBusiness((prev) => {
+                  const nextMap = { ...(prev.sectionImages ?? {}) };
+                  if (url) nextMap[categoryId] = url;
+                  else delete nextMap[categoryId];
+                  return { ...prev, sectionImages: nextMap };
+                });
+              }}
+            />
+          )}
 
           <ToggleRow
             label="Unlimited selection"
@@ -1368,6 +1377,7 @@ export function BulkInspector({
   const [newCatName, setNewCatName] = useState(category ?? '');
 
   const items = business.bulkItems ?? [];
+  const canEditDishImages = resolveManagePermissions(business.managePermissions).allowDishImages;
 
   if (isNew) {
     const handleAdd = (e: React.FormEvent) => {
@@ -1433,11 +1443,13 @@ export function BulkInspector({
             />
           </div>
         </div>
-        <UnifiedImageInput
-          label="Item Photo (optional)"
-          value={draft.imageUrl ?? ''}
-          onChange={(url) => setDraft({ ...draft, imageUrl: url || undefined })}
-        />
+        {canEditDishImages && (
+          <UnifiedImageInput
+            label="Item Photo (optional)"
+            value={draft.imageUrl ?? ''}
+            onChange={(url) => setDraft({ ...draft, imageUrl: url || undefined })}
+          />
+        )}
         <button
           type="submit"
           disabled={!draft.name.trim()}
@@ -1465,18 +1477,20 @@ export function BulkInspector({
 
     return (
       <div className="space-y-4">
-        <UnifiedImageInput
-          label="Section Photo (optional)"
-          value={business.sectionImages?.[category] ?? ''}
-          onChange={(url) =>
-            onUpdateBusiness((prev) => {
-              const nextMap = { ...(prev.sectionImages ?? {}) };
-              if (url) nextMap[category] = url;
-              else delete nextMap[category];
-              return { ...prev, sectionImages: nextMap };
-            })
-          }
-        />
+        {canEditDishImages && (
+          <UnifiedImageInput
+            label="Section Photo (optional)"
+            value={business.sectionImages?.[category] ?? ''}
+            onChange={(url) =>
+              onUpdateBusiness((prev) => {
+                const nextMap = { ...(prev.sectionImages ?? {}) };
+                if (url) nextMap[category] = url;
+                else delete nextMap[category];
+                return { ...prev, sectionImages: nextMap };
+              })
+            }
+          />
+        )}
         <div className="flex gap-2">
           <input
             type="text"
@@ -1616,11 +1630,13 @@ export function BulkInspector({
         />
       </div>
 
-      <UnifiedImageInput
-        label="Item Photo (optional · menu & PDF)"
-        value={existing.imageUrl ?? ''}
-        onChange={(url) => updateItem({ imageUrl: url || undefined })}
-      />
+      {canEditDishImages && (
+        <UnifiedImageInput
+          label="Item Photo (optional · menu & PDF)"
+          value={existing.imageUrl ?? ''}
+          onChange={(url) => updateItem({ imageUrl: url || undefined })}
+        />
+      )}
 
       <div className="border-t border-[#ececef] pt-4">
         <button

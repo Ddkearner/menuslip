@@ -195,6 +195,19 @@ export interface CustomerFormConfig {
   fields: CustomerFormFieldConfig[];
 }
 
+export interface ManagePermissions {
+  allowDishImages?: boolean;
+  allowPdfMode?: boolean;
+  allowCustomerForm?: boolean;
+  allowGoogleSheet?: boolean;
+  allowBulkImport?: boolean;
+  allowPackages?: boolean;
+  allowAddOns?: boolean;
+  allowTheme?: boolean;
+  allowGallery?: boolean;
+  allowStaffShare?: boolean;
+}
+
 export interface CatererConfig {
   brandName: string;
   city: string;
@@ -225,6 +238,7 @@ export interface CatererConfig {
   sectionImages?: Record<string, string>;
   customInfoFields?: CustomerInfoField[];
   customerFormConfig?: CustomerFormConfig;
+  managePermissions?: ManagePermissions;
   isPureVeg?: boolean;
   dietOptionLabel?: string;
   defaultGuestCount?: number;

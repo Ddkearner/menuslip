@@ -10,6 +10,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { SLIP_SECTION_KEYS, resolveSlipSections, type SlipSectionKey } from '../../lib/slipSections';
+import { resolveManagePermissions } from '../../lib/managePermissions';
 import { SLIP_THEMES, resolveSlipTheme } from '../../lib/themes';
 import {
   GOOGLE_APPS_SCRIPT_CODE,
@@ -118,6 +119,7 @@ export function PortalInspector({
   onOpenDishImporter,
 }: PortalInspectorProps) {
   const sections = resolveSlipSections(business.slipSections);
+  const perms = resolveManagePermissions(business.managePermissions);
   const resolvedTheme = resolveSlipTheme(business.themePreset, business.customAccent);
   const [testingSheet, setTestingSheet] = useState(false);
   const [sheetStatus, setSheetStatus] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
@@ -507,14 +509,16 @@ export function PortalInspector({
             checked={sections.showDietFilter}
             onChange={(val) => setSection('showDietFilter', val)}
           />
-          <ToggleRow
-            label="Show Dish & Section Photos"
-            hint="Swiggy-style dish & section thumbnails on menu and PDF"
-            checked={Boolean(business.enableDishImages)}
-            onChange={(val) =>
-              onUpdateBusiness((prev) => ({ ...prev, enableDishImages: val }))
-            }
-          />
+          {perms.allowDishImages && (
+            <ToggleRow
+              label="Show Dish & Section Photos"
+              hint="Swiggy-style dish & section thumbnails on menu and PDF"
+              checked={Boolean(business.enableDishImages)}
+              onChange={(val) =>
+                onUpdateBusiness((prev) => ({ ...prev, enableDishImages: val }))
+              }
+            />
+          )}
           <ToggleRow
             label="Pure Veg Menu Only"
             hint="Hides Non-Veg & Egg choices completely"
@@ -599,33 +603,37 @@ export function PortalInspector({
           checked={sections.showBottomBar}
           onChange={(val) => setSection('showBottomBar', val)}
         />
-        <ToggleRow
-          label="Branded PDF + Menu Code Mode"
-          hint="Customers download an English PDF & send a short Menu Code on WhatsApp instead of a long text message"
-          checked={Boolean(business.enablePdfSlip)}
-          onChange={(val) =>
-            onUpdateBusiness((prev) => ({ ...prev, enablePdfSlip: val }))
-          }
-        />
+        {perms.allowPdfMode && (
+          <ToggleRow
+            label="Branded PDF + Menu Code Mode"
+            hint="Customers download an English PDF & send a short Menu Code on WhatsApp instead of a long text message"
+            checked={Boolean(business.enablePdfSlip)}
+            onChange={(val) =>
+              onUpdateBusiness((prev) => ({ ...prev, enablePdfSlip: val }))
+            }
+          />
+        )}
         <ToggleRow
           label="Custom Dish Request Box"
           hint="Let customers type a dish that isn't on your list"
           checked={sections.showCustomDishRequest}
           onChange={(val) => setSection('showCustomDishRequest', val)}
         />
-        <div className="border-t border-[#ececef] pt-4">
-          <CustomInfoFieldsEditor
-            formConfig={business.customerFormConfig}
-            legacyCustomFields={business.customInfoFields}
-            onChange={(nextFormConfig, nextLegacyCustomFields) =>
-              onUpdateBusiness((prev) => ({
-                ...prev,
-                customerFormConfig: nextFormConfig,
-                customInfoFields: nextLegacyCustomFields,
-              }))
-            }
-          />
-        </div>
+        {perms.allowCustomerForm && (
+          <div className="border-t border-[#ececef] pt-4">
+            <CustomInfoFieldsEditor
+              formConfig={business.customerFormConfig}
+              legacyCustomFields={business.customInfoFields}
+              onChange={(nextFormConfig, nextLegacyCustomFields) =>
+                onUpdateBusiness((prev) => ({
+                  ...prev,
+                  customerFormConfig: nextFormConfig,
+                  customInfoFields: nextLegacyCustomFields,
+                }))
+              }
+            />
+          </div>
+        )}
         <div className="border-t border-[#ececef] pt-4">
           <label className={labelCls}>Order Note / Disclaimer</label>
           <p className="mt-0.5 text-[11.5px] text-[#6e6e73]">
@@ -792,6 +800,13 @@ export function PortalInspector({
   }
 
   if (target.kind === 'customerForm') {
+    if (!perms.allowCustomerForm) {
+      return (
+        <p className="rounded-[12px] border border-[#e5e5ea] bg-[#fafafc] p-4 text-[13px] text-[#6e6e73]">
+          Customer Info Form editing is managed by your MenuSlip admin.
+        </p>
+      );
+    }
     return (
       <div className="space-y-4">
         <CustomInfoFieldsEditor

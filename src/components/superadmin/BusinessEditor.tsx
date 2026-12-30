@@ -9,6 +9,7 @@ import {
   Pencil,
   Plus,
   Search,
+  Sparkles,
   Trash2,
   Upload,
   UserPlus,
@@ -24,6 +25,7 @@ import {
   slugifyBrandName,
 } from '../../lib/catererStore';
 import { isUnlimitedSlotLimit } from '../../lib/slipSections';
+import { resolveManagePermissions } from '../../lib/managePermissions';
 import { resolveSlipTheme, SLIP_THEMES } from '../../lib/themes';
 import type {
   AddOnItem,
@@ -42,6 +44,7 @@ import { GalleryEditorSection } from './GalleryEditorSection';
 import { SectionCustomizerCard } from './SectionCustomizerCard';
 import { CustomInfoFieldsEditor } from './CustomInfoFieldsEditor';
 import { DishImporterModal } from './DishImporterModal';
+import { ImageImporterModal } from './ImageImporterModal';
 import { UnifiedImageInput } from '../UnifiedImageInput';
 
 const MAX_PACKAGES = 8;
@@ -103,6 +106,7 @@ export function BusinessEditor({
   const [confirmUnpublish, setConfirmUnpublish] = useState(false);
   const [editingDishId, setEditingDishId] = useState<string | null>(null);
   const [dishImporterOpen, setDishImporterOpen] = useState(false);
+  const [imageImporterOpen, setImageImporterOpen] = useState(false);
   const [dishImportSummary, setDishImportSummary] = useState<string | null>(null);
   const [visibleDishCount, setVisibleDishCount] = useState(DISH_PAGE_SIZE);
   const [editingBulkId, setEditingBulkId] = useState<string | null>(null);
@@ -1509,7 +1513,7 @@ export function BusinessEditor({
                         enableDishImages: e.target.checked,
                       })
                     }
-                    className="mt-0.5 h-4 w-4 shrink-0 accent-[#0066cc]"
+                    className="mt-0.5 h-4 w-4 w-4 shrink-0 accent-[#0066cc]"
                   />
                   <span>
                     <span className="block text-[13px] font-semibold text-[#1d1d1f]">
@@ -1522,6 +1526,60 @@ export function BusinessEditor({
                 </label>
               </div>
             </div>
+
+            {!portalMode && (
+              <div className="rounded-[18px] border border-[#e0e0e0] bg-white p-5 space-y-3">
+                <div>
+                  <p className="text-[14px] font-semibold text-[#1d1d1f]">
+                    /manage Portal Permissions (Caterer Access Control)
+                  </p>
+                  <p className="mt-0.5 text-[12px] text-[#6e6e73]">
+                    Control which features this caterer can see or edit inside their /manage portal.
+                  </p>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                  {(
+                    [
+                      { key: 'allowDishImages', label: 'Dish & Section Photo Editor' },
+                      { key: 'allowPdfMode', label: 'Branded PDF + Menu Code' },
+                      { key: 'allowCustomerForm', label: 'Customer Info Form Builder' },
+                      { key: 'allowGoogleSheet', label: 'Google Sheet Sync' },
+                      { key: 'allowBulkImport', label: 'Bulk Dish Importer' },
+                      { key: 'allowPackages', label: 'Packages & Limits' },
+                      { key: 'allowAddOns', label: 'Add-Ons & Extras' },
+                      { key: 'allowTheme', label: 'Theme & Colors' },
+                      { key: 'allowGallery', label: 'Photos / Gallery' },
+                      { key: 'allowStaffShare', label: 'Share Pre-filled Link' },
+                    ] as const
+                  ).map((item) => {
+                    const resolvedPerms = resolveManagePermissions(business.managePermissions);
+                    const checked = resolvedPerms[item.key];
+                    return (
+                      <label
+                        key={item.key}
+                        className="flex items-center gap-2 rounded-[10px] border border-[#ececef] bg-[#fafafc] px-3 py-2 text-[12.5px] font-medium text-[#1d1d1f] cursor-pointer"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={(e) =>
+                            onChange({
+                              ...business,
+                              managePermissions: {
+                                ...resolvedPerms,
+                                [item.key]: e.target.checked,
+                              },
+                            })
+                          }
+                          className="h-4 w-4 shrink-0 accent-[#0066cc]"
+                        />
+                        <span>{item.label}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               {(
@@ -2844,6 +2902,17 @@ export function BusinessEditor({
                 <span>Import Dishes</span>
               </button>
 
+              {!portalMode && (
+                <button
+                  type="button"
+                  onClick={() => setImageImporterOpen(true)}
+                  className="sa-press inline-flex h-[38px] shrink-0 items-center gap-1.5 rounded-full border border-[#167c3b]/30 bg-[#e8f7ee] px-3.5 text-[13px] font-medium text-[#167c3b] hover:bg-[#d7f0e1] whitespace-nowrap cursor-pointer"
+                >
+                  <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>AI Image Importer</span>
+                </button>
+              )}
+
               {dishImportSummary && (
                 <span className="inline-flex items-center gap-1 rounded-full bg-[#e8f7ee] px-3 py-1 text-[12px] font-medium text-[#167c3b]">
                   <Check className="h-3.5 w-3.5" aria-hidden="true" />
@@ -3675,6 +3744,23 @@ export function BusinessEditor({
           onChange(nextBiz);
           setDishImportSummary(summary);
           setVisibleDishCount(DISH_PAGE_SIZE);
+          window.setTimeout(() => setDishImportSummary(null), 5000);
+        }}
+      />
+      <ImageImporterModal
+        open={imageImporterOpen}
+        business={business}
+        onClose={() => setImageImporterOpen(false)}
+        onApply={(patch, summary) => {
+          onChange({
+            ...business,
+            sectionImages: patch.sectionImages,
+            ...(patch.updatedPackages ? { packages: patch.updatedPackages } : {}),
+            ...(patch.updatedDishes ? { dishes: patch.updatedDishes } : {}),
+            ...(patch.updatedBulkItems ? { bulkItems: patch.updatedBulkItems } : {}),
+            ...(patch.enableDishImages ? { enableDishImages: true } : {}),
+          });
+          setDishImportSummary(summary);
           window.setTimeout(() => setDishImportSummary(null), 5000);
         }}
       />

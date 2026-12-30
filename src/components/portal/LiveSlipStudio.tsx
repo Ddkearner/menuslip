@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { SLIP_SECTION_KEYS, resolveSlipSections } from '../../lib/slipSections';
 import { resolveCustomerFormConfig } from '../../lib/customerForm';
+import { resolveManagePermissions } from '../../lib/managePermissions';
 import type { CatererBusiness } from '../../types/menuslip';
 import { DishImporterModal } from '../superadmin/DishImporterModal';
 import { LiveSlipCanvas } from './LiveSlipCanvas';
@@ -377,80 +378,111 @@ export function LiveSlipStudio({
               </div>
 
               <div className="space-y-2">
-                {[
-                  {
-                    target: { kind: 'header' } as StudioTarget,
-                    title: 'Header, Logo & Phone',
-                    hint: 'Business name, logo, city, Call & WhatsApp',
-                    icon: LayoutTemplate,
-                  },
-                  {
-                    target: { kind: 'controls' } as StudioTarget,
-                    title: 'Guests & Food Filter',
-                    hint: 'Guest counter, Pure Veg, Jain label, language',
-                    icon: SlidersHorizontal,
-                  },
-                  ...(draft.catalogType !== 'bulk'
-                    ? [
-                        {
-                          target: { kind: 'packages' } as StudioTarget,
-                          title: 'Packages & Prices',
-                          hint: 'Names, guest tiers, pick limits, menu sections',
-                          icon: Layers,
-                        },
-                      ]
-                    : []),
-                  {
-                    target: { kind: 'addons' } as StudioTarget,
-                    title: 'Add-Ons & Extras',
-                    hint: 'Live counters, crockery, staff & charges',
-                    icon: Pencil,
-                  },
-                  {
-                    target: { kind: 'theme' } as StudioTarget,
-                    title: 'Theme & Colors',
-                    hint: 'Change style and brand color in one tap',
-                    icon: Palette,
-                  },
-                  {
-                    target: { kind: 'photos' } as StudioTarget,
-                    title: 'Photos',
-                    hint: `${draft.gallery.length} photos added`,
-                    icon: ImageIcon,
-                  },
-                  {
-                    target: { kind: 'share' } as StudioTarget,
-                    title: 'Share Pre-filled Link',
-                    hint: 'Send a ready link to a customer on WhatsApp',
-                    icon: Share2,
-                  },
-                  {
-                    target: { kind: 'customerForm' } as StudioTarget,
-                    title: 'Customer Info Form',
-                    hint: (() => {
-                      const formCfg = resolveCustomerFormConfig(draft);
-                      const activeCount = formCfg.fields.filter((f) => f.enabled).length;
-                      return `${activeCount} fields · ${
-                        formCfg.defaultExpanded ? 'Expanded' : 'Collapsed'
-                      } by default`;
-                    })(),
-                    icon: SlidersHorizontal,
-                  },
-                  {
-                    target: { kind: 'sheets' } as StudioTarget,
-                    title: 'Connect Google Sheet',
-                    hint: draft.sheetWebhookUrl
-                      ? 'Connected — WhatsApp slips auto-sync'
-                      : 'Auto-save every WhatsApp enquiry to your sheet',
-                    icon: FileSpreadsheet,
-                  },
-                  {
-                    target: { kind: 'submissions' } as StudioTarget,
-                    title: 'Received Slips & PDFs',
-                    hint: 'View submitted menu codes & download branded PDFs',
-                    icon: FileDown,
-                  },
-                ].map((item) => {
+                {(() => {
+                  const perms = resolveManagePermissions(draft.managePermissions);
+                  return [
+                    {
+                      target: { kind: 'header' } as StudioTarget,
+                      title: 'Header, Logo & Phone',
+                      hint: 'Business name, logo, city, Call & WhatsApp',
+                      icon: LayoutTemplate,
+                    },
+                    {
+                      target: { kind: 'controls' } as StudioTarget,
+                      title: 'Guests & Food Filter',
+                      hint: 'Guest counter, Pure Veg, Jain label, language',
+                      icon: SlidersHorizontal,
+                    },
+                    ...(draft.catalogType !== 'bulk' && perms.allowPackages
+                      ? [
+                          {
+                            target: { kind: 'packages' } as StudioTarget,
+                            title: 'Packages & Prices',
+                            hint: 'Names, guest tiers, pick limits, menu sections',
+                            icon: Layers,
+                          },
+                        ]
+                      : []),
+                    ...(perms.allowAddOns
+                      ? [
+                          {
+                            target: { kind: 'addons' } as StudioTarget,
+                            title: 'Add-Ons & Extras',
+                            hint: 'Live counters, crockery, staff & charges',
+                            icon: Pencil,
+                          },
+                        ]
+                      : []),
+                    ...(perms.allowTheme
+                      ? [
+                          {
+                            target: { kind: 'theme' } as StudioTarget,
+                            title: 'Theme & Colors',
+                            hint: 'Change style and brand color in one tap',
+                            icon: Palette,
+                          },
+                        ]
+                      : []),
+                    ...(perms.allowGallery
+                      ? [
+                          {
+                            target: { kind: 'photos' } as StudioTarget,
+                            title: 'Photos',
+                            hint: `${draft.gallery.length} photos added`,
+                            icon: ImageIcon,
+                          },
+                        ]
+                      : []),
+                    ...(perms.allowStaffShare
+                      ? [
+                          {
+                            target: { kind: 'share' } as StudioTarget,
+                            title: 'Share Pre-filled Link',
+                            hint: 'Send a ready link to a customer on WhatsApp',
+                            icon: Share2,
+                          },
+                        ]
+                      : []),
+                    ...(perms.allowCustomerForm
+                      ? [
+                          {
+                            target: { kind: 'customerForm' } as StudioTarget,
+                            title: 'Customer Info Form',
+                            hint: (() => {
+                              const formCfg = resolveCustomerFormConfig(draft);
+                              const activeCount = formCfg.fields.filter((f) => f.enabled).length;
+                              return `${activeCount} fields · ${
+                                formCfg.defaultExpanded ? 'Expanded' : 'Collapsed'
+                              } by default`;
+                            })(),
+                            icon: SlidersHorizontal,
+                          },
+                        ]
+                      : []),
+                    ...(perms.allowGoogleSheet
+                      ? [
+                          {
+                            target: { kind: 'sheets' } as StudioTarget,
+                            title: 'Connect Google Sheet',
+                            hint: draft.sheetWebhookUrl
+                              ? 'Connected — WhatsApp slips auto-sync'
+                              : 'Auto-save every WhatsApp enquiry to your sheet',
+                            icon: FileSpreadsheet,
+                          },
+                        ]
+                      : []),
+                    ...(perms.allowPdfMode
+                      ? [
+                          {
+                            target: { kind: 'submissions' } as StudioTarget,
+                            title: 'Received Slips & PDFs',
+                            hint: 'View submitted menu codes & download branded PDFs',
+                            icon: FileDown,
+                          },
+                        ]
+                      : []),
+                  ];
+                })().map((item) => {
                   const Icon = item.icon;
                   return (
                     <button
@@ -474,7 +506,7 @@ export function LiveSlipStudio({
                   );
                 })}
 
-                {draft.catalogType !== 'bulk' && (
+                {draft.catalogType !== 'bulk' && resolveManagePermissions(draft.managePermissions).allowBulkImport && (
                   <button
                     type="button"
                     onClick={() => handleOpenDishImporter()}

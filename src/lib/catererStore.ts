@@ -24,6 +24,7 @@ import type {
   CustomerInfoField,
   CustomerInfoFieldType,
   GalleryPhoto,
+  ManagePermissions,
   OnboardingRequest,
   PackageDefinition,
 } from '../types/menuslip';
@@ -786,6 +787,25 @@ function sanitizeCustomerFormConfig(
   };
 }
 
+function sanitizeManagePermissions(raw: unknown): ManagePermissions | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return undefined;
+  }
+  const obj = raw as Record<string, unknown>;
+  return {
+    allowDishImages: Boolean(obj.allowDishImages),
+    allowPdfMode: obj.allowPdfMode !== false,
+    allowCustomerForm: obj.allowCustomerForm !== false,
+    allowGoogleSheet: obj.allowGoogleSheet !== false,
+    allowBulkImport: obj.allowBulkImport !== false,
+    allowPackages: obj.allowPackages !== false,
+    allowAddOns: obj.allowAddOns !== false,
+    allowTheme: obj.allowTheme !== false,
+    allowGallery: obj.allowGallery !== false,
+    allowStaffShare: obj.allowStaffShare !== false,
+  };
+}
+
 function sanitizeCustomInfoFields(raw: unknown): CustomerInfoField[] {
   if (!Array.isArray(raw)) return [];
   const validTypes = new Set<CustomerInfoFieldType>(['text', 'tel', 'number', 'select']);
@@ -938,6 +958,9 @@ function sanitizeBusinessForFirestore(biz: CatererBusiness) {
     ...(sanitizeCustomerFormConfig(biz.customerFormConfig)
       ? { customerFormConfig: sanitizeCustomerFormConfig(biz.customerFormConfig) }
       : {}),
+    ...(sanitizeManagePermissions(biz.managePermissions)
+      ? { managePermissions: sanitizeManagePermissions(biz.managePermissions) }
+      : {}),
     isPureVeg: Boolean(biz.isPureVeg),
     dietOptionLabel: (biz.dietOptionLabel ?? '').trim().slice(0, 32),
     defaultGuestCount: sanitizeDefaultGuestCount(biz.defaultGuestCount),
@@ -962,7 +985,7 @@ const ALLOWED_CATERER_DOC_KEYS = new Set([
   'customAccent', 'isPublished', 'gallery', 'galleryCount', 'packages', 'dishes',
   'addOns', 'catalogType', 'allowSplitDietGuests', 'allowMultiSession', 'enablePdfSlip',
   'isPureVeg', 'dietOptionLabel', 'defaultGuestCount', 'lockMinGuests',
-  'slipLanguage', 'slipSections', 'bulkItems', 'sheetWebhookUrl', 'customInfoFields', 'customerFormConfig', 'enableDishImages', 'sectionImages', 'ownerId', 'createdAt', 'updatedAt',
+  'slipLanguage', 'slipSections', 'bulkItems', 'sheetWebhookUrl', 'customInfoFields', 'customerFormConfig', 'managePermissions', 'enableDishImages', 'sectionImages', 'ownerId', 'createdAt', 'updatedAt',
 ]);
 
 async function diagnosePermissionDeniedOnSave(
@@ -1111,6 +1134,9 @@ function normalizeLoadedBusiness(id: string, raw: CatererBusiness): CatererBusin
     customInfoFields: sanitizeCustomInfoFields(raw.customInfoFields),
     ...(sanitizeCustomerFormConfig(raw.customerFormConfig)
       ? { customerFormConfig: sanitizeCustomerFormConfig(raw.customerFormConfig) }
+      : {}),
+    ...(sanitizeManagePermissions(raw.managePermissions)
+      ? { managePermissions: sanitizeManagePermissions(raw.managePermissions) }
       : {}),
     isPureVeg: Boolean(raw.isPureVeg),
     dietOptionLabel:
@@ -1419,6 +1445,9 @@ export async function saveBusinessForAdmin(
         customInfoFields: menuPayload.customInfoFields,
         ...(menuPayload.customerFormConfig
           ? { customerFormConfig: menuPayload.customerFormConfig }
+          : {}),
+        ...(menuPayload.managePermissions
+          ? { managePermissions: menuPayload.managePermissions }
           : {}),
         isPureVeg: menuPayload.isPureVeg,
         dietOptionLabel: menuPayload.dietOptionLabel,
@@ -1951,6 +1980,9 @@ export async function saveBusinessForManager(
       customInfoFields: menuPayload.customInfoFields,
       ...(menuPayload.customerFormConfig
         ? { customerFormConfig: menuPayload.customerFormConfig }
+        : {}),
+      ...(menuPayload.managePermissions
+        ? { managePermissions: menuPayload.managePermissions }
         : {}),
       isPureVeg: menuPayload.isPureVeg,
       dietOptionLabel: menuPayload.dietOptionLabel,
