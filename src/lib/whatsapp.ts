@@ -53,7 +53,9 @@ export function buildStructuredSummary(
     config.packages.find((p) => p.id === selection.packageId) ?? config.packages[0];
   const isHindi = config.slipLanguage === 'hi';
   const showGuests = config.slipSections?.showGuestCount !== false;
-  const showDiet = config.slipSections?.showDietFilter !== false;
+  const showDiet =
+    config.businessType !== 'tent-decor' &&
+    config.slipSections?.showDietFilter !== false;
   const showCustomDishRequest = config.slipSections?.showCustomDishRequest !== false;
   const dietOptionLabel = resolveDietOptionLabel(config, isHindi ? 'जैन' : 'Jain');
 

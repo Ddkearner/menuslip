@@ -29,6 +29,7 @@ import { HeaderBrandingCard } from '../superadmin/HeaderBrandingCard';
 import { HeaderCredentialsEditor } from '../superadmin/HeaderCredentialsEditor';
 import { HeaderCustomButtonsEditor } from '../superadmin/HeaderCustomButtonsEditor';
 import { CustomInfoFieldsEditor } from '../superadmin/CustomInfoFieldsEditor';
+import { UnifiedImageInput } from '../UnifiedImageInput';
 import { StaffPrefillBuilder } from './StaffPrefillBuilder';
 import {
   AddOnsInspector,
@@ -310,6 +311,18 @@ export function PortalInspector({
           }
         />
 
+        {business.businessType === 'tent-decor' && (
+          <div className="border-t border-[#ececef] pt-4">
+            <UnifiedImageInput
+              label="Cover Banner Photo (behind profile header)"
+              value={business.headerBannerUrl ?? ''}
+              onChange={(url) =>
+                onUpdateBusiness((prev) => ({ ...prev, headerBannerUrl: url }))
+              }
+            />
+          </div>
+        )}
+
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div>
             <label className={labelCls}>Call Phone Number</label>
@@ -496,19 +509,23 @@ export function PortalInspector({
               </div>
             </div>
           )}
-          <ToggleRow
-            label="Lock Minimum Guests"
-            hint="Don't let guests go below package minimum"
-            checked={Boolean(business.lockMinGuests)}
-            onChange={(val) =>
-              onUpdateBusiness((prev) => ({ ...prev, lockMinGuests: val }))
-            }
-          />
-          <ToggleRow
-            label="Show Veg / Jain Filter"
-            checked={sections.showDietFilter}
-            onChange={(val) => setSection('showDietFilter', val)}
-          />
+          {business.businessType !== 'tent-decor' && (
+            <>
+              <ToggleRow
+                label="Lock Minimum Guests"
+                hint="Don't let guests go below package minimum"
+                checked={Boolean(business.lockMinGuests)}
+                onChange={(val) =>
+                  onUpdateBusiness((prev) => ({ ...prev, lockMinGuests: val }))
+                }
+              />
+              <ToggleRow
+                label="Show Veg / Jain Filter"
+                checked={sections.showDietFilter}
+                onChange={(val) => setSection('showDietFilter', val)}
+              />
+            </>
+          )}
           {perms.allowDishImages && (
             <ToggleRow
               label="Show Dish & Section Photos"
@@ -519,26 +536,30 @@ export function PortalInspector({
               }
             />
           )}
-          <ToggleRow
-            label="Pure Veg Menu Only"
-            hint="Hides Non-Veg & Egg choices completely"
-            checked={Boolean(business.isPureVeg)}
-            onChange={(val) =>
-              onUpdateBusiness((prev) => ({ ...prev, isPureVeg: val }))
-            }
-          />
-          {!business.isPureVeg && (
-            <ToggleRow
-              label="Split Veg & Non-Veg Guests"
-              hint="Let customers enter separate Veg & Non-Veg counts"
-              checked={Boolean(business.allowSplitDietGuests)}
-              onChange={(val) =>
-                onUpdateBusiness((prev) => ({
-                  ...prev,
-                  allowSplitDietGuests: val,
-                }))
-              }
-            />
+          {business.businessType !== 'tent-decor' && (
+            <>
+              <ToggleRow
+                label="Pure Veg Menu Only"
+                hint="Hides Non-Veg & Egg choices completely"
+                checked={Boolean(business.isPureVeg)}
+                onChange={(val) =>
+                  onUpdateBusiness((prev) => ({ ...prev, isPureVeg: val }))
+                }
+              />
+              {!business.isPureVeg && (
+                <ToggleRow
+                  label="Split Veg & Non-Veg Guests"
+                  hint="Let customers enter separate Veg & Non-Veg counts"
+                  checked={Boolean(business.allowSplitDietGuests)}
+                  onChange={(val) =>
+                    onUpdateBusiness((prev) => ({
+                      ...prev,
+                      allowSplitDietGuests: val,
+                    }))
+                  }
+                />
+              )}
+            </>
           )}
           {business.catalogType === 'hybrid' && (
             <ToggleRow
@@ -549,25 +570,27 @@ export function PortalInspector({
           )}
         </div>
 
-        <div className="border-t border-[#ececef] pt-4">
-          <label className={labelCls}>Special Diet Tab Label</label>
-          <p className="mt-0.5 text-[11.5px] text-[#6e6e73]">
-            Leave empty for &ldquo;Jain&rdquo;. Examples: Marwadi, Sattvik, No Onion-Garlic.
-          </p>
-          <input
-            type="text"
-            maxLength={32}
-            placeholder="Jain"
-            value={business.dietOptionLabel ?? ''}
-            onChange={(e) =>
-              onUpdateBusiness((prev) => ({
-                ...prev,
-                dietOptionLabel: e.target.value,
-              }))
-            }
-            className={inputCls}
-          />
-        </div>
+        {business.businessType !== 'tent-decor' && (
+          <div className="border-t border-[#ececef] pt-4">
+            <label className={labelCls}>Special Diet Tab Label</label>
+            <p className="mt-0.5 text-[11.5px] text-[#6e6e73]">
+              Leave empty for &ldquo;Jain&rdquo;. Examples: Marwadi, Sattvik, No Onion-Garlic.
+            </p>
+            <input
+              type="text"
+              maxLength={32}
+              placeholder="Jain"
+              value={business.dietOptionLabel ?? ''}
+              onChange={(e) =>
+                onUpdateBusiness((prev) => ({
+                  ...prev,
+                  dietOptionLabel: e.target.value,
+                }))
+              }
+              className={inputCls}
+            />
+          </div>
+        )}
 
         <div className="border-t border-[#ececef] pt-4">
           <span className={labelCls}>Slip Language</span>

@@ -368,6 +368,9 @@ export function TentBusinessImportModal({
       businessType: 'tent-decor',
       brandName,
       city,
+      serviceWindowNote: '',
+      disclaimer:
+        'This is an inquiry selection. Final availability, setup details, and pricing are confirmed on call.',
       whatsappNumber,
       displayPhone,
       headerTagline:
@@ -406,6 +409,8 @@ export function TentBusinessImportModal({
       sectionImages,
       gallery,
       galleryCount: gallery.length,
+      packages: [],
+      addOns: [],
       bulkItems,
       dishes: [],
       customInfoFields,
