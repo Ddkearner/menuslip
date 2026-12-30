@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
   Calendar,
+  ChevronLeft,
   ChevronRight,
   Image,
   Info,
@@ -66,9 +67,19 @@ export function SlipHeaderAndEvent({
   const strings = getSlipStrings(config.slipLanguage);
   const [guestInput, setGuestInput] = useState(String(context.guestCount));
   const [logoFailed, setLogoFailed] = useState(false);
-  const [bannerFailed, setBannerFailed] = useState(false);
+  const [failedHeroUrls, setFailedHeroUrls] = useState<Record<string, true>>({});
+  const [slideIndex, setSlideIndex] = useState(0);
   const [credentialsOpen, setCredentialsOpen] = useState(false);
   const isTentDecor = config.businessType === 'tent-decor';
+
+  const heroSlides = Array.from(
+    new Set(
+      [
+        (config.headerBannerUrl ?? '').trim(),
+        ...config.gallery.map((g) => g.src.trim()),
+      ].filter((u) => u.length > 0 && !failedHeroUrls[u])
+    )
+  );
 
   useEffect(() => {
     setGuestInput(String(context.guestCount));
@@ -79,8 +90,16 @@ export function SlipHeaderAndEvent({
   }, [config.brandLogoUrl]);
 
   useEffect(() => {
-    setBannerFailed(false);
-  }, [config.headerBannerUrl]);
+    setSlideIndex(0);
+  }, [heroSlides.length]);
+
+  useEffect(() => {
+    if (heroSlides.length <= 1) return;
+    const timer = window.setInterval(() => {
+      setSlideIndex((prev) => (prev + 1) % heroSlides.length);
+    }, 5000);
+    return () => window.clearInterval(timer);
+  }, [heroSlides.length]);
 
   const effectiveMinGuests =
     config.lockMinGuests && !estimate.bulkOrderMode
@@ -379,8 +398,11 @@ export function SlipHeaderAndEvent({
           </div>
         );
 
-        const bannerUrl = (config.headerBannerUrl ?? '').trim();
-        const showBanner = Boolean(bannerUrl) && !bannerFailed;
+        const activeHeroUrl =
+          heroSlides.length > 0
+            ? heroSlides[slideIndex % heroSlides.length]
+            : '';
+        const showHeroSlider = Boolean(activeHeroUrl);
 
         return (
         <div
@@ -394,7 +416,7 @@ export function SlipHeaderAndEvent({
               : undefined
           }
           className={`relative border-b border-[var(--slip-border)] bg-[var(--slip-surface)] ${
-            showBanner || isTentDecor ? 'overflow-hidden' : ''
+            showHeroSlider ? 'overflow-hidden' : ''
           } ${
             editHooks
               ? `cursor-pointer transition-all ${
@@ -405,24 +427,84 @@ export function SlipHeaderAndEvent({
               : ''
           }`}
         >
-          {(showBanner || isTentDecor) && (
-            <div className="relative h-[128px] w-full bg-gradient-to-br from-[var(--accent)]/25 via-[var(--accent)]/10 to-[var(--slip-highlight)]">
-              {showBanner && (
+          {showHeroSlider && (
+            <div className="relative h-[180px] sm:h-[210px] w-full bg-[var(--slip-highlight)]">
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onOpenPhotos();
+                }}
+                aria-label="Open work proof gallery"
+                className="block h-full w-full cursor-pointer"
+              >
                 <img
-                  src={bannerUrl}
-                  alt=""
+                  src={activeHeroUrl}
+                  alt={`${config.brandName} work sample`}
                   referrerPolicy="no-referrer"
-                  onError={() => setBannerFailed(true)}
+                  onError={() =>
+                    setFailedHeroUrls((prev) => ({
+                      ...prev,
+                      [activeHeroUrl]: true,
+                    }))
+                  }
                   className="h-full w-full object-cover"
                 />
+              </button>
+
+              {heroSlides.length > 1 && (
+                <>
+                  <button
+                    type="button"
+                    aria-label="Previous work photo"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setSlideIndex(
+                        (prev) => (prev - 1 + heroSlides.length) % heroSlides.length
+                      );
+                    }}
+                    className="absolute left-2 top-1/2 -translate-y-1/2 flex h-7 w-7 items-center justify-center rounded-full bg-white/90 text-[#1d1d1f] border border-black/10 hover:bg-white cursor-pointer"
+                  >
+                    <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Next work photo"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setSlideIndex((prev) => (prev + 1) % heroSlides.length);
+                    }}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 flex h-7 w-7 items-center justify-center rounded-full bg-white/90 text-[#1d1d1f] border border-black/10 hover:bg-white cursor-pointer"
+                  >
+                    <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                  </button>
+
+                  <div className="absolute bottom-2 left-1/2 -translate-x-1/2 flex items-center gap-1.5 rounded-full bg-white/90 px-2 py-1 border border-black/10">
+                    {heroSlides.slice(0, 8).map((u, idx) => (
+                      <button
+                        key={u}
+                        type="button"
+                        aria-label={`Show photo ${idx + 1}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setSlideIndex(idx);
+                        }}
+                        className={`h-1.5 rounded-full transition-all cursor-pointer ${
+                          idx === slideIndex % heroSlides.length
+                            ? 'w-4 bg-[var(--accent)]'
+                            : 'w-1.5 bg-[#1d1d1f]/30'
+                        }`}
+                      />
+                    ))}
+                  </div>
+                </>
               )}
-              <div className="pointer-events-none absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-black/35 to-transparent" />
             </div>
           )}
 
           <div
             className={`px-4 ${
-              showBanner || isTentDecor
+              showHeroSlider
                 ? 'pt-3 pb-3.5'
                 : editHooks
                   ? 'pt-6 pb-3.5'
@@ -524,42 +606,6 @@ export function SlipHeaderAndEvent({
                 <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
               </span>
             </button>
-          )}
-
-          {isTentDecor && config.gallery.length > 0 && (
-            <div className="border-t border-[var(--slip-divider)] pt-3 space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 text-[11.5px] font-semibold uppercase tracking-[0.04em] text-[var(--ink-secondary)]">
-                  <ShieldCheck className="h-3.5 w-3.5 text-[var(--accent)]" aria-hidden="true" />
-                  <span>Work Proof &amp; Recent Setups</span>
-                </span>
-                <button
-                  type="button"
-                  onClick={onOpenPhotos}
-                  className="text-[12px] font-semibold text-[var(--accent)] hover:underline cursor-pointer"
-                >
-                  View all ({config.gallery.length})
-                </button>
-              </div>
-              <div className="grid grid-cols-3 gap-1.5">
-                {config.gallery.slice(0, 6).map((photo) => (
-                  <button
-                    key={photo.id}
-                    type="button"
-                    onClick={onOpenPhotos}
-                    className="aspect-[4/3] w-full overflow-hidden rounded-[8px] border border-[var(--slip-border)] bg-[var(--slip-highlight)] cursor-pointer"
-                  >
-                    <img
-                      src={photo.src}
-                      alt=""
-                      loading="lazy"
-                      referrerPolicy="no-referrer"
-                      className="h-full w-full object-cover"
-                    />
-                  </button>
-                ))}
-              </div>
-            </div>
           )}
           </div>
         </div>

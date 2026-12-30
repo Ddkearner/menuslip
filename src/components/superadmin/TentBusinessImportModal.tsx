@@ -18,70 +18,54 @@ interface TentBusinessImportModalProps {
   onClose: () => void;
 }
 
-const TENT_BUSINESS_AI_PROMPT = `You are a Tent, Pandal & Event Decoration catalog builder. Convert the attached Challan Book, rate card, WhatsApp list, website, or notes into ONE valid JSON object for MenuSlip (Tent & Decor mode).
+const TENT_BUSINESS_AI_PROMPT = `You are a Tent, Pandal & Event Decoration JSON generator for MenuSlip.
+I will send you details of a Tent / Event Decoration business (Challan Book photo, rate card, WhatsApp list, website, or raw notes). Convert ONLY the business details I give you into ONE valid JSON object matching this exact schema.
 
 RULES:
-1. Return ONLY valid JSON — no prose, no explanation.
-2. Support ALL Tent & Decor categories: Tent & Pandal (with size variants like 40x40, 60x60, 90x90), German Hanger, Furniture & Seating (Chairs, VIP Chairs, Sofa, Coffee Table, Golden Chair, Takhat Posh), Tables & Counters, Lighting & Chandeliers, Gen Set & Power, Cooling (Cooler, Jumbo Fan, Mist Fan), Entry Gate & Passage, Stage & Backdrop, Wedding Mandap, Haldi & Mehendi Decor, Floral Work.
-3. For image URLs (headerBannerUrl, sectionImages, items[].imageUrl, gallery), use ONLY direct, hotlink-friendly public image URLs (Wikimedia Commons upload.wikimedia.org, Unsplash images.unsplash.com, Pexels images.pexels.com, Pixabay). Avoid blogs/Pinterest/Instagram.
-4. Put customer inquiry fields (like Customer Name, Mobile, Event Address, Tent Colour, Carpet Colour, Event Date, Notes) in "customerFormConfig.fields".
+1. Return ONLY valid JSON — no prose, no markdown explanation.
+2. Do NOT include image URLs or placeholder images (images are added separately later if needed).
+3. Put all items into "items" grouped cleanly by "category" (e.g. Tent & Pandal, German Hanger, Furniture & Seating, Tables & Counters, Lighting & Sound, Gen Set & Power, Cooling, Stage & Backdrop, Mandap & Floral, Entry Gate, etc. — use whatever categories fit the business).
+4. If an item has multiple sizes/options (e.g. 40x40, 60x60, 90x90 or 2-Seater / 3-Seater), put them in "variants".
+5. If prices are not given, set "rate": 0 and "operatingMode": "C" (or "priceLabel": "On Request"). If prices are given, set "operatingMode": "A".
+6. In "customerFormConfig.fields", include ONLY the inquiry fields this business needs from customers (using "builtin" ids: date, location, mealSlot, occasion, notes; and "custom" ids like cf-name, cf-phone, plus any business-specific fields from their challan/form).
 
-EXACT JSON FORMAT:
+EXACT JSON SCHEMA:
 {
   "businessType": "tent-decor",
-  "brandName": "Radha Krishna Tent Service",
-  "city": "Mandi",
-  "whatsappNumber": "+91 9876543210",
-  "displayPhone": "+91 9876543210",
-  "headerTagline": "Wedding Mandaps · German Hangers · Royal Lighting & Furniture",
-  "headerBannerUrl": "https://images.unsplash.com/...",
+  "brandName": "<Business Name>",
+  "city": "<City>",
+  "whatsappNumber": "<+91 ...>",
+  "displayPhone": "<+91 ...>",
+  "headerTagline": "<Short 1-line specialty summary>",
   "operatingMode": "C",
   "themePreset": "royal",
-  "gallery": [
-    "https://images.unsplash.com/..."
-  ],
-  "sectionImages": {
-    "Tent & Pandal": "https://images.unsplash.com/...",
-    "Furniture & Seating": "https://images.unsplash.com/..."
-  },
   "customerFormConfig": {
     "defaultExpanded": true,
-    "sectionTitle": "Event & Tent Details",
+    "sectionTitle": "Event & Setup Details",
     "fields": [
       { "id": "cf-name", "kind": "custom", "label": "Customer Name", "type": "text", "enabled": true, "required": true },
       { "id": "cf-phone", "kind": "custom", "label": "Mobile Number", "type": "tel", "enabled": true, "required": true },
       { "id": "date", "kind": "builtin", "label": "Event Date", "enabled": true, "required": true },
       { "id": "location", "kind": "builtin", "label": "Event Address / Venue", "enabled": true, "required": true },
-      { "id": "cf-tent-color", "kind": "custom", "label": "Tent Colour", "type": "text", "placeholder": "e.g. Pista, Fawn, Red-Gold", "enabled": true, "required": false },
-      { "id": "cf-carpet-color", "kind": "custom", "label": "Carpet Colour", "type": "text", "placeholder": "e.g. Red, Green, Maroon", "enabled": true, "required": false },
-      { "id": "notes", "kind": "builtin", "label": "Special Instructions / Notes", "enabled": true, "required": false }
+      { "id": "notes", "kind": "builtin", "label": "Notes / Requirements", "enabled": true, "required": false }
     ]
   },
   "items": [
     {
-      "category": "Tent & Pandal",
-      "name": "Main Waterproof Pandal",
-      "unitLabel": "setup",
+      "category": "<Category Name>",
+      "name": "<Item or Design Name>",
+      "unitLabel": "<setup | piece | day | sq.ft>",
       "rate": 0,
-      "priceLabel": "On Request",
+      "priceLabel": "",
       "variants": [
-        { "label": "40x40 ft", "rate": 0, "priceLabel": "On Request" },
-        { "label": "60x60 ft", "rate": 0, "priceLabel": "On Request" },
-        { "label": "90x90 ft", "rate": 0, "priceLabel": "On Request" }
+        { "label": "<Size or Option>", "rate": 0, "priceLabel": "" }
       ],
-      "note": "Includes ceiling drapes & side walls",
-      "imageUrl": "https://images.unsplash.com/..."
-    },
-    {
-      "category": "Furniture & Seating",
-      "name": "VIP Chair",
-      "unitLabel": "piece",
-      "rate": 0,
-      "note": "Cushioned banquet / VIP seating",
-      "imageUrl": "https://images.unsplash.com/..."
+      "note": "<Optional short note>"
     }
   ]
-}`;
+}
+
+Wait for my business details and reply with ONLY the JSON.`;
 
 function extractJsonText(raw: string): string {
   const trimmed = raw.trim();
@@ -385,7 +369,7 @@ export function TentBusinessImportModal({
           ? (data.themePreset as CatererBusiness['themePreset'])
           : 'royal',
       catalogType: 'bulk',
-      enableDishImages: true,
+      enableDishImages: false,
       isPureVeg: false,
       allowSplitDietGuests: false,
       slipSections: {
