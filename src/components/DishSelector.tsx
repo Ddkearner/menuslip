@@ -163,6 +163,11 @@ export function DishSelector({
   };
 
   const dietOptionLabel = resolveDietOptionLabel(config, strings.jain);
+  const [brokenUrls, setBrokenUrls] = useState<Record<string, true>>({});
+  const markBrokenUrl = (url: string) => {
+    if (!url) return;
+    setBrokenUrls((prev) => (prev[url] ? prev : { ...prev, [url]: true }));
+  };
 
   const visibleSlots = useMemo(
     () =>
@@ -317,8 +322,12 @@ export function DishSelector({
             const breakdown = slotBreakdownMap.get(slot.categoryId);
             const selectedCount = breakdown?.selectedDishes.length ?? 0;
             const isCompactMultiSlot = !config.enableDishImages && slotsWithMatches.length > 5;
-            const sectionThumbUrl =
+            const rawSectionThumbUrl =
               (slot.imageUrl || config.sectionImages?.[slot.categoryId] || '').trim();
+            const sectionThumbUrl =
+              rawSectionThumbUrl && !brokenUrls[rawSectionThumbUrl]
+                ? rawSectionThumbUrl
+                : '';
             const unlimited = isUnlimitedSlotLimit(slot.limit);
             const numericLimit = unlimited ? 0 : Math.max(1, Math.round(slot.limit as number));
             const isSlotFull = !unlimited && selectedCount >= numericLimit;
@@ -372,6 +381,8 @@ export function DishSelector({
                         alt=""
                         loading="lazy"
                         decoding="async"
+                        referrerPolicy="no-referrer"
+                        onError={() => markBrokenUrl(sectionThumbUrl)}
                         className="h-[36px] w-[36px] shrink-0 rounded-[8px] border border-white/30 object-cover bg-white"
                       />
                     )}
@@ -511,7 +522,11 @@ export function DishSelector({
                           isSlotFull &&
                           !isSelected;
 
-                        const dishThumbUrl = (dish.imageUrl ?? '').trim();
+                        const rawDishThumbUrl = (dish.imageUrl ?? '').trim();
+                        const dishThumbUrl =
+                          rawDishThumbUrl && !brokenUrls[rawDishThumbUrl]
+                            ? rawDishThumbUrl
+                            : sectionThumbUrl;
                         const showSwiggyLayout = Boolean(config.enableDishImages);
 
                         if (showSwiggyLayout) {
@@ -591,6 +606,8 @@ export function DishSelector({
                                         alt=""
                                         loading="lazy"
                                         decoding="async"
+                                        referrerPolicy="no-referrer"
+                                        onError={() => markBrokenUrl(dishThumbUrl)}
                                         className="h-[44px] w-[44px] rounded-[8px] border border-[var(--slip-border)] object-cover"
                                       />
                                     )}
@@ -609,9 +626,11 @@ export function DishSelector({
                                   <div className="relative shrink-0 pb-2">
                                     <img
                                       src={dishThumbUrl}
-                                      alt={dish.name}
+                                      alt=""
                                       loading="lazy"
                                       decoding="async"
+                                      referrerPolicy="no-referrer"
+                                      onError={() => markBrokenUrl(dishThumbUrl)}
                                       className="h-[72px] w-[72px] rounded-[10px] border border-[var(--slip-border)] object-cover bg-[var(--slip-highlight)]"
                                     />
                                     <span

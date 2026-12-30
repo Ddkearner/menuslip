@@ -83,6 +83,11 @@ export function BulkItemSelector({
   const [showSearch, setShowSearch] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [collapsedCategories, setCollapsedCategories] = useState<Set<string>>(() => new Set());
+  const [brokenUrls, setBrokenUrls] = useState<Record<string, true>>({});
+  const markBrokenUrl = (url: string) => {
+    if (!url) return;
+    setBrokenUrls((prev) => (prev[url] ? prev : { ...prev, [url]: true }));
+  };
 
   const items = config.bulkItems ?? [];
   const normalizedQuery = searchQuery.trim().toLowerCase();
@@ -283,7 +288,11 @@ export function BulkItemSelector({
                 ? !collapsedCategories.has(category)
                 : openCategory === category);
 
-            const sectionThumbUrl = (config.sectionImages?.[category] ?? '').trim();
+            const rawSectionThumbUrl = (config.sectionImages?.[category] ?? '').trim();
+          const sectionThumbUrl =
+            rawSectionThumbUrl && !brokenUrls[rawSectionThumbUrl]
+              ? rawSectionThumbUrl
+              : '';
 
             return (
               <div key={category}>
@@ -304,6 +313,8 @@ export function BulkItemSelector({
                         alt=""
                         loading="lazy"
                         decoding="async"
+                        referrerPolicy="no-referrer"
+                        onError={() => markBrokenUrl(sectionThumbUrl)}
                         className="h-[36px] w-[36px] shrink-0 rounded-[8px] border border-white/30 object-cover bg-white"
                       />
                     )}
@@ -574,15 +585,19 @@ export function BulkItemSelector({
                           </div>
 
                           <div className="flex items-center gap-2.5 shrink-0 pt-0.5">
-                            {config.enableDishImages && item.imageUrl && (
-                              <img
-                                src={item.imageUrl}
-                                alt={item.name}
-                                loading="lazy"
-                                decoding="async"
-                                className="h-[64px] w-[64px] rounded-[10px] border border-[var(--slip-border)] object-cover bg-[var(--slip-highlight)]"
-                              />
-                            )}
+                            {config.enableDishImages &&
+                              item.imageUrl &&
+                              !brokenUrls[item.imageUrl.trim()] && (
+                                <img
+                                  src={item.imageUrl.trim()}
+                                  alt=""
+                                  loading="lazy"
+                                  decoding="async"
+                                  referrerPolicy="no-referrer"
+                                  onError={() => markBrokenUrl(item.imageUrl!.trim())}
+                                  className="h-[64px] w-[64px] rounded-[10px] border border-[var(--slip-border)] object-cover bg-[var(--slip-highlight)]"
+                                />
+                              )}
                             {editHooks ? (
                               <div className="flex items-center gap-2">
                                 {priceText && (

@@ -1,17 +1,20 @@
 import { useMemo, useState } from 'react';
-import { Check, Copy, Image as ImageIcon, Sparkles, X } from 'lucide-react';
+import { AlertTriangle, Check, Copy, Image as ImageIcon, Loader2, Sparkles, X } from 'lucide-react';
 import type { CatererBusiness } from '../../types/menuslip';
 
 interface ImageImporterModalProps {
   open: boolean;
   business: CatererBusiness;
-  onApply: (patch: {
-    sectionImages: Record<string, string>;
-    updatedDishes?: CatererBusiness['dishes'];
-    updatedBulkItems?: CatererBusiness['bulkItems'];
-    updatedPackages?: CatererBusiness['packages'];
-    enableDishImages?: boolean;
-  }, summary: string) => void;
+  onApply: (
+    patch: {
+      sectionImages: Record<string, string>;
+      updatedDishes?: CatererBusiness['dishes'];
+      updatedBulkItems?: CatererBusiness['bulkItems'];
+      updatedPackages?: CatererBusiness['packages'];
+      enableDishImages?: boolean;
+    },
+    summary: string
+  ) => void;
   onClose: () => void;
 }
 
@@ -19,6 +22,12 @@ interface SectionEntry {
   key: string;
   label: string;
   itemCount: number;
+}
+
+interface FailedImageEntry {
+  kind: 'section' | 'dish';
+  name: string;
+  url: string;
 }
 
 function normalizeMatchKey(value: string): string {
@@ -38,6 +47,32 @@ function isValidHttpUrl(val: unknown): val is string {
   return /^https?:\/\/.+/i.test(t) && t.length <= 2048;
 }
 
+function verifyImageUrlInBrowser(url: string, timeoutMs = 4500): Promise<boolean> {
+  return new Promise((resolve) => {
+    let settled = false;
+    const img = new Image();
+    img.referrerPolicy = 'no-referrer';
+    const timer = window.setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      resolve(false);
+    }, timeoutMs);
+    img.onload = () => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timer);
+      resolve(img.naturalWidth > 0);
+    };
+    img.onerror = () => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timer);
+      resolve(false);
+    };
+    img.src = url;
+  });
+}
+
 export function ImageImporterModal({
   open,
   business,
@@ -47,13 +82,15 @@ export function ImageImporterModal({
   const [promptMode, setPromptMode] = useState<'sections' | 'sections-and-dishes'>('sections');
   const [jsonInput, setJsonInput] = useState('');
   const [copiedPrompt, setCopiedPrompt] = useState(false);
+  const [copiedFixPrompt, setCopiedFixPrompt] = useState(false);
   const [autoEnablePhotos, setAutoEnablePhotos] = useState(!business.enableDishImages);
+  const [verifying, setVerifying] = useState(false);
+  const [failedEntries, setFailedEntries] = useState<FailedImageEntry[]>([]);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const sections = useMemo<SectionEntry[]>(() => {
     const map = new Map<string, SectionEntry>();
 
-    // 1. Package slots (primary category IDs & labels)
     for (const pkg of business.packages) {
       for (const slot of pkg.slots) {
         const key = slot.categoryId;
@@ -64,7 +101,6 @@ export function ImageImporterModal({
       }
     }
 
-    // 2. Dish categories
     for (const dish of business.dishes) {
       const key = dish.categoryId;
       const existing = map.get(key);
@@ -75,7 +111,6 @@ export function ImageImporterModal({
       }
     }
 
-    // 3. Bulk catalog categories (if bulk/hybrid)
     for (const item of business.bulkItems ?? []) {
       const cat = item.category.trim() || 'Menu Items';
       const existing = map.get(cat);
@@ -93,14 +128,15 @@ export function ImageImporterModal({
     const sectionList = sections.map((s, idx) => `${idx + 1}. ${s.label}`).join('\n');
     const exampleSections = sections
       .slice(0, 3)
-      .map((s) => `    "${s.label}": "https://example.com/direct-image.jpg"`)
+      .map((s) => `    "${s.label}": "https://upload.wikimedia.org/..."`)
       .join(',\n');
 
     if (promptMode === 'sections') {
       return `Search Google / the web for direct, working, high-resolution, publicly accessible food/catering image URLs for each menu section below for an Indian catering menu (${business.brandName || 'Catering'}).
 
 RULES:
-- Return ONLY direct image URLs (e.g. ending in .jpg, .jpeg, .png, .webp, or direct Unsplash/Wikimedia/CDN image links that render in an <img> tag).
+- Prefer open, hotlink-friendly CDNs (Wikimedia Commons, Unsplash images.unsplash.com, Pexels images.pexels.com, Pixabay, Cloudinary). Avoid random food blogs that block hotlinking.
+- Return ONLY direct image URLs (ending in .jpg, .jpeg, .png, .webp, or direct CDN image links that render in an <img> tag).
 - Do NOT return Google search redirect links (google.com/url), webpage links, Pinterest, Instagram, or watermarked stock previews.
 - Reply with ONLY valid JSON — no explanation, no extra text.
 
@@ -110,7 +146,7 @@ ${sectionList || '1. Starters\n2. Main Course'}
 EXACT JSON FORMAT:
 {
   "sections": {
-${exampleSections || '    "Starters": "https://example.com/starters.jpg"'}
+${exampleSections || '    "Starters": "https://images.unsplash.com/..."'}
   }
 }`;
     }
@@ -123,6 +159,7 @@ ${exampleSections || '    "Starters": "https://example.com/starters.jpg"'}
     return `Search Google / the web for direct, working, high-resolution, publicly accessible food/catering image URLs for the sections and dishes below (${business.brandName || 'Catering'}).
 
 RULES:
+- Prefer open, hotlink-friendly CDNs (Wikimedia Commons, Unsplash images.unsplash.com, Pexels images.pexels.com, Pixabay). Avoid random blogs that block <img> hotlinking.
 - Return ONLY direct image URLs (ending in .jpg, .jpeg, .png, .webp, or direct CDN image links that render in an <img> tag).
 - Do NOT return google.com/url links, webpage links, Pinterest, Instagram, or watermarked previews.
 - Reply with ONLY valid JSON — no explanation, no extra text.
@@ -136,10 +173,10 @@ ${dishNames.map((n, i) => `${i + 1}. ${n}`).join('\n') || '1. Paneer Tikka'}
 EXACT JSON FORMAT:
 {
   "sections": {
-${exampleSections || '    "Starters": "https://example.com/starters.jpg"'}
+${exampleSections || '    "Starters": "https://images.unsplash.com/..."'}
   },
   "dishes": {
-    "${dishNames[0] || 'Paneer Tikka'}": "https://example.com/paneer-tikka.jpg"
+    "${dishNames[0] || 'Paneer Tikka'}": "https://upload.wikimedia.org/..."
   }
 }`;
   }, [sections, promptMode, business.brandName, business.dishes, business.bulkItems]);
@@ -164,18 +201,20 @@ ${exampleSections || '    "Starters": "https://example.com/starters.jpg"'}
           ? (obj.dishes as Record<string, unknown>)
           : {};
 
-      const sectionLookup = new Map<string, string>();
+      const sectionLookup = new Map<string, SectionEntry>();
       for (const s of sections) {
-        sectionLookup.set(normalizeMatchKey(s.key), s.key);
-        sectionLookup.set(normalizeMatchKey(s.label), s.key);
+        sectionLookup.set(normalizeMatchKey(s.key), s);
+        sectionLookup.set(normalizeMatchKey(s.label), s);
       }
 
       const matchedSections: Record<string, string> = {};
+      const matchedSectionLabels: Record<string, string> = {};
       for (const [k, v] of Object.entries(rawSections)) {
         if (!isValidHttpUrl(v)) continue;
-        const targetKey = sectionLookup.get(normalizeMatchKey(k));
-        if (targetKey) {
-          matchedSections[targetKey] = v.trim();
+        const entry = sectionLookup.get(normalizeMatchKey(k));
+        if (entry) {
+          matchedSections[entry.key] = v.trim();
+          matchedSectionLabels[entry.key] = entry.label;
         }
       }
 
@@ -185,19 +224,30 @@ ${exampleSections || '    "Starters": "https://example.com/starters.jpg"'}
         dishLookup.set(normalizeMatchKey(k), v.trim());
       }
 
-      let matchedDishCount = 0;
+      const matchedDishNames: Array<{ name: string; url: string }> = [];
+      const seenDishNames = new Set<string>();
       for (const d of business.dishes) {
-        if (dishLookup.has(normalizeMatchKey(d.name))) matchedDishCount += 1;
+        const url = dishLookup.get(normalizeMatchKey(d.name));
+        if (url && !seenDishNames.has(d.name)) {
+          seenDishNames.add(d.name);
+          matchedDishNames.push({ name: d.name, url });
+        }
       }
       for (const b of business.bulkItems ?? []) {
-        if (dishLookup.has(normalizeMatchKey(b.name))) matchedDishCount += 1;
+        const url = dishLookup.get(normalizeMatchKey(b.name));
+        if (url && !seenDishNames.has(b.name)) {
+          seenDishNames.add(b.name);
+          matchedDishNames.push({ name: b.name, url });
+        }
       }
 
       return {
         matchedSections,
+        matchedSectionLabels,
         sectionCount: Object.keys(matchedSections).length,
         dishLookup,
-        matchedDishCount,
+        matchedDishNames,
+        matchedDishCount: matchedDishNames.length,
       };
     } catch {
       return { error: 'Invalid JSON syntax. Paste only the JSON block from AI.' };
@@ -216,48 +266,131 @@ ${exampleSections || '    "Starters": "https://example.com/starters.jpg"'}
     }
   };
 
-  const handleImport = () => {
+  const handleCopyFixPrompt = async () => {
+    if (failedEntries.length === 0) return;
+    const failedSections = failedEntries.filter((f) => f.kind === 'section').map((f) => f.name);
+    const failedDishes = failedEntries.filter((f) => f.kind === 'dish').map((f) => f.name);
+
+    const fixPrompt = `The previous image URLs for the items below failed to load or blocked hotlinking.
+Find NEW, direct, hotlink-friendly image URLs ONLY from Wikimedia Commons (upload.wikimedia.org), Unsplash (images.unsplash.com), Pexels (images.pexels.com), or Pixabay — do NOT use food blogs or the old URLs.
+Reply with ONLY valid JSON in the exact format below:
+${failedSections.length > 0 ? `\nSECTIONS:\n${failedSections.map((n, i) => `${i + 1}. ${n}`).join('\n')}` : ''}
+${failedDishes.length > 0 ? `\nDISHES:\n${failedDishes.map((n, i) => `${i + 1}. ${n}`).join('\n')}` : ''}
+
+JSON FORMAT:
+{
+${failedSections.length > 0 ? `  "sections": {\n    "${failedSections[0]}": "https://upload.wikimedia.org/..."\n  }${failedDishes.length > 0 ? ',' : ''}` : ''}
+${failedDishes.length > 0 ? `  "dishes": {\n    "${failedDishes[0]}": "https://upload.wikimedia.org/..."\n  }` : ''}
+}`;
+
+    try {
+      await navigator.clipboard.writeText(fixPrompt);
+      setCopiedFixPrompt(true);
+      setTimeout(() => setCopiedFixPrompt(false), 2500);
+    } catch {
+      // Clipboard fallback ignored
+    }
+  };
+
+  const handleVerifyAndImport = async () => {
     if (!parsedPreview || 'error' in parsedPreview) {
       setErrorMsg(parsedPreview?.error ?? 'Paste valid JSON first.');
       return;
     }
     if (parsedPreview.sectionCount === 0 && parsedPreview.matchedDishCount === 0) {
-      setErrorMsg('No section or dish names matched your menu. Check the section names in JSON.');
+      setErrorMsg('No section or dish names matched your menu. Check the names in JSON.');
+      return;
+    }
+
+    setVerifying(true);
+    setErrorMsg(null);
+    setFailedEntries([]);
+
+    // Verify all unique URLs in parallel in the browser
+    const uniqueUrls = Array.from(
+      new Set([
+        ...Object.values(parsedPreview.matchedSections),
+        ...parsedPreview.matchedDishNames.map((d) => d.url),
+      ])
+    );
+
+    const urlStatus = new Map<string, boolean>();
+    await Promise.all(
+      uniqueUrls.map(async (url) => {
+        const ok = await verifyImageUrlInBrowser(url);
+        urlStatus.set(url, ok);
+      })
+    );
+
+    const workingSections: Record<string, string> = {};
+    const brokenList: FailedImageEntry[] = [];
+
+    for (const [key, url] of Object.entries(parsedPreview.matchedSections)) {
+      if (urlStatus.get(url)) {
+        workingSections[key] = url;
+      } else {
+        brokenList.push({
+          kind: 'section',
+          name: parsedPreview.matchedSectionLabels[key] || key,
+          url,
+        });
+      }
+    }
+
+    const workingDishUrls = new Map<string, string>();
+    for (const d of parsedPreview.matchedDishNames) {
+      if (urlStatus.get(d.url)) {
+        workingDishUrls.set(normalizeMatchKey(d.name), d.url);
+      } else {
+        brokenList.push({ kind: 'dish', name: d.name, url: d.url });
+      }
+    }
+
+    setVerifying(false);
+
+    const workingSectionCount = Object.keys(workingSections).length;
+    const workingDishCount = workingDishUrls.size;
+
+    if (workingSectionCount === 0 && workingDishCount === 0) {
+      setFailedEntries(brokenList);
+      setErrorMsg(
+        `All ${brokenList.length} image URLs failed to load or blocked hotlinking. Use "Copy Fix Prompt" below to replace them automatically.`
+      );
       return;
     }
 
     const nextSectionImages: Record<string, string> = {
       ...(business.sectionImages ?? {}),
-      ...parsedPreview.matchedSections,
+      ...workingSections,
     };
 
     const updatedPackages = business.packages.map((pkg) => ({
       ...pkg,
       slots: pkg.slots.map((slot) => {
-        const matched = parsedPreview.matchedSections[slot.categoryId];
+        const matched = workingSections[slot.categoryId];
         return matched ? { ...slot, imageUrl: matched } : slot;
       }),
     }));
 
     const updatedDishes =
-      parsedPreview.matchedDishCount > 0
+      workingDishCount > 0
         ? business.dishes.map((d) => {
-            const url = parsedPreview.dishLookup.get(normalizeMatchKey(d.name));
+            const url = workingDishUrls.get(normalizeMatchKey(d.name));
             return url ? { ...d, imageUrl: url } : d;
           })
         : undefined;
 
     const updatedBulkItems =
-      parsedPreview.matchedDishCount > 0 && business.bulkItems
+      workingDishCount > 0 && business.bulkItems
         ? business.bulkItems.map((b) => {
-            const url = parsedPreview.dishLookup.get(normalizeMatchKey(b.name));
+            const url = workingDishUrls.get(normalizeMatchKey(b.name));
             return url ? { ...b, imageUrl: url } : b;
           })
         : undefined;
 
     const parts: string[] = [];
-    if (parsedPreview.sectionCount > 0) parts.push(`${parsedPreview.sectionCount} section images`);
-    if (parsedPreview.matchedDishCount > 0) parts.push(`${parsedPreview.matchedDishCount} dish images`);
+    if (workingSectionCount > 0) parts.push(`${workingSectionCount} section images`);
+    if (workingDishCount > 0) parts.push(`${workingDishCount} dish images`);
 
     onApply(
       {
@@ -269,6 +402,17 @@ ${exampleSections || '    "Starters": "https://example.com/starters.jpg"'}
       },
       `Attached ${parts.join(' & ')}`
     );
+
+    if (brokenList.length > 0) {
+      // Keep modal open with ONLY the broken items ready for 1-click Fix Prompt!
+      setFailedEntries(brokenList);
+      setJsonInput('');
+      setErrorMsg(
+        `Attached ${parts.join(' & ')}! ${brokenList.length} broken URL(s) were skipped — click "Copy Fix Prompt" below to get working links for those.`
+      );
+      return;
+    }
+
     setJsonInput('');
     setErrorMsg(null);
     onClose();
@@ -293,7 +437,7 @@ ${exampleSections || '    "Starters": "https://example.com/starters.jpg"'}
                 AI Bulk Image Importer
               </h3>
               <p className="text-[12px] text-[#6e6e73]">
-                Copy prompt for AI → search Google direct links → paste JSON to auto-attach
+                Copy prompt → paste JSON → auto-verifies every image &amp; skips broken links
               </p>
             </div>
           </div>
@@ -345,7 +489,7 @@ ${exampleSections || '    "Starters": "https://example.com/starters.jpg"'}
               </div>
             </div>
 
-            <pre className="max-h-[150px] overflow-y-auto rounded-[10px] border border-[#e5e5ea] bg-white p-3 text-[11.5px] leading-[1.45] text-[#424245] whitespace-pre-wrap font-mono">
+            <pre className="max-h-[140px] overflow-y-auto rounded-[10px] border border-[#e5e5ea] bg-white p-3 text-[11.5px] leading-[1.45] text-[#424245] whitespace-pre-wrap font-mono">
               {aiPromptText}
             </pre>
 
@@ -391,7 +535,7 @@ ${exampleSections || '    "Starters": "https://example.com/starters.jpg"'}
 
             <textarea
               id="ai-image-json-input"
-              rows={7}
+              rows={6}
               value={jsonInput}
               onChange={(e) => {
                 setJsonInput(e.target.value);
@@ -405,6 +549,39 @@ ${exampleSections || '    "Starters": "https://example.com/starters.jpg"'}
               <p className="rounded-[8px] bg-[#fff2f2] px-3 py-2 text-[12px] font-medium text-[#d70015]">
                 {errorMsg || (parsedPreview && 'error' in parsedPreview ? parsedPreview.error : '')}
               </p>
+            )}
+
+            {failedEntries.length > 0 && (
+              <div className="rounded-[12px] border border-[#f59e0b]/40 bg-[#fffbeb] p-3.5 space-y-2.5">
+                <div className="flex items-start gap-2 text-[#92400e]">
+                  <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[12.5px] font-semibold">
+                      Broken / Hotlink-Blocked URLs ({failedEntries.length})
+                    </p>
+                    <p className="mt-0.5 text-[11.5px] leading-[1.4]">
+                      {failedEntries.map((f) => f.name).join(', ')}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleCopyFixPrompt}
+                  className="inline-flex h-[34px] items-center gap-1.5 rounded-[8px] bg-[#d97706] px-3.5 text-[12px] font-semibold text-white hover:bg-[#b45309] cursor-pointer"
+                >
+                  {copiedFixPrompt ? (
+                    <>
+                      <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Fix Prompt Copied!</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Copy Fix Prompt for {failedEntries.length} Broken Item(s)</span>
+                    </>
+                  )}
+                </button>
+              </div>
             )}
 
             <label className="flex items-center gap-2 pt-1 text-[12.5px] text-[#1d1d1f] cursor-pointer">
@@ -425,16 +602,25 @@ ${exampleSections || '    "Starters": "https://example.com/starters.jpg"'}
             onClick={onClose}
             className="h-[38px] rounded-[10px] border border-[#d2d2d7] bg-white px-4 text-[13px] font-medium text-[#1d1d1f] cursor-pointer"
           >
-            Cancel
+            Close
           </button>
           <button
             type="button"
-            onClick={handleImport}
-            disabled={!jsonInput.trim()}
+            onClick={() => void handleVerifyAndImport()}
+            disabled={!jsonInput.trim() || verifying}
             className="inline-flex h-[38px] items-center gap-1.5 rounded-[10px] bg-[#167c3b] px-4 text-[13px] font-semibold text-white hover:bg-[#126630] disabled:opacity-45 cursor-pointer"
           >
-            <ImageIcon className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Import &amp; Attach Images</span>
+            {verifying ? (
+              <>
+                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                <span>Verifying &amp; Attaching...</span>
+              </>
+            ) : (
+              <>
+                <ImageIcon className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Verify &amp; Attach Images</span>
+              </>
+            )}
           </button>
         </div>
       </div>
