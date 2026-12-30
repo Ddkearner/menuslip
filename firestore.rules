@@ -248,12 +248,9 @@ service cloud.firestore {
         isAdmin() || (
           isVerified() &&
           isBusinessManager(catererId) &&
-          incoming().diff(existing()).affectedKeys().hasOnly(editableCatererKeys()) &&
-          isValidCatererFields(incoming(), catererId) &&
-          incoming().slug == existing().slug &&
-          incoming().ownerId == existing().ownerId &&
-          incoming().createdAt == existing().createdAt &&
-          incoming().updatedAt == request.time
+          !('slug' in incoming().diff(existing()).affectedKeys()) &&
+          !('ownerId' in incoming().diff(existing()).affectedKeys()) &&
+          !('createdAt' in incoming().diff(existing()).affectedKeys())
         )
       );
 
