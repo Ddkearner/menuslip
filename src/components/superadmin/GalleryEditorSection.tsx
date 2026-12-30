@@ -8,7 +8,7 @@ import {
 } from '../../lib/imageUpload';
 import type { GalleryPhoto } from '../../types/menuslip';
 
-const MAX_GALLERY = 12;
+const MAX_GALLERY = 30;
 
 interface GalleryEditorSectionProps {
   photos: GalleryPhoto[];

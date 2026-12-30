@@ -885,7 +885,7 @@ function sanitizeBusinessForFirestore(biz: CatererBusiness) {
 
   const safeGallery: GalleryPhoto[] = (biz.gallery ?? [])
     .filter((photo) => photo && isSafeImageSrc(photo.src))
-    .slice(0, 12)
+    .slice(0, 30)
     .map((photo, idx) => ({
       id: (photo.id || `gal-${idx + 1}`).trim().slice(0, 64),
       src: photo.src.trim(),
@@ -1109,7 +1109,7 @@ function extractTimestampMs(val: unknown): number | undefined {
 function normalizeLoadedBusiness(id: string, raw: CatererBusiness): CatererBusiness {
   const inlineGallery: GalleryPhoto[] = (Array.isArray(raw.gallery) ? raw.gallery : [])
     .filter((p) => p && isSafeImageSrc(p.src))
-    .slice(0, 12)
+    .slice(0, 30)
     .map((p, idx) => ({
       id: (p.id || `gal-${idx + 1}`).trim().slice(0, 64),
       src: p.src.trim(),
@@ -1268,7 +1268,7 @@ export async function fetchBusinessGallery(
     const raw = snap.data() as { photos?: GalleryPhoto[] };
     const photos: GalleryPhoto[] = (Array.isArray(raw.photos) ? raw.photos : [])
       .filter((p) => p && isSafeImageSrc(p.src))
-      .slice(0, 12)
+      .slice(0, 30)
       .map((p, idx) => ({
         id: (p.id || `gal-${idx + 1}`).trim().slice(0, 64),
         src: p.src.trim(),

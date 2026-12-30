@@ -527,26 +527,27 @@ export function SlipHeaderAndEvent({
           )}
 
           {isTentDecor && config.gallery.length > 0 && (
-            <div className="border-t border-[var(--slip-divider)] pt-2.5 space-y-2">
+            <div className="border-t border-[var(--slip-divider)] pt-3 space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[11.5px] font-semibold uppercase tracking-[0.04em] text-[var(--ink-secondary)]">
-                  Work Proof &amp; Recent Setups
+                <span className="inline-flex items-center gap-1.5 text-[11.5px] font-semibold uppercase tracking-[0.04em] text-[var(--ink-secondary)]">
+                  <ShieldCheck className="h-3.5 w-3.5 text-[var(--accent)]" aria-hidden="true" />
+                  <span>Work Proof &amp; Recent Setups</span>
                 </span>
                 <button
                   type="button"
                   onClick={onOpenPhotos}
-                  className="text-[12px] font-medium text-[var(--accent)] hover:underline cursor-pointer"
+                  className="text-[12px] font-semibold text-[var(--accent)] hover:underline cursor-pointer"
                 >
                   View all ({config.gallery.length})
                 </button>
               </div>
-              <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
+              <div className="grid grid-cols-3 gap-1.5">
                 {config.gallery.slice(0, 6).map((photo) => (
                   <button
                     key={photo.id}
                     type="button"
                     onClick={onOpenPhotos}
-                    className="h-[60px] w-[76px] shrink-0 overflow-hidden rounded-[8px] border border-[var(--slip-border)] bg-[var(--slip-highlight)] cursor-pointer"
+                    className="aspect-[4/3] w-full overflow-hidden rounded-[8px] border border-[var(--slip-border)] bg-[var(--slip-highlight)] cursor-pointer"
                   >
                     <img
                       src={photo.src}

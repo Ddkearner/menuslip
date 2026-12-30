@@ -283,14 +283,18 @@ export function ReceiptDrawer({
               <div className="flex items-center justify-between gap-3">
                 <div className="min-w-0">
                   <h2 className="text-[15.5px] font-semibold leading-[1.25] text-[var(--ink-primary)]">
-                    {strings.reviewSlipTitle}
+                    {config.businessType === 'tent-decor'
+                      ? 'Review Your Inquiry'
+                      : strings.reviewSlipTitle}
                   </h2>
                   <p className="mt-0.5 truncate text-[12.5px] text-[var(--ink-secondary)] tabular-nums">
                     {estimate.bulkOrderMode
                       ? `${
-                          config.catalogType === 'bulk'
-                            ? strings.directMenuTab
-                            : strings.bulkBoxesTab
+                          config.businessType === 'tent-decor'
+                            ? 'Selected Designs'
+                            : config.catalogType === 'bulk'
+                              ? strings.directMenuTab
+                              : strings.bulkBoxesTab
                         } · ${estimate.totalBulkCount ?? 0} ${
                           (estimate.totalBulkCount ?? 0) === 1
                             ? strings.itemSingular
@@ -940,7 +944,11 @@ export function ReceiptDrawer({
                     id="review-custom-dish"
                     type="text"
                     maxLength={200}
-                    placeholder={strings.customDishPlaceholder}
+                    placeholder={
+                      config.businessType === 'tent-decor'
+                        ? 'Any custom tent size, colour, or decor note...'
+                        : strings.customDishPlaceholder
+                    }
                     value={context.customDishRequest ?? ''}
                     onChange={(e) =>
                       onUpdateContext({ customDishRequest: e.target.value })

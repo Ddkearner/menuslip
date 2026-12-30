@@ -22,6 +22,7 @@ import {
   Plus,
   Search,
   SlidersHorizontal,
+  Sparkles,
   Trash2,
   X,
 } from 'lucide-react';
@@ -62,6 +63,7 @@ import type {
 } from '../../types/menuslip';
 import { BusinessEditor } from './BusinessEditor';
 import { PasscodeGate } from './PasscodeGate';
+import { TentBusinessImportModal } from './TentBusinessImportModal';
 import {
   SectionCustomizerCard,
   type SlipQuickOptions,
@@ -122,6 +124,7 @@ export function SuperadminApp({
   const [searchQuery, setSearchQuery] = useState('');
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [importModalOpen, setImportModalOpen] = useState(false);
+  const [tentImportModalOpen, setTentImportModalOpen] = useState(false);
   const [importJsonText, setImportJsonText] = useState('');
   const [importError, setImportError] = useState<string | null>(null);
   const [importWarnings, setImportWarnings] = useState<string[]>([]);
@@ -817,6 +820,15 @@ export function SuperadminApp({
                   />
                   <span className="hidden sm:inline">Import JSON</span>
                   <span className="sm:hidden">JSON</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTentImportModalOpen(true)}
+                  className="sa-press inline-flex h-[34px] items-center gap-1.5 rounded-full border border-[#167c3b]/35 bg-[#e8f7ee] px-3.5 text-[13px] font-medium text-[#167c3b] hover:bg-[#d7f0e1] whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span className="hidden sm:inline">Import Tent JSON</span>
+                  <span className="sm:hidden">Tent</span>
                 </button>
                 <button
                   type="button"
@@ -1980,6 +1992,14 @@ export function SuperadminApp({
           </div>
         </div>
       )}
+
+      <TentBusinessImportModal
+        open={tentImportModalOpen}
+        existingBusinesses={businesses}
+        saving={saving}
+        onImport={commitImportedBusiness}
+        onClose={() => setTentImportModalOpen(false)}
+      />
 
       {/* Delete Business Confirmation Modal */}
       {deleteTarget && (

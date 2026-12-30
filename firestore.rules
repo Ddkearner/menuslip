@@ -135,8 +135,8 @@ service cloud.firestore {
         (!('themePreset' in data) || data.themePreset in ['forest', 'apple', 'doodle', 'noir', 'royal', 'zen', 'receipt', 'pastel', 'brutal', 'olive', 'terracotta', 'slate', 'saffron', 'obsidian']) &&
         (!('customAccent' in data) || (data.customAccent is string && (data.customAccent == '' || data.customAccent.matches('^#[0-9A-Fa-f]{6}$')))) &&
         data.isPublished is bool &&
-        isBoundedMapList(data.gallery, 12) &&
-        (!('galleryCount' in data) || (data.galleryCount is int && data.galleryCount >= 0 && data.galleryCount <= 12)) &&
+        isBoundedMapList(data.gallery, 30) &&
+        (!('galleryCount' in data) || (data.galleryCount is int && data.galleryCount >= 0 && data.galleryCount <= 30)) &&
         isBoundedMapList(data.packages, 8) &&
         isBoundedMapList(data.dishes, 5000) &&
         isBoundedMapList(data.addOns, 30) &&
@@ -187,7 +187,7 @@ service cloud.firestore {
     function isValidGalleryDoc(data) {
       return data.keys().hasAll(['photos', 'updatedAt']) &&
         data.keys().hasOnly(['photos', 'updatedAt']) &&
-        isBoundedMapList(data.photos, 12) &&
+        isBoundedMapList(data.photos, 30) &&
         data.updatedAt is timestamp;
     }
 
