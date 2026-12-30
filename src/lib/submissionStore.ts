@@ -58,11 +58,14 @@ export function buildSubmissionPayload(
       })),
     }));
 
-  const bulkItems = (estimate.selectedBulkItems ?? []).map((b) => ({
-    label: `${b.item.name}${b.variantLabel ? ` (${b.variantLabel})` : ''}`,
-    quantityText: `${formatQty(b.quantity)} ${b.item.unitLabel}`,
-    ...(b.item.imageUrl ? { imageUrl: b.item.imageUrl } : {}),
-  }));
+  const bulkItems = (estimate.selectedBulkItems ?? []).map((b) => {
+    const customSpec = (context.customFieldValues?.[`item:${b.item.id}`] ?? '').trim();
+    return {
+      label: `${b.item.name}${b.variantLabel ? ` (${b.variantLabel})` : ''}${customSpec ? ` [${customSpec}]` : ''}`,
+      quantityText: `${formatQty(b.quantity)} ${b.item.unitLabel}`,
+      ...(b.item.imageUrl ? { imageUrl: b.item.imageUrl } : {}),
+    };
+  });
 
   const addOns = [
     ...estimate.selectedPerGuestAddOns.map((a) => a.name),

@@ -798,8 +798,17 @@ export function CustomerSlipView({
               config={effectiveConfig}
               contextDiet={effectiveSelection.context.diet}
               bulkQuantities={effectiveSelection.bulkQuantities ?? {}}
+              customFieldValues={effectiveSelection.context.customFieldValues}
               sections={sections}
               onChangeBulkQuantity={handleChangeBulkQuantity}
+              onChangeItemInput={(itemId, nextVal) =>
+                handleUpdateContext({
+                  customFieldValues: {
+                    ...(effectiveSelection.context.customFieldValues ?? {}),
+                    [`item:${itemId}`]: nextVal,
+                  },
+                })
+              }
             />
           ) : (
             activePackage && (

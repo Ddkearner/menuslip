@@ -84,6 +84,8 @@ export interface BulkCatalogItem {
   servesHint?: string;
   note?: string;
   imageUrl?: string;
+  customInputLabel?: string;
+  customInputPlaceholder?: string;
 }
 
 export interface SlipSections {

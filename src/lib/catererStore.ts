@@ -683,6 +683,8 @@ function normalizeBulkItemsForSave(
         typeof item.imageUrl === 'string' && isSafeImageSrc(item.imageUrl)
           ? item.imageUrl.trim().slice(0, 28_000)
           : '';
+      const customInputLabel = (item.customInputLabel ?? '').trim().slice(0, 60);
+      const customInputPlaceholder = (item.customInputPlaceholder ?? '').trim().slice(0, 80);
       const variants = Array.isArray(item.variants)
         ? item.variants
             .filter((v) => v && typeof v.label === 'string' && v.label.trim())
@@ -717,6 +719,8 @@ function normalizeBulkItemsForSave(
         ...(servesHint ? { servesHint } : {}),
         ...(note ? { note } : {}),
         ...(imageUrl ? { imageUrl } : {}),
+        ...(customInputLabel ? { customInputLabel } : {}),
+        ...(customInputPlaceholder ? { customInputPlaceholder } : {}),
       };
     });
 }

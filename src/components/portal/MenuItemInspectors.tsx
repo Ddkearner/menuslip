@@ -1630,6 +1630,23 @@ export function BulkInspector({
         />
       </div>
 
+      <div>
+        <label className={labelCls}>Customer Input Box Label (optional)</label>
+        <p className="mt-0.5 text-[11px] text-[#6e6e73]">
+          Show a typing box on this item (e.g. Enter Size 90x90, KV, or Colour).
+        </p>
+        <input
+          type="text"
+          maxLength={60}
+          placeholder="e.g. Enter Size (ft) or Spec"
+          value={existing.customInputLabel ?? ''}
+          onChange={(e) =>
+            updateItem({ customInputLabel: e.target.value || undefined })
+          }
+          className={inputCls}
+        />
+      </div>
+
       {canEditDishImages && (
         <UnifiedImageInput
           label="Item Photo (optional · menu & PDF)"

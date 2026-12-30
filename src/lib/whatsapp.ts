@@ -182,8 +182,10 @@ export function buildStructuredSummary(
           !entry.variantLabel && entry.item.unitLabel.trim()
             ? ` ${entry.item.unitLabel.trim()}`
             : '';
+        const customSpec = (selection.context.customFieldValues?.[`item:${entry.item.id}`] ?? '').trim();
+        const specStr = customSpec ? ` [${customSpec}]` : '';
         lines.push(
-          `- ${entry.item.name}${variantStr}${tagStr} × ${formatQty(entry.quantity)}${unitStr}${priceStr}`
+          `- ${entry.item.name}${variantStr}${specStr}${tagStr} × ${formatQty(entry.quantity)}${unitStr}${priceStr}`
         );
       }
     }

@@ -18,8 +18,10 @@ interface BulkItemSelectorProps {
   config: CatererConfig;
   contextDiet: DietPreference;
   bulkQuantities: Record<string, number>;
+  customFieldValues?: Record<string, string>;
   sections?: ResolvedSlipSections;
   onChangeBulkQuantity: (itemKey: string, nextQty: number) => void;
+  onChangeItemInput?: (itemId: string, nextValue: string) => void;
   editHooks?: {
     activeCategory?: string | null;
     activeItemId?: string | null;
@@ -73,8 +75,10 @@ export function BulkItemSelector({
   config,
   contextDiet,
   bulkQuantities,
+  customFieldValues = {},
   sections: sectionsProp,
   onChangeBulkQuantity,
+  onChangeItemInput,
   editHooks,
 }: BulkItemSelectorProps) {
   const sections = sectionsProp ?? resolveSlipSections(config.slipSections);
@@ -585,6 +589,34 @@ export function BulkItemSelector({
                                   {item.note}
                                 </p>
                               )}
+
+                              {!editHooks &&
+                                isInteractiveOrder &&
+                                item.customInputLabel &&
+                                onChangeItemInput && (
+                                  <div
+                                    className="mt-2"
+                                    onClick={(e) => e.stopPropagation()}
+                                  >
+                                    <input
+                                      type="text"
+                                      maxLength={80}
+                                      aria-label={`${item.name} — ${item.customInputLabel}`}
+                                      placeholder={
+                                        item.customInputPlaceholder || item.customInputLabel
+                                      }
+                                      value={customFieldValues[`item:${item.id}`] ?? ''}
+                                      onChange={(e) => {
+                                        const nextVal = e.target.value;
+                                        onChangeItemInput(item.id, nextVal);
+                                        if (nextVal.trim() && qty === 0) {
+                                          onChangeBulkQuantity(item.id, Math.max(1, minQty));
+                                        }
+                                      }}
+                                      className="h-[34px] w-full max-w-[240px] rounded-[6px] border border-[var(--slip-border)] bg-[var(--slip-surface)] px-2.5 text-[14px] sm:text-[12.5px] text-[var(--ink-primary)] placeholder:text-[var(--ink-secondary)]/75 focus:border-[var(--accent)] focus:outline-none"
+                                    />
+                                  </div>
+                                )}
                             </div>
                           </div>
 
