@@ -523,8 +523,22 @@ export function ReceiptDrawer({
                               },
                             });
                           };
+                          const isWideCustom =
+                            field.type === 'textarea' ||
+                            field.type === 'radio' ||
+                            field.type === 'checkbox';
+                          const selectedMulti =
+                            field.type === 'checkbox'
+                              ? val
+                                  .split(',')
+                                  .map((s) => s.trim())
+                                  .filter(Boolean)
+                              : [];
                           return (
-                            <div key={field.id} className="min-w-0">
+                            <div
+                              key={field.id}
+                              className={`min-w-0 ${isWideCustom ? 'min-[380px]:col-span-2' : ''}`}
+                            >
                               <label
                                 htmlFor={`cf-${field.id}`}
                                 className="block text-[12px] text-[var(--ink-secondary)]"
@@ -546,6 +560,64 @@ export function ReceiptDrawer({
                                     </option>
                                   ))}
                                 </select>
+                              ) : field.type === 'radio' ? (
+                                <div className="mt-1.5 flex flex-wrap gap-1.5">
+                                  {(field.options ?? []).map((opt) => {
+                                    const active = val === opt;
+                                    return (
+                                      <button
+                                        key={opt}
+                                        type="button"
+                                        aria-pressed={active}
+                                        onClick={() => updateVal(active ? '' : opt)}
+                                        className={`slip-tap h-[34px] rounded-[6px] px-3 text-[12px] cursor-pointer transition-colors ${
+                                          active
+                                            ? 'bg-[var(--accent)] font-medium text-[var(--accent-ink)]'
+                                            : 'border border-[var(--slip-border)] bg-[var(--slip-surface)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
+                                        }`}
+                                      >
+                                        {opt}
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              ) : field.type === 'checkbox' ? (
+                                <div className="mt-1.5 flex flex-wrap gap-1.5">
+                                  {(field.options ?? []).map((opt) => {
+                                    const active = selectedMulti.includes(opt);
+                                    return (
+                                      <button
+                                        key={opt}
+                                        type="button"
+                                        aria-pressed={active}
+                                        onClick={() => {
+                                          const next = active
+                                            ? selectedMulti.filter((s) => s !== opt)
+                                            : [...selectedMulti, opt];
+                                          updateVal(next.join(', '));
+                                        }}
+                                        className={`slip-tap inline-flex h-[34px] items-center gap-1.5 rounded-[6px] px-3 text-[12px] cursor-pointer transition-colors ${
+                                          active
+                                            ? 'bg-[var(--accent)] font-medium text-[var(--accent-ink)]'
+                                            : 'border border-[var(--slip-border)] bg-[var(--slip-surface)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
+                                        }`}
+                                      >
+                                        {active && <Check className="h-3 w-3" aria-hidden="true" />}
+                                        <span>{opt}</span>
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              ) : field.type === 'textarea' ? (
+                                <textarea
+                                  id={`cf-${field.id}`}
+                                  rows={2}
+                                  maxLength={240}
+                                  placeholder={field.placeholder || ''}
+                                  value={val}
+                                  onChange={(e) => updateVal(e.target.value)}
+                                  className="mt-1 w-full rounded-[6px] border border-[var(--slip-border)] bg-[var(--slip-surface)] p-2.5 text-[16px] sm:text-[13px] text-[var(--ink-primary)] placeholder:text-[var(--ink-secondary)]/70"
+                                />
                               ) : (
                                 <input
                                   id={`cf-${field.id}`}
@@ -554,7 +626,9 @@ export function ReceiptDrawer({
                                       ? 'tel'
                                       : field.type === 'number'
                                         ? 'number'
-                                        : 'text'
+                                        : field.type === 'date'
+                                          ? 'date'
+                                          : 'text'
                                   }
                                   maxLength={120}
                                   placeholder={field.placeholder || ''}

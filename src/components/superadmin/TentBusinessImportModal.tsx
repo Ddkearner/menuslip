@@ -27,7 +27,7 @@ RULES:
 3. Put all items into "items" grouped cleanly by "category" (e.g. Tent & Pandal, German Hanger, Furniture & Seating, Tables & Counters, Lighting & Sound, Gen Set & Power, Cooling, Stage & Backdrop, Mandap & Floral, Entry Gate, etc. — use whatever categories fit the business).
 4. If an item has multiple sizes/options (e.g. 40x40, 60x60, 90x90 or 2-Seater / 3-Seater), put them in "variants".
 5. If prices are not given, set "rate": 0 and "operatingMode": "C" (or "priceLabel": "On Request"). If prices are given, set "operatingMode": "A".
-6. In "customerFormConfig.fields", include ONLY the inquiry fields this business needs from customers (using "builtin" ids: date, location, mealSlot, occasion, notes; and "custom" ids like cf-name, cf-phone, plus any business-specific fields from their challan/form).
+6. In "customerFormConfig.fields", include ONLY the inquiry fields this business needs from customers (using "builtin" ids: date, location, mealSlot, occasion, notes; and "custom" ids like cf-name, cf-phone, plus any business-specific fields). For each custom field, pick the best "type": "text" (short), "textarea" (long box), "tel" (phone), "number", "date", "select" (dropdown with "options": [...]), "radio" (single-choice pills with "options": [...]), or "checkbox" (multi-choice pills with "options": [...]).
 
 EXACT JSON SCHEMA:
 {

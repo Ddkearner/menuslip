@@ -741,7 +741,16 @@ function sanitizeCustomerFormConfig(
   }
   const obj = raw as Record<string, unknown>;
   const builtinIds = new Set(['date', 'location', 'mealSlot', 'occasion', 'notes']);
-  const validTypes = new Set<CustomerInfoFieldType>(['text', 'tel', 'number', 'select']);
+  const validTypes = new Set<CustomerInfoFieldType>([
+    'text',
+    'textarea',
+    'tel',
+    'number',
+    'date',
+    'select',
+    'radio',
+    'checkbox',
+  ]);
   const rawFields = Array.isArray(obj.fields) ? obj.fields : [];
 
   const fields: CustomerFormFieldConfig[] = rawFields
@@ -775,7 +784,11 @@ function sanitizeCustomerFormConfig(
         required: Boolean(f.required),
         ...(kind === 'custom' ? { type } : {}),
         ...(placeholder ? { placeholder } : {}),
-        ...(kind === 'custom' && type === 'select' && options.length > 0 ? { options } : {}),
+        ...(kind === 'custom' &&
+        (type === 'select' || type === 'radio' || type === 'checkbox') &&
+        options.length > 0
+          ? { options }
+          : {}),
       };
     });
 
@@ -823,7 +836,16 @@ function sanitizeManagePermissions(raw: unknown): ManagePermissions | undefined 
 
 function sanitizeCustomInfoFields(raw: unknown): CustomerInfoField[] {
   if (!Array.isArray(raw)) return [];
-  const validTypes = new Set<CustomerInfoFieldType>(['text', 'tel', 'number', 'select']);
+  const validTypes = new Set<CustomerInfoFieldType>([
+    'text',
+    'textarea',
+    'tel',
+    'number',
+    'date',
+    'select',
+    'radio',
+    'checkbox',
+  ]);
   return raw
     .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object')
     .slice(0, 15)

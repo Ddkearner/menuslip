@@ -77,7 +77,9 @@ export function extractLegacyCustomFields(fields: CustomerFormFieldConfig[]): Cu
       label: f.label.trim(),
       type: f.type ?? 'text',
       ...(f.placeholder ? { placeholder: f.placeholder } : {}),
-      ...(f.type === 'select' && f.options ? { options: f.options } : {}),
+      ...((f.type === 'select' || f.type === 'radio' || f.type === 'checkbox') && f.options
+        ? { options: f.options }
+        : {}),
       required: Boolean(f.required),
     }));
 }

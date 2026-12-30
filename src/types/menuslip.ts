@@ -167,7 +167,15 @@ export interface HeaderCredential {
 
 export type HeaderLinksStyle = 'sheet' | 'inline';
 
-export type CustomerInfoFieldType = 'text' | 'tel' | 'number' | 'select';
+export type CustomerInfoFieldType =
+  | 'text'
+  | 'textarea'
+  | 'tel'
+  | 'number'
+  | 'date'
+  | 'select'
+  | 'radio'
+  | 'checkbox';
 
 export interface CustomerInfoField {
   id: string;

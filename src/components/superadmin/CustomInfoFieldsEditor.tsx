@@ -245,10 +245,14 @@ export function CustomInfoFieldsEditor({
                   }
                   className="h-[34px] rounded-[8px] border border-[#d2d2d7] bg-white px-2 text-[12px] text-[#1d1d1f] focus:border-[#0071e3] focus:outline-none"
                 >
-                  <option value="text">Text</option>
+                  <option value="text">Short Text</option>
+                  <option value="textarea">Long Text Box</option>
                   <option value="tel">Phone</option>
                   <option value="number">Number</option>
+                  <option value="date">Date</option>
                   <option value="select">Dropdown</option>
+                  <option value="radio">Single Choice Options</option>
+                  <option value="checkbox">Multi-Choice Options</option>
                 </select>
               )}
 
@@ -265,7 +269,10 @@ export function CustomInfoFieldsEditor({
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              {field.kind === 'custom' && field.type === 'select' ? (
+              {field.kind === 'custom' &&
+              (field.type === 'select' ||
+                field.type === 'radio' ||
+                field.type === 'checkbox') ? (
                 <input
                   type="text"
                   placeholder="Options separated by comma (e.g. Morning, Evening)"
