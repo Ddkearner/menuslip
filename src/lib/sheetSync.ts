@@ -107,7 +107,15 @@ export function sendSlipToGoogleSheet(
     ? `${estimate.enteredGuests} (${estimate.vegGuests ?? 0} Veg + ${estimate.nonVegGuests ?? 0} Non-Veg)`
     : String(estimate.enteredGuests);
 
+  const customFieldNotes = (config.customInfoFields ?? [])
+    .map((f) => {
+      const val = (context.customFieldValues?.[f.id] ?? '').trim();
+      return val ? `${f.label}: ${val}` : '';
+    })
+    .filter(Boolean);
+
   const notesParts = [
+    ...customFieldNotes,
     context.notes?.trim() ? `Note: ${context.notes.trim()}` : '',
     context.customDishRequest?.trim() ? `Custom Dish: ${context.customDishRequest.trim()}` : '',
   ]

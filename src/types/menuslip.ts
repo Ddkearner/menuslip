@@ -163,6 +163,17 @@ export interface HeaderCredential {
 
 export type HeaderLinksStyle = 'sheet' | 'inline';
 
+export type CustomerInfoFieldType = 'text' | 'tel' | 'number' | 'select';
+
+export interface CustomerInfoField {
+  id: string;
+  label: string;
+  type: CustomerInfoFieldType;
+  placeholder?: string;
+  options?: string[];
+  required?: boolean;
+}
+
 export interface CatererConfig {
   brandName: string;
   city: string;
@@ -189,6 +200,7 @@ export interface CatererConfig {
   allowSplitDietGuests?: boolean;
   allowMultiSession?: boolean;
   enablePdfSlip?: boolean;
+  customInfoFields?: CustomerInfoField[];
   isPureVeg?: boolean;
   dietOptionLabel?: string;
   defaultGuestCount?: number;
@@ -234,6 +246,7 @@ export interface MenuSlipSubmission {
   slug: string;
   brandName: string;
   city: string;
+  headerTagline?: string;
   displayPhone: string;
   whatsappNumber?: string;
   brandLogoUrl?: string;
@@ -252,6 +265,7 @@ export interface MenuSlipSubmission {
   }>;
   bulkItems: Array<{ label: string; quantityText: string }>;
   addOns: string[];
+  customFields?: Array<{ label: string; value: string }>;
   customDishRequest?: string;
   notes?: string;
   disclaimer?: string;
@@ -272,11 +286,13 @@ export interface EventContext {
   mealSlot?: MealSlot;
   locality: string;
   notes?: string;
+  customFields?: Array<{ label: string; value: string }>;
   customDishRequest?: string;
   guestCount: number;
   diet: DietPreference;
   vegGuests?: number;
   nonVegGuests?: number;
+  customFieldValues?: Record<string, string>;
   extraSessions?: EventSession[];
 }
 

@@ -19,6 +19,8 @@ import {
 import { DEFAULT_CATERER_CONFIG } from '../data/catererConfig';
 import type {
   CatererBusiness,
+  CustomerInfoField,
+  CustomerInfoFieldType,
   GalleryPhoto,
   OnboardingRequest,
   PackageDefinition,
@@ -710,6 +712,42 @@ function normalizeBulkItemsForSave(
     });
 }
 
+function sanitizeCustomInfoFields(raw: unknown): CustomerInfoField[] {
+  if (!Array.isArray(raw)) return [];
+  const validTypes = new Set<CustomerInfoFieldType>(['text', 'tel', 'number', 'select']);
+  return raw
+    .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object')
+    .slice(0, 15)
+    .map((item, idx) => {
+      const label = typeof item.label === 'string' ? item.label.trim().slice(0, 60) : '';
+      const rawType = typeof item.type === 'string' ? item.type : 'text';
+      const type: CustomerInfoFieldType = validTypes.has(rawType as CustomerInfoFieldType)
+        ? (rawType as CustomerInfoFieldType)
+        : 'text';
+      const placeholder =
+        typeof item.placeholder === 'string' ? item.placeholder.trim().slice(0, 80) : '';
+      const options = Array.isArray(item.options)
+        ? item.options
+            .map((o) => (typeof o === 'string' ? o.trim().slice(0, 48) : ''))
+            .filter(Boolean)
+            .slice(0, 20)
+        : [];
+      const id =
+        typeof item.id === 'string' && item.id.trim()
+          ? item.id.trim().slice(0, 40)
+          : `cf-${idx + 1}`;
+      return {
+        id,
+        label,
+        type,
+        ...(placeholder ? { placeholder } : {}),
+        ...(type === 'select' && options.length > 0 ? { options } : {}),
+        required: Boolean(item.required),
+      };
+    })
+    .filter((f) => f.label.length > 0);
+}
+
 function sanitizeBusinessForFirestore(biz: CatererBusiness) {
   const cleanSlug = slugifyBrandName(biz.slug);
   const waDigits = (biz.whatsappNumber ?? '').replace(/[^\d]/g, '').slice(0, 20);
@@ -820,6 +858,7 @@ function sanitizeBusinessForFirestore(biz: CatererBusiness) {
     allowSplitDietGuests: Boolean(biz.allowSplitDietGuests),
     allowMultiSession: Boolean(biz.allowMultiSession),
     enablePdfSlip: Boolean(biz.enablePdfSlip),
+    customInfoFields: sanitizeCustomInfoFields(biz.customInfoFields),
     isPureVeg: Boolean(biz.isPureVeg),
     dietOptionLabel: (biz.dietOptionLabel ?? '').trim().slice(0, 32),
     defaultGuestCount: sanitizeDefaultGuestCount(biz.defaultGuestCount),
@@ -844,7 +883,7 @@ const ALLOWED_CATERER_DOC_KEYS = new Set([
   'customAccent', 'isPublished', 'gallery', 'galleryCount', 'packages', 'dishes',
   'addOns', 'catalogType', 'allowSplitDietGuests', 'allowMultiSession', 'enablePdfSlip',
   'isPureVeg', 'dietOptionLabel', 'defaultGuestCount', 'lockMinGuests',
-  'slipLanguage', 'slipSections', 'bulkItems', 'sheetWebhookUrl', 'ownerId', 'createdAt', 'updatedAt',
+  'slipLanguage', 'slipSections', 'bulkItems', 'sheetWebhookUrl', 'customInfoFields', 'ownerId', 'createdAt', 'updatedAt',
 ]);
 
 async function diagnosePermissionDeniedOnSave(
@@ -988,6 +1027,7 @@ function normalizeLoadedBusiness(id: string, raw: CatererBusiness): CatererBusin
     allowSplitDietGuests: Boolean(raw.allowSplitDietGuests),
     allowMultiSession: Boolean(raw.allowMultiSession),
     enablePdfSlip: Boolean(raw.enablePdfSlip),
+    customInfoFields: sanitizeCustomInfoFields(raw.customInfoFields),
     isPureVeg: Boolean(raw.isPureVeg),
     dietOptionLabel:
       typeof raw.dietOptionLabel === 'string'
@@ -1290,6 +1330,7 @@ export async function saveBusinessForAdmin(
         allowSplitDietGuests: menuPayload.allowSplitDietGuests,
         allowMultiSession: menuPayload.allowMultiSession,
         enablePdfSlip: menuPayload.enablePdfSlip,
+        customInfoFields: menuPayload.customInfoFields,
         isPureVeg: menuPayload.isPureVeg,
         dietOptionLabel: menuPayload.dietOptionLabel,
         defaultGuestCount: menuPayload.defaultGuestCount,
@@ -1816,6 +1857,7 @@ export async function saveBusinessForManager(
       allowSplitDietGuests: menuPayload.allowSplitDietGuests,
       allowMultiSession: menuPayload.allowMultiSession,
       enablePdfSlip: menuPayload.enablePdfSlip,
+      customInfoFields: menuPayload.customInfoFields,
       isPureVeg: menuPayload.isPureVeg,
       dietOptionLabel: menuPayload.dietOptionLabel,
       defaultGuestCount: menuPayload.defaultGuestCount,

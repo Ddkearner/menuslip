@@ -76,11 +76,20 @@ export function buildSubmissionPayload(
       }${s.mealSlot ? ` (${s.mealSlot})` : ''}`
   );
 
+  const customValues = context.customFieldValues ?? {};
+  const customFields = (config.customInfoFields ?? [])
+    .map((f) => ({
+      label: f.label.trim(),
+      value: (customValues[f.id] ?? '').trim(),
+    }))
+    .filter((item) => item.label && item.value);
+
   return {
     code,
     slug,
     brandName: config.brandName,
     city: config.city,
+    headerTagline: config.headerTagline?.trim() || '',
     displayPhone: config.displayPhone || config.whatsappNumber,
     whatsappNumber: config.whatsappNumber,
     brandLogoUrl:
@@ -101,6 +110,7 @@ export function buildSubmissionPayload(
     categories,
     bulkItems,
     addOns,
+    customFields,
     customDishRequest: context.customDishRequest?.trim() || '',
     notes: context.notes?.trim() || '',
     disclaimer: config.disclaimer?.trim() || '',

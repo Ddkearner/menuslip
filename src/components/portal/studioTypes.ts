@@ -23,6 +23,7 @@ export type StudioTarget =
   | { kind: 'share' }
   | { kind: 'sheets' }
   | { kind: 'submissions' }
+  | { kind: 'customerForm' }
   | { kind: 'hidden' };
 
 export function makeStudioId(prefix: string): string {
@@ -80,6 +81,8 @@ export function getTargetTitle(
       return 'Google Sheet';
     case 'submissions':
       return 'Received Slips';
+    case 'customerForm':
+      return 'Customer Info Form';
     case 'hidden':
       return 'Hidden Sections';
   }

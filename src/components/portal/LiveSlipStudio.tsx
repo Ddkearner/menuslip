@@ -424,6 +424,14 @@ export function LiveSlipStudio({
                     icon: Share2,
                   },
                   {
+                    target: { kind: 'customerForm' } as StudioTarget,
+                    title: 'Customer Info Form',
+                    hint: (draft.customInfoFields?.length ?? 0) > 0
+                      ? `${draft.customInfoFields?.length} custom fields active`
+                      : 'Add Name, Phone, Venue or custom questions',
+                    icon: SlidersHorizontal,
+                  },
+                  {
                     target: { kind: 'sheets' } as StudioTarget,
                     title: 'Connect Google Sheet',
                     hint: draft.sheetWebhookUrl

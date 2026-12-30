@@ -40,6 +40,7 @@ import type {
 import { StaffPrefillBuilder } from '../portal/StaffPrefillBuilder';
 import { GalleryEditorSection } from './GalleryEditorSection';
 import { SectionCustomizerCard } from './SectionCustomizerCard';
+import { CustomInfoFieldsEditor } from './CustomInfoFieldsEditor';
 import { DishImporterModal } from './DishImporterModal';
 
 const MAX_PACKAGES = 8;
@@ -3472,6 +3473,15 @@ export function BusinessEditor({
                 })
               }
             />
+
+            <div className="rounded-[18px] border border-[#e0e0e0] bg-white p-5">
+              <CustomInfoFieldsEditor
+                fields={business.customInfoFields}
+                onChange={(nextFields) =>
+                  onChange({ ...business, customInfoFields: nextFields })
+                }
+              />
+            </div>
 
             {portalMode && (
               <div className="rounded-[18px] border border-[#e0e0e0] bg-white p-5 space-y-3.5">

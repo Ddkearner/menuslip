@@ -94,22 +94,46 @@ export function ReceiptDrawer({
   const dragControls = useDragControls();
   const [detailsExpanded, setDetailsExpanded] = useState(false);
   const [pdfBusy, setPdfBusy] = useState(false);
+  const [fieldError, setFieldError] = useState<string | null>(null);
   const [generatedSlip, setGeneratedSlip] = useState<{
     code: string;
     waHref: string;
   } | null>(null);
 
   const extraSessions = context.extraSessions ?? [];
+  const customInfoFields = config.customInfoFields ?? [];
+  const customFieldValues = context.customFieldValues ?? {};
+
+  const validateRequiredFields = (): boolean => {
+    const missing = customInfoFields.filter(
+      (f) => f.required && !(customFieldValues[f.id] ?? '').trim()
+    );
+    if (missing.length > 0) {
+      setDetailsExpanded(true);
+      setFieldError(`Please fill in: ${missing.map((m) => m.label).join(', ')}`);
+      return false;
+    }
+    setFieldError(null);
+    return true;
+  };
 
   useEffect(() => {
     if (!open) return;
+    setFieldError(null);
     setDetailsExpanded(
       Boolean(
         defaultExpandDetails ||
+          customInfoFields.length > 0 ||
           (config.allowMultiSession && extraSessions.length > 0)
       )
     );
-  }, [open, defaultExpandDetails, config.allowMultiSession, extraSessions.length]);
+  }, [
+    open,
+    defaultExpandDetails,
+    customInfoFields.length,
+    config.allowMultiSession,
+    extraSessions.length,
+  ]);
 
   useEffect(() => {
     if (!open) return;
@@ -409,6 +433,59 @@ export function ReceiptDrawer({
                         className="mt-1 h-[38px] w-full rounded-[6px] border border-[var(--slip-border)] bg-[var(--slip-surface)] px-2.5 text-[16px] sm:text-[13px] text-[var(--ink-primary)] placeholder:text-[var(--ink-secondary)]/70"
                       />
                     </div>
+
+                    {customInfoFields.length > 0 && (
+                      <div className="grid grid-cols-1 min-[380px]:grid-cols-2 gap-2.5 border-t border-[var(--slip-border)] pt-2.5">
+                        {customInfoFields.map((field) => {
+                          const val = customFieldValues[field.id] ?? '';
+                          const updateVal = (nextVal: string) => {
+                            if (fieldError) setFieldError(null);
+                            onUpdateContext({
+                              customFieldValues: {
+                                ...customFieldValues,
+                                [field.id]: nextVal,
+                              },
+                            });
+                          };
+                          return (
+                            <div key={field.id} className="min-w-0">
+                              <label
+                                htmlFor={`cf-${field.id}`}
+                                className="block text-[12px] text-[var(--ink-secondary)]"
+                              >
+                                {field.label}
+                                {field.required ? ' *' : ''}
+                              </label>
+                              {field.type === 'select' ? (
+                                <select
+                                  id={`cf-${field.id}`}
+                                  value={val}
+                                  onChange={(e) => updateVal(e.target.value)}
+                                  className="mt-1 h-[38px] w-full min-w-0 rounded-[6px] border border-[var(--slip-border)] bg-[var(--slip-surface)] px-2.5 text-[16px] sm:text-[13px] text-[var(--ink-primary)]"
+                                >
+                                  <option value="">Select...</option>
+                                  {(field.options ?? []).map((opt) => (
+                                    <option key={opt} value={opt}>
+                                      {opt}
+                                    </option>
+                                  ))}
+                                </select>
+                              ) : (
+                                <input
+                                  id={`cf-${field.id}`}
+                                  type={field.type === 'tel' ? 'tel' : field.type === 'number' ? 'number' : 'text'}
+                                  maxLength={120}
+                                  placeholder={field.placeholder || ''}
+                                  value={val}
+                                  onChange={(e) => updateVal(e.target.value)}
+                                  className="mt-1 h-[38px] w-full min-w-0 rounded-[6px] border border-[var(--slip-border)] bg-[var(--slip-surface)] px-2.5 text-[16px] sm:text-[13px] text-[var(--ink-primary)] placeholder:text-[var(--ink-secondary)]/70"
+                                />
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
 
                     {config.allowMultiSession && (
                       <div className="rounded-[6px] border border-[var(--slip-border)] bg-[var(--slip-highlight)]/60 p-2.5 space-y-2">
@@ -813,6 +890,12 @@ export function ReceiptDrawer({
                 </div>
               )}
 
+              {fieldError && (
+                <p className="rounded-[6px] border border-[#d70015]/30 bg-[#fff2f2] px-3 py-2 text-[12px] font-medium text-[#d70015]">
+                  {fieldError}
+                </p>
+              )}
+
               {config.enablePdfSlip && generatedSlip && (
                 <div className="rounded-[8px] border border-[var(--slip-border)] bg-[var(--slip-highlight)] p-3 space-y-2">
                   <div className="flex items-center justify-between gap-2">
@@ -841,6 +924,7 @@ export function ReceiptDrawer({
                   type="button"
                   disabled={pdfBusy}
                   onClick={async () => {
+                    if (!validateRequiredFields()) return;
                     setPdfBusy(true);
                     try {
                       const effectiveSlug =
@@ -889,9 +973,13 @@ export function ReceiptDrawer({
                   href={catererWhatsAppHref}
                   target={waTarget}
                   rel={waRel}
-                  onClick={() =>
-                    sendSlipToGoogleSheet(config, activePackage, context, estimate)
-                  }
+                  onClick={(e) => {
+                    if (!validateRequiredFields()) {
+                      e.preventDefault();
+                      return;
+                    }
+                    sendSlipToGoogleSheet(config, activePackage, context, estimate);
+                  }}
                   className="slip-tap flex h-[44px] w-full items-center justify-center rounded-[6px] bg-[var(--accent)] px-4 text-[14.5px] font-medium text-[var(--accent-ink)]"
                 >
                   {strings.sendOnWhatsApp}
@@ -921,6 +1009,7 @@ export function ReceiptDrawer({
                   type="button"
                   disabled={pdfBusy}
                   onClick={async () => {
+                    if (!validateRequiredFields()) return;
                     setPdfBusy(true);
                     try {
                       const effectiveSlug =

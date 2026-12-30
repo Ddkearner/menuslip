@@ -436,6 +436,11 @@ export function SlipHeaderAndEvent({
                     {config.city}
                   </p>
                 )}
+                {headerTagline && (
+                  <p className="mt-0.5 line-clamp-2 text-[11.5px] leading-[1.35] text-[var(--ink-secondary)]">
+                    {headerTagline}
+                  </p>
+                )}
               </div>
             ) : (
               <div className="min-w-0 flex-1">
@@ -443,6 +448,11 @@ export function SlipHeaderAndEvent({
                 {sections.showCityInHeader && config.city && (
                   <p className="truncate text-[12px] text-[var(--ink-secondary)]">
                     {config.city}
+                  </p>
+                )}
+                {headerTagline && (
+                  <p className="mt-0.5 line-clamp-2 text-[11.5px] leading-[1.35] text-[var(--ink-secondary)]">
+                    {headerTagline}
                   </p>
                 )}
               </div>

@@ -117,7 +117,15 @@ export async function generateBrandedMenuPdf(
     doc.setFontSize(9.5);
     doc.setTextColor(100, 116, 139);
     doc.text(submission.city, pageWidth / 2, y, { align: 'center' });
-    y += 5;
+    y += 4.5;
+  }
+
+  if (submission.headerTagline) {
+    doc.setFont('helvetica', 'italic');
+    doc.setFontSize(9);
+    doc.setTextColor(71, 85, 105);
+    doc.text(submission.headerTagline, pageWidth / 2, y, { align: 'center' });
+    y += 4.5;
   }
 
   // Divider
@@ -140,6 +148,9 @@ export async function generateBrandedMenuPdf(
   ];
   if (submission.locality) {
     summaryRows.splice(2, 0, ['Venue / Location', submission.locality]);
+  }
+  for (const cf of submission.customFields ?? []) {
+    summaryRows.push([cf.label, cf.value]);
   }
 
   const boxHeight = Math.ceil(summaryRows.length / 2) * 10 + 5;

@@ -119,6 +119,14 @@ export function buildStructuredSummary(
   if (selection.context.notes?.trim()) {
     detailLines.push(`${isHindi ? 'नोट' : 'Note'}: ${selection.context.notes.trim()}`);
   }
+  const customFields = config.customInfoFields ?? [];
+  const customValues = selection.context.customFieldValues ?? {};
+  for (const field of customFields) {
+    const val = (customValues[field.id] ?? '').trim();
+    if (val) {
+      detailLines.push(`${field.label}: ${val}`);
+    }
+  }
 
   if (detailLines.length > 0) {
     lines.push('');
@@ -372,6 +380,7 @@ export function buildPdfCodeWhatsAppHref(
     }`,
     `Guests: ${submission.guestsText}`,
     submission.locality ? `Location: ${submission.locality}` : '',
+    ...(submission.customFields ?? []).map((cf) => `${cf.label}: ${cf.value}`),
     `Estimate: ${submission.estimateText}`,
     '',
     `Menu PDF Link:`,

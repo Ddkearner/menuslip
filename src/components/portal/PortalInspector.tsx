@@ -27,6 +27,7 @@ import { GalleryEditorSection } from '../superadmin/GalleryEditorSection';
 import { HeaderBrandingCard } from '../superadmin/HeaderBrandingCard';
 import { HeaderCredentialsEditor } from '../superadmin/HeaderCredentialsEditor';
 import { HeaderCustomButtonsEditor } from '../superadmin/HeaderCustomButtonsEditor';
+import { CustomInfoFieldsEditor } from '../superadmin/CustomInfoFieldsEditor';
 import { StaffPrefillBuilder } from './StaffPrefillBuilder';
 import {
   AddOnsInspector,
@@ -605,6 +606,14 @@ export function PortalInspector({
           onChange={(val) => setSection('showCustomDishRequest', val)}
         />
         <div className="border-t border-[#ececef] pt-4">
+          <CustomInfoFieldsEditor
+            fields={business.customInfoFields}
+            onChange={(nextFields) =>
+              onUpdateBusiness((prev) => ({ ...prev, customInfoFields: nextFields }))
+            }
+          />
+        </div>
+        <div className="border-t border-[#ececef] pt-4">
           <label className={labelCls}>Order Note / Disclaimer</label>
           <p className="mt-0.5 text-[11.5px] text-[#6e6e73]">
             Shown at the bottom of the customer's review receipt.
@@ -765,6 +774,19 @@ export function PortalInspector({
     return (
       <div className="-mx-4 -my-3">
         <StaffPrefillBuilder business={business} />
+      </div>
+    );
+  }
+
+  if (target.kind === 'customerForm') {
+    return (
+      <div className="space-y-4">
+        <CustomInfoFieldsEditor
+          fields={business.customInfoFields}
+          onChange={(nextFields) =>
+            onUpdateBusiness((prev) => ({ ...prev, customInfoFields: nextFields }))
+          }
+        />
       </div>
     );
   }
@@ -959,6 +981,11 @@ export function PortalInspector({
                     <p className="text-[12px] font-medium text-[#1d1d1f]">
                       {sub.packageName} · {sub.estimateText}
                     </p>
+                    {(sub.customFields ?? []).length > 0 && (
+                      <p className="mt-0.5 text-[11.5px] text-[#424245]">
+                        {(sub.customFields ?? []).map((cf) => `${cf.label}: ${cf.value}`).join(' · ')}
+                      </p>
+                    )}
                   </div>
 
                   <button

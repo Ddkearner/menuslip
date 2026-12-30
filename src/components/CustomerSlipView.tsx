@@ -940,6 +940,12 @@ export function CustomerSlipView({
                       {codeLookup.submission.guestsText}
                       {codeLookup.submission.locality ? ` · ${codeLookup.submission.locality}` : ''}
                     </p>
+                    {(codeLookup.submission.customFields ?? []).map((cf) => (
+                      <p key={cf.label} className="text-[var(--ink-secondary)]">
+                        <span className="font-medium text-[var(--ink-primary)]">{cf.label}:</span>{' '}
+                        {cf.value}
+                      </p>
+                    ))}
                     <p className="font-semibold text-[var(--ink-primary)]">
                       {codeLookup.submission.packageName} · {codeLookup.submission.estimateText}
                     </p>

@@ -107,14 +107,14 @@ export function HeaderCredentialsEditor({
         </span>
       </div>
 
-      {/* Optional short intro shown inside Details sheet */}
+      {/* Header tagline shown right below business name */}
       {onChangeTagline && (
         <div>
           <label
             htmlFor="hc-header-tagline"
             className="block text-[12px] font-medium text-[#555559]"
           >
-            Short Business Intro (optional)
+            Header Tagline (optional · shown under business name)
           </label>
           <input
             id="hc-header-tagline"
