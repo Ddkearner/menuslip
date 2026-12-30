@@ -6,6 +6,7 @@ import type {
   SelectionState,
 } from '../types/menuslip';
 import { formatINR, formatQty } from './calculator';
+import { extractLegacyCustomFields, resolveCustomerFormConfig } from './customerForm';
 import { isUnlimitedSlotLimit, resolveDietOptionLabel } from './slipSections';
 import { configHasNonVegOrEgg } from './urlState';
 
@@ -119,7 +120,7 @@ export function buildStructuredSummary(
   if (selection.context.notes?.trim()) {
     detailLines.push(`${isHindi ? 'नोट' : 'Note'}: ${selection.context.notes.trim()}`);
   }
-  const customFields = config.customInfoFields ?? [];
+  const customFields = extractLegacyCustomFields(resolveCustomerFormConfig(config).fields);
   const customValues = selection.context.customFieldValues ?? {};
   for (const field of customFields) {
     const val = (customValues[field.id] ?? '').trim();

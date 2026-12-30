@@ -291,7 +291,11 @@ export function BulkItemSelector({
                   type="button"
                   onClick={() => toggleCategory(category)}
                   aria-expanded={isExpanded}
-                  className="flex min-h-[50px] w-full items-center justify-between gap-3 bg-[var(--slip-surface)] px-4 py-3 text-left transition-colors hover:bg-[var(--slip-highlight)] cursor-pointer"
+                  className={`flex min-h-[50px] w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors cursor-pointer ${
+                    isExpanded
+                      ? 'bg-[var(--accent)] text-[var(--accent-ink)]'
+                      : 'bg-[var(--slip-surface)] text-[var(--ink-primary)] hover:bg-[var(--slip-highlight)]'
+                  }`}
                 >
                   <div className="flex items-center gap-2.5 min-w-0 flex-1">
                     {config.enableDishImages && sectionThumbUrl && (
@@ -300,10 +304,14 @@ export function BulkItemSelector({
                         alt=""
                         loading="lazy"
                         decoding="async"
-                        className="h-[36px] w-[36px] shrink-0 rounded-[8px] border border-[var(--slip-border)] object-cover"
+                        className="h-[36px] w-[36px] shrink-0 rounded-[8px] border border-white/30 object-cover bg-white"
                       />
                     )}
-                    <span className="break-words text-[15px] leading-[1.3] font-semibold text-[var(--ink-primary)]">
+                    <span
+                      className={`break-words text-[15px] leading-[1.3] font-semibold ${
+                        isExpanded ? 'text-[var(--accent-ink)]' : 'text-[var(--ink-primary)]'
+                      }`}
+                    >
                       {category}
                     </span>
                   </div>
@@ -326,7 +334,9 @@ export function BulkItemSelector({
                         className={`inline-flex h-[26px] items-center gap-1 rounded-[5px] px-2 text-[11px] font-medium cursor-pointer ${
                           editHooks.activeCategory === category
                             ? 'bg-[#0071e3] text-white'
-                            : 'bg-[#0071e3]/10 text-[#0071e3] hover:bg-[#0071e3]/20'
+                            : isExpanded
+                              ? 'bg-white/95 text-[#0071e3] hover:bg-white'
+                              : 'bg-[#0071e3]/10 text-[#0071e3] hover:bg-[#0071e3]/20'
                         }`}
                       >
                         <Pencil className="h-2.5 w-2.5" aria-hidden="true" />
@@ -335,9 +345,11 @@ export function BulkItemSelector({
                     )}
                     <span
                       className={`text-[12.5px] tabular-nums ${
-                        isInteractiveOrder && selectedInCat > 0
-                          ? 'font-semibold text-[var(--accent)]'
-                          : 'text-[var(--ink-secondary)]'
+                        isExpanded
+                          ? 'font-medium text-[var(--accent-ink)]'
+                          : isInteractiveOrder && selectedInCat > 0
+                            ? 'font-semibold text-[var(--accent)]'
+                            : 'text-[var(--ink-secondary)]'
                       }`}
                     >
                       {isInteractiveOrder && selectedInCat > 0
@@ -345,8 +357,10 @@ export function BulkItemSelector({
                         : `${catItems.length} ${strings.itemsUnit}`}
                     </span>
                     <ChevronDown
-                      className={`h-4 w-4 text-[var(--ink-secondary)] transition-transform ${
-                        isExpanded ? 'rotate-180' : ''
+                      className={`h-4 w-4 transition-transform ${
+                        isExpanded
+                          ? 'rotate-180 text-[var(--accent-ink)]'
+                          : 'text-[var(--ink-secondary)]'
                       }`}
                       aria-hidden="true"
                     />

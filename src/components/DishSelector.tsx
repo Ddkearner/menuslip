@@ -357,8 +357,12 @@ export function DishSelector({
                     }
                   }}
                   aria-expanded={isExpanded}
-                  className={`flex w-full items-center justify-between gap-3 bg-[var(--slip-surface)] px-4 text-left transition-colors hover:bg-[var(--slip-highlight)] cursor-pointer ${
-                    isCompactMultiSlot ? 'min-h-[46px] py-2' : 'min-h-[54px] py-2.5'
+                  className={`flex w-full items-center justify-between gap-3 px-4 text-left transition-colors cursor-pointer ${
+                    isExpanded
+                      ? 'bg-[var(--accent)] text-[var(--accent-ink)]'
+                      : 'bg-[var(--slip-surface)] text-[var(--ink-primary)] hover:bg-[var(--slip-highlight)]'
+                  } ${
+                    isCompactMultiSlot ? 'min-h-[46px] py-2' : 'min-h-[52px] py-2.5'
                   }`}
                 >
                   <div className="flex items-center gap-2.5 min-w-0 flex-1">
@@ -368,12 +372,14 @@ export function DishSelector({
                         alt=""
                         loading="lazy"
                         decoding="async"
-                        className="h-[38px] w-[38px] shrink-0 rounded-[8px] border border-[var(--slip-border)] object-cover"
+                        className="h-[36px] w-[36px] shrink-0 rounded-[8px] border border-white/30 object-cover bg-white"
                       />
                     )}
                     <div className="min-w-0 flex-1">
                       <span
-                        className={`line-clamp-2 break-words leading-[1.3] font-medium text-[var(--ink-primary)] ${
+                        className={`line-clamp-2 break-words leading-[1.3] font-semibold ${
+                          isExpanded ? 'text-[var(--accent-ink)]' : 'text-[var(--ink-primary)]'
+                        } ${
                           isCompactMultiSlot ? 'text-[14px]' : 'text-[15px]'
                         }`}
                       >
@@ -407,7 +413,9 @@ export function DishSelector({
                         className={`inline-flex h-[26px] items-center gap-1 rounded-[5px] px-2 text-[11px] font-medium cursor-pointer ${
                           editHooks.activeCategoryId === slot.categoryId
                             ? 'bg-[#0071e3] text-white'
-                            : 'bg-[#0071e3]/10 text-[#0071e3] hover:bg-[#0071e3]/20'
+                            : isExpanded
+                              ? 'bg-white/95 text-[#0071e3] hover:bg-white'
+                              : 'bg-[#0071e3]/10 text-[#0071e3] hover:bg-[#0071e3]/20'
                         }`}
                       >
                         <Pencil className="h-2.5 w-2.5" aria-hidden="true" />
@@ -416,9 +424,11 @@ export function DishSelector({
                     )}
                     <span
                       className={`inline-flex items-center gap-1 text-[12.5px] font-medium tabular-nums ${
-                        isSlotFull || (unlimited && selectedCount > 0)
-                          ? 'text-[var(--accent)]'
-                          : 'text-[var(--ink-secondary)]'
+                        isExpanded
+                          ? 'text-[var(--accent-ink)]'
+                          : isSlotFull || (unlimited && selectedCount > 0)
+                            ? 'text-[var(--accent)]'
+                            : 'text-[var(--ink-secondary)]'
                       }`}
                     >
                       {isSlotFull && (
@@ -433,8 +443,10 @@ export function DishSelector({
                       </span>
                     </span>
                     <ChevronDown
-                      className={`h-4 w-4 text-[var(--ink-secondary)] transition-transform ${
-                        isExpanded ? 'rotate-180' : ''
+                      className={`h-4 w-4 transition-transform ${
+                        isExpanded
+                          ? 'rotate-180 text-[var(--accent-ink)]'
+                          : 'text-[var(--ink-secondary)]'
                       }`}
                       aria-hidden="true"
                     />
@@ -518,7 +530,7 @@ export function DishSelector({
                                   }
                                 }}
                                 aria-pressed={editHooks ? undefined : isSelected}
-                                className={`slip-tap flex w-full items-center justify-between gap-3.5 px-4 py-3.5 text-left cursor-pointer ${
+                                className={`slip-tap flex min-h-[48px] w-full items-center justify-between gap-3 px-4 py-2.5 text-left cursor-pointer ${
                                   isEditingDish
                                     ? 'bg-[#0071e3]/[0.08] ring-1 ring-inset ring-[#0071e3]'
                                     : isSelected && !editHooks
@@ -530,45 +542,47 @@ export function DishSelector({
                                           : 'bg-[var(--slip-surface)]'
                                 }`}
                               >
-                                {/* Left: Diet mark, Name, Extra charge, Note */}
-                                <div className="min-w-0 flex-1 space-y-1">
+                                {/* Left: inline FSSAI mark + Dish Name + Note (normal compact spacing) */}
+                                <div className="flex items-start gap-2.5 min-w-0 flex-1">
                                   <FssaiMark diet={dish.diet} />
-                                  <p
-                                    className={`break-words text-[14.5px] leading-[1.35] text-[var(--ink-primary)] ${
-                                      (isSelected && !editHooks) || isEditingDish
-                                        ? 'font-semibold'
-                                        : 'font-semibold'
-                                    }`}
-                                  >
-                                    {dish.name}
-                                  </p>
-                                  {(isExtraSelected ||
-                                    (dish.premiumUpgradePerGuest && dish.premiumUpgradePerGuest > 0)) && (
-                                    <p className="text-[12px] font-medium tabular-nums text-[var(--accent)]">
-                                      {isExtraSelected &&
-                                        (config.operatingMode === 'A' && slot.extraDishRate > 0
-                                          ? `Extra +${formatINR(slot.extraDishRate)}/pax`
-                                          : 'Extra')}
-                                      {isExtraSelected &&
-                                      dish.premiumUpgradePerGuest &&
-                                      dish.premiumUpgradePerGuest > 0
-                                        ? ' · '
-                                        : ''}
-                                      {dish.premiumUpgradePerGuest && dish.premiumUpgradePerGuest > 0
-                                        ? config.operatingMode === 'A'
-                                          ? `+${formatINR(dish.premiumUpgradePerGuest)}/pax`
-                                          : 'Premium'
-                                        : ''}
-                                    </p>
-                                  )}
-                                  {dish.note && (
-                                    <p className="line-clamp-2 break-words text-[12px] leading-[1.4] text-[var(--ink-secondary)]">
-                                      {dish.note}
-                                    </p>
-                                  )}
+                                  <div className="min-w-0 flex-1">
+                                    <span
+                                      className={`block break-words text-[14px] leading-[1.35] text-[var(--ink-primary)] ${
+                                        (isSelected && !editHooks) || isEditingDish
+                                          ? 'font-semibold'
+                                          : 'font-medium'
+                                      }`}
+                                    >
+                                      {dish.name}
+                                    </span>
+                                    {(isExtraSelected ||
+                                      (dish.premiumUpgradePerGuest && dish.premiumUpgradePerGuest > 0)) && (
+                                      <span className="mt-0.5 block text-[11.5px] font-medium tabular-nums text-[var(--accent)]">
+                                        {isExtraSelected &&
+                                          (config.operatingMode === 'A' && slot.extraDishRate > 0
+                                            ? `Extra +${formatINR(slot.extraDishRate)}/pax`
+                                            : 'Extra')}
+                                        {isExtraSelected &&
+                                        dish.premiumUpgradePerGuest &&
+                                        dish.premiumUpgradePerGuest > 0
+                                          ? ' · '
+                                          : ''}
+                                        {dish.premiumUpgradePerGuest && dish.premiumUpgradePerGuest > 0
+                                          ? config.operatingMode === 'A'
+                                            ? `+${formatINR(dish.premiumUpgradePerGuest)}/pax`
+                                            : 'Premium'
+                                          : ''}
+                                      </span>
+                                    )}
+                                    {dish.note && (
+                                      <span className="mt-0.5 block line-clamp-2 break-words text-[12px] leading-[1.35] text-[var(--ink-secondary)]">
+                                        {dish.note}
+                                      </span>
+                                    )}
+                                  </div>
                                 </div>
 
-                                {/* Right: Swiggy-style Thumbnail + ADD / Added pill */}
+                                {/* Right: Compact Thumbnail + ADD / ADDED pill */}
                                 {editHooks ? (
                                   <div className="flex items-center gap-2 shrink-0">
                                     {dishThumbUrl && (
@@ -577,31 +591,31 @@ export function DishSelector({
                                         alt=""
                                         loading="lazy"
                                         decoding="async"
-                                        className="h-[52px] w-[52px] rounded-[10px] border border-[var(--slip-border)] object-cover"
+                                        className="h-[44px] w-[44px] rounded-[8px] border border-[var(--slip-border)] object-cover"
                                       />
                                     )}
                                     <span
                                       aria-hidden="true"
-                                      className={`inline-flex h-[26px] w-[26px] items-center justify-center rounded-full ${
+                                      className={`inline-flex h-[24px] w-[24px] items-center justify-center rounded-full ${
                                         isEditingDish
                                           ? 'bg-[#0071e3] text-white'
                                           : 'text-[#0071e3]/75'
                                       }`}
                                     >
-                                      <Pencil className="h-3.5 w-3.5" />
+                                      <Pencil className="h-3 w-3" />
                                     </span>
                                   </div>
                                 ) : dishThumbUrl ? (
-                                  <div className="relative shrink-0 pb-2.5">
+                                  <div className="relative shrink-0 pb-2">
                                     <img
                                       src={dishThumbUrl}
                                       alt={dish.name}
                                       loading="lazy"
                                       decoding="async"
-                                      className="h-[86px] w-[86px] rounded-[12px] border border-[var(--slip-border)] object-cover bg-[var(--slip-highlight)]"
+                                      className="h-[72px] w-[72px] rounded-[10px] border border-[var(--slip-border)] object-cover bg-[var(--slip-highlight)]"
                                     />
                                     <span
-                                      className={`absolute inset-x-1.5 bottom-0 inline-flex h-[28px] items-center justify-center gap-1 rounded-[7px] text-[12px] font-bold shadow-sm border ${
+                                      className={`absolute inset-x-1 bottom-0 inline-flex h-[24px] items-center justify-center gap-1 rounded-[6px] text-[11px] font-bold shadow-sm border ${
                                         isSelected
                                           ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-ink)]'
                                           : 'border-[var(--slip-border)] bg-[var(--slip-surface)] text-[#1E7E3E]'
@@ -619,7 +633,7 @@ export function DishSelector({
                                   </div>
                                 ) : (
                                   <span
-                                    className={`inline-flex h-[32px] min-w-[74px] shrink-0 items-center justify-center gap-1 rounded-[7px] px-3 text-[12px] font-bold border ${
+                                    className={`inline-flex h-[30px] min-w-[68px] shrink-0 items-center justify-center gap-1 rounded-[6px] px-2.5 text-[11.5px] font-bold border ${
                                       isSelected
                                         ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-ink)]'
                                         : 'border-[var(--slip-border)] bg-[var(--slip-surface)] text-[#1E7E3E]'

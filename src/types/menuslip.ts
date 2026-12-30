@@ -176,6 +176,25 @@ export interface CustomerInfoField {
   required?: boolean;
 }
 
+export type BuiltinCustomerFieldId = 'date' | 'location' | 'mealSlot' | 'occasion' | 'notes';
+
+export interface CustomerFormFieldConfig {
+  id: string;
+  kind: 'builtin' | 'custom';
+  label: string;
+  enabled: boolean;
+  required?: boolean;
+  type?: CustomerInfoFieldType;
+  placeholder?: string;
+  options?: string[];
+}
+
+export interface CustomerFormConfig {
+  defaultExpanded: boolean;
+  sectionTitle?: string;
+  fields: CustomerFormFieldConfig[];
+}
+
 export interface CatererConfig {
   brandName: string;
   city: string;
@@ -205,6 +224,7 @@ export interface CatererConfig {
   enableDishImages?: boolean;
   sectionImages?: Record<string, string>;
   customInfoFields?: CustomerInfoField[];
+  customerFormConfig?: CustomerFormConfig;
   isPureVeg?: boolean;
   dietOptionLabel?: string;
   defaultGuestCount?: number;

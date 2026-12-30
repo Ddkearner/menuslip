@@ -10,6 +10,7 @@ import {
 } from 'firebase/firestore';
 import { db } from './firebase';
 import { formatINR, formatQty } from './calculator';
+import { extractLegacyCustomFields, resolveCustomerFormConfig } from './customerForm';
 import { formatDietLabel, formatEventDate } from './whatsapp';
 import type {
   CatererConfig,
@@ -78,7 +79,9 @@ export function buildSubmissionPayload(
   );
 
   const customValues = context.customFieldValues ?? {};
-  const customFields = (config.customInfoFields ?? [])
+  const customFields = extractLegacyCustomFields(
+    resolveCustomerFormConfig(config).fields
+  )
     .map((f) => ({
       label: f.label.trim(),
       value: (customValues[f.id] ?? '').trim(),

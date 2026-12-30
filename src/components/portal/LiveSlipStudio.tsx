@@ -19,6 +19,7 @@ import {
   X,
 } from 'lucide-react';
 import { SLIP_SECTION_KEYS, resolveSlipSections } from '../../lib/slipSections';
+import { resolveCustomerFormConfig } from '../../lib/customerForm';
 import type { CatererBusiness } from '../../types/menuslip';
 import { DishImporterModal } from '../superadmin/DishImporterModal';
 import { LiveSlipCanvas } from './LiveSlipCanvas';
@@ -426,9 +427,13 @@ export function LiveSlipStudio({
                   {
                     target: { kind: 'customerForm' } as StudioTarget,
                     title: 'Customer Info Form',
-                    hint: (draft.customInfoFields?.length ?? 0) > 0
-                      ? `${draft.customInfoFields?.length} custom fields active`
-                      : 'Add Name, Phone, Venue or custom questions',
+                    hint: (() => {
+                      const formCfg = resolveCustomerFormConfig(draft);
+                      const activeCount = formCfg.fields.filter((f) => f.enabled).length;
+                      return `${activeCount} fields · ${
+                        formCfg.defaultExpanded ? 'Expanded' : 'Collapsed'
+                      } by default`;
+                    })(),
                     icon: SlidersHorizontal,
                   },
                   {

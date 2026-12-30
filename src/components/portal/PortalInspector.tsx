@@ -615,9 +615,14 @@ export function PortalInspector({
         />
         <div className="border-t border-[#ececef] pt-4">
           <CustomInfoFieldsEditor
-            fields={business.customInfoFields}
-            onChange={(nextFields) =>
-              onUpdateBusiness((prev) => ({ ...prev, customInfoFields: nextFields }))
+            formConfig={business.customerFormConfig}
+            legacyCustomFields={business.customInfoFields}
+            onChange={(nextFormConfig, nextLegacyCustomFields) =>
+              onUpdateBusiness((prev) => ({
+                ...prev,
+                customerFormConfig: nextFormConfig,
+                customInfoFields: nextLegacyCustomFields,
+              }))
             }
           />
         </div>
@@ -790,9 +795,14 @@ export function PortalInspector({
     return (
       <div className="space-y-4">
         <CustomInfoFieldsEditor
-          fields={business.customInfoFields}
-          onChange={(nextFields) =>
-            onUpdateBusiness((prev) => ({ ...prev, customInfoFields: nextFields }))
+          formConfig={business.customerFormConfig}
+          legacyCustomFields={business.customInfoFields}
+          onChange={(nextFormConfig, nextLegacyCustomFields) =>
+            onUpdateBusiness((prev) => ({
+              ...prev,
+              customerFormConfig: nextFormConfig,
+              customInfoFields: nextLegacyCustomFields,
+            }))
           }
         />
       </div>

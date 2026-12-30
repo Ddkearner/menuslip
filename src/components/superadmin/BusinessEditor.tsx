@@ -3507,9 +3507,14 @@ export function BusinessEditor({
 
             <div className="rounded-[18px] border border-[#e0e0e0] bg-white p-5">
               <CustomInfoFieldsEditor
-                fields={business.customInfoFields}
-                onChange={(nextFields) =>
-                  onChange({ ...business, customInfoFields: nextFields })
+                formConfig={business.customerFormConfig}
+                legacyCustomFields={business.customInfoFields}
+                onChange={(nextFormConfig, nextLegacyCustomFields) =>
+                  onChange({
+                    ...business,
+                    customerFormConfig: nextFormConfig,
+                    customInfoFields: nextLegacyCustomFields,
+                  })
                 }
               />
             </div>

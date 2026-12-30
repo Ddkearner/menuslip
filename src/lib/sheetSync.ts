@@ -5,6 +5,7 @@ import type {
   PackageDefinition,
 } from '../types/menuslip';
 import { formatINR, formatQty } from './calculator';
+import { extractLegacyCustomFields, resolveCustomerFormConfig } from './customerForm';
 import { formatDietLabel, formatEventDate } from './whatsapp';
 
 export const GOOGLE_APPS_SCRIPT_CODE = `function doPost(e) {
@@ -107,7 +108,9 @@ export function sendSlipToGoogleSheet(
     ? `${estimate.enteredGuests} (${estimate.vegGuests ?? 0} Veg + ${estimate.nonVegGuests ?? 0} Non-Veg)`
     : String(estimate.enteredGuests);
 
-  const customFieldNotes = (config.customInfoFields ?? [])
+  const customFieldNotes = extractLegacyCustomFields(
+    resolveCustomerFormConfig(config).fields
+  )
     .map((f) => {
       const val = (context.customFieldValues?.[f.id] ?? '').trim();
       return val ? `${f.label}: ${val}` : '';

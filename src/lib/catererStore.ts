@@ -19,6 +19,8 @@ import {
 import { DEFAULT_CATERER_CONFIG } from '../data/catererConfig';
 import type {
   CatererBusiness,
+  CustomerFormConfig,
+  CustomerFormFieldConfig,
   CustomerInfoField,
   CustomerInfoFieldType,
   GalleryPhoto,
@@ -729,6 +731,61 @@ function sanitizeSectionImages(raw: unknown): Record<string, string> {
   return result;
 }
 
+function sanitizeCustomerFormConfig(
+  raw: unknown
+): CustomerFormConfig | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return undefined;
+  }
+  const obj = raw as Record<string, unknown>;
+  const builtinIds = new Set(['date', 'location', 'mealSlot', 'occasion', 'notes']);
+  const validTypes = new Set<CustomerInfoFieldType>(['text', 'tel', 'number', 'select']);
+  const rawFields = Array.isArray(obj.fields) ? obj.fields : [];
+
+  const fields: CustomerFormFieldConfig[] = rawFields
+    .filter((f): f is Record<string, unknown> => Boolean(f) && typeof f === 'object')
+    .slice(0, 25)
+    .map((f, idx) => {
+      const id =
+        typeof f.id === 'string' && f.id.trim()
+          ? f.id.trim().slice(0, 40)
+          : `cf-${idx + 1}`;
+      const kind: 'builtin' | 'custom' = builtinIds.has(id) ? 'builtin' : 'custom';
+      const label =
+        typeof f.label === 'string' ? f.label.trim().slice(0, 60) : '';
+      const rawType = typeof f.type === 'string' ? f.type : 'text';
+      const type: CustomerInfoFieldType = validTypes.has(rawType as CustomerInfoFieldType)
+        ? (rawType as CustomerInfoFieldType)
+        : 'text';
+      const placeholder =
+        typeof f.placeholder === 'string' ? f.placeholder.trim().slice(0, 80) : '';
+      const options = Array.isArray(f.options)
+        ? f.options
+            .map((o) => (typeof o === 'string' ? o.trim().slice(0, 48) : ''))
+            .filter(Boolean)
+            .slice(0, 20)
+        : [];
+      return {
+        id,
+        kind,
+        label: label || id,
+        enabled: f.enabled !== false,
+        required: Boolean(f.required),
+        ...(kind === 'custom' ? { type } : {}),
+        ...(placeholder ? { placeholder } : {}),
+        ...(kind === 'custom' && type === 'select' && options.length > 0 ? { options } : {}),
+      };
+    });
+
+  const sectionTitle =
+    typeof obj.sectionTitle === 'string' ? obj.sectionTitle.trim().slice(0, 80) : '';
+  return {
+    defaultExpanded: Boolean(obj.defaultExpanded),
+    ...(sectionTitle ? { sectionTitle } : {}),
+    fields,
+  };
+}
+
 function sanitizeCustomInfoFields(raw: unknown): CustomerInfoField[] {
   if (!Array.isArray(raw)) return [];
   const validTypes = new Set<CustomerInfoFieldType>(['text', 'tel', 'number', 'select']);
@@ -878,6 +935,9 @@ function sanitizeBusinessForFirestore(biz: CatererBusiness) {
     enableDishImages: Boolean(biz.enableDishImages),
     sectionImages: sanitizeSectionImages(biz.sectionImages),
     customInfoFields: sanitizeCustomInfoFields(biz.customInfoFields),
+    ...(sanitizeCustomerFormConfig(biz.customerFormConfig)
+      ? { customerFormConfig: sanitizeCustomerFormConfig(biz.customerFormConfig) }
+      : {}),
     isPureVeg: Boolean(biz.isPureVeg),
     dietOptionLabel: (biz.dietOptionLabel ?? '').trim().slice(0, 32),
     defaultGuestCount: sanitizeDefaultGuestCount(biz.defaultGuestCount),
@@ -902,7 +962,7 @@ const ALLOWED_CATERER_DOC_KEYS = new Set([
   'customAccent', 'isPublished', 'gallery', 'galleryCount', 'packages', 'dishes',
   'addOns', 'catalogType', 'allowSplitDietGuests', 'allowMultiSession', 'enablePdfSlip',
   'isPureVeg', 'dietOptionLabel', 'defaultGuestCount', 'lockMinGuests',
-  'slipLanguage', 'slipSections', 'bulkItems', 'sheetWebhookUrl', 'customInfoFields', 'enableDishImages', 'sectionImages', 'ownerId', 'createdAt', 'updatedAt',
+  'slipLanguage', 'slipSections', 'bulkItems', 'sheetWebhookUrl', 'customInfoFields', 'customerFormConfig', 'enableDishImages', 'sectionImages', 'ownerId', 'createdAt', 'updatedAt',
 ]);
 
 async function diagnosePermissionDeniedOnSave(
@@ -1049,6 +1109,9 @@ function normalizeLoadedBusiness(id: string, raw: CatererBusiness): CatererBusin
     enableDishImages: Boolean(raw.enableDishImages),
     sectionImages: sanitizeSectionImages(raw.sectionImages),
     customInfoFields: sanitizeCustomInfoFields(raw.customInfoFields),
+    ...(sanitizeCustomerFormConfig(raw.customerFormConfig)
+      ? { customerFormConfig: sanitizeCustomerFormConfig(raw.customerFormConfig) }
+      : {}),
     isPureVeg: Boolean(raw.isPureVeg),
     dietOptionLabel:
       typeof raw.dietOptionLabel === 'string'
@@ -1354,6 +1417,9 @@ export async function saveBusinessForAdmin(
         enableDishImages: menuPayload.enableDishImages,
         sectionImages: menuPayload.sectionImages,
         customInfoFields: menuPayload.customInfoFields,
+        ...(menuPayload.customerFormConfig
+          ? { customerFormConfig: menuPayload.customerFormConfig }
+          : {}),
         isPureVeg: menuPayload.isPureVeg,
         dietOptionLabel: menuPayload.dietOptionLabel,
         defaultGuestCount: menuPayload.defaultGuestCount,
@@ -1883,6 +1949,9 @@ export async function saveBusinessForManager(
       enableDishImages: menuPayload.enableDishImages,
       sectionImages: menuPayload.sectionImages,
       customInfoFields: menuPayload.customInfoFields,
+      ...(menuPayload.customerFormConfig
+        ? { customerFormConfig: menuPayload.customerFormConfig }
+        : {}),
       isPureVeg: menuPayload.isPureVeg,
       dietOptionLabel: menuPayload.dietOptionLabel,
       defaultGuestCount: menuPayload.defaultGuestCount,

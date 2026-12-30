@@ -80,7 +80,7 @@ service cloud.firestore {
         'customAccent', 'isPublished', 'gallery', 'galleryCount', 'packages', 'dishes',
         'addOns', 'catalogType', 'allowSplitDietGuests', 'allowMultiSession', 'enablePdfSlip', 'enableDishImages', 'sectionImages',
         'isPureVeg', 'dietOptionLabel', 'defaultGuestCount', 'lockMinGuests',
-        'slipLanguage', 'slipSections', 'bulkItems', 'sheetWebhookUrl', 'customInfoFields', 'updatedAt'
+        'slipLanguage', 'slipSections', 'bulkItems', 'sheetWebhookUrl', 'customInfoFields', 'customerFormConfig', 'updatedAt'
       ];
     }
 
@@ -94,7 +94,7 @@ service cloud.firestore {
         'customAccent', 'isPublished', 'gallery', 'galleryCount', 'packages', 'dishes',
         'addOns', 'catalogType', 'allowSplitDietGuests', 'allowMultiSession', 'enablePdfSlip', 'enableDishImages', 'sectionImages',
         'isPureVeg', 'dietOptionLabel', 'defaultGuestCount', 'lockMinGuests',
-        'slipLanguage', 'slipSections', 'bulkItems', 'sheetWebhookUrl', 'customInfoFields', 'ownerId', 'createdAt', 'updatedAt'
+        'slipLanguage', 'slipSections', 'bulkItems', 'sheetWebhookUrl', 'customInfoFields', 'customerFormConfig', 'ownerId', 'createdAt', 'updatedAt'
       ];
     }
 
@@ -119,6 +119,7 @@ service cloud.firestore {
         (!('headerCredentials' in data) || isBoundedMapList(data.headerCredentials, 8)) &&
         (!('sheetWebhookUrl' in data) || (data.sheetWebhookUrl is string && data.sheetWebhookUrl.size() <= 500 && (data.sheetWebhookUrl == '' || data.sheetWebhookUrl.matches('^https://.*')))) &&
         (!('customInfoFields' in data) || isBoundedMapList(data.customInfoFields, 15)) &&
+        (!('customerFormConfig' in data) || data.customerFormConfig is map) &&
         data.serviceWindowNote is string && data.serviceWindowNote.size() <= 160 &&
         data.whatsappNumber is string && data.whatsappNumber.size() >= 6 && data.whatsappNumber.size() <= 20 &&
         data.displayPhone is string && data.displayPhone.size() >= 6 && data.displayPhone.size() <= 24 &&

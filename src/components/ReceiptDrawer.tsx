@@ -18,6 +18,7 @@ import {
   X,
 } from 'lucide-react';
 import { formatINR, formatQty } from '../lib/calculator';
+import { resolveCustomerFormConfig } from '../lib/customerForm';
 import { getSlipStrings } from '../lib/slipI18n';
 import { buildPdfCodeWhatsAppHref, formatEventDate } from '../lib/whatsapp';
 import { sendSlipToGoogleSheet } from '../lib/sheetSync';
@@ -101,13 +102,29 @@ export function ReceiptDrawer({
   } | null>(null);
 
   const extraSessions = context.extraSessions ?? [];
-  const customInfoFields = config.customInfoFields ?? [];
+  const resolvedFormConfig = resolveCustomerFormConfig(config);
+  const enabledFormFields = resolvedFormConfig.fields.filter((f) => f.enabled);
   const customFieldValues = context.customFieldValues ?? {};
 
   const validateRequiredFields = (): boolean => {
-    const missing = customInfoFields.filter(
-      (f) => f.required && !(customFieldValues[f.id] ?? '').trim()
-    );
+    const missing = enabledFormFields.filter((f) => {
+      if (!f.required) return false;
+      if (f.kind === 'custom') return !(customFieldValues[f.id] ?? '').trim();
+      switch (f.id) {
+        case 'date':
+          return !(context.eventDate ?? '').trim();
+        case 'location':
+          return !(context.locality ?? '').trim();
+        case 'mealSlot':
+          return !(context.mealSlot ?? '').trim();
+        case 'occasion':
+          return !(context.eventType ?? '').trim();
+        case 'notes':
+          return !(context.notes ?? '').trim();
+        default:
+          return false;
+      }
+    });
     if (missing.length > 0) {
       setDetailsExpanded(true);
       setFieldError(`Please fill in: ${missing.map((m) => m.label).join(', ')}`);
@@ -123,14 +140,14 @@ export function ReceiptDrawer({
     setDetailsExpanded(
       Boolean(
         defaultExpandDetails ||
-          customInfoFields.length > 0 ||
+          resolvedFormConfig.defaultExpanded ||
           (config.allowMultiSession && extraSessions.length > 0)
       )
     );
   }, [
     open,
     defaultExpandDetails,
-    customInfoFields.length,
+    resolvedFormConfig.defaultExpanded,
     config.allowMultiSession,
     extraSessions.length,
   ]);
@@ -305,7 +322,8 @@ export function ReceiptDrawer({
 
             {/* Scrollable Body */}
             <div className="flex-1 overflow-y-auto overscroll-contain px-4 py-3 space-y-3">
-              {/* Collapsible Optional Event Details — keeps dishes & price visible above the fold */}
+              {/* Configurable Customer & Event Details */}
+              {(enabledFormFields.length > 0 || config.allowMultiSession) && (
               <div className="rounded-[6px] border border-[var(--slip-border)] bg-[var(--slip-highlight)]/65">
                 <button
                   type="button"
@@ -321,7 +339,7 @@ export function ReceiptDrawer({
                     <span className="truncate text-[12.5px] font-medium text-[var(--ink-primary)]">
                       {eventSummaryParts.length > 0
                         ? eventSummaryParts.join(' · ')
-                        : strings.eventDetailsHint}
+                        : resolvedFormConfig.sectionTitle?.trim() || strings.eventDetailsHint}
                     </span>
                   </span>
                   <span className="inline-flex shrink-0 items-center gap-1 text-[12px] font-medium text-[var(--accent)]">
@@ -343,100 +361,154 @@ export function ReceiptDrawer({
 
                 {detailsExpanded && (
                   <div className="border-t border-[var(--slip-border)] bg-[var(--slip-surface)] px-3 py-3 space-y-2.5">
-                    <div className="grid grid-cols-1 min-[380px]:grid-cols-2 gap-2.5">
-                      <div className="min-w-0">
-                        <label
-                          htmlFor="review-date"
-                          className="block text-[12px] text-[var(--ink-secondary)]"
-                        >
-                          Date (optional)
-                        </label>
-                        <input
-                          id="review-date"
-                          type="date"
-                          min={todayIso}
-                          value={context.eventDate}
-                          onChange={(e) =>
-                            onUpdateContext({ eventDate: e.target.value })
+                    {enabledFormFields.length > 0 && (
+                      <div className="grid grid-cols-1 min-[380px]:grid-cols-2 gap-2.5">
+                        {enabledFormFields.map((field) => {
+                          if (field.kind === 'builtin') {
+                            if (field.id === 'date') {
+                              return (
+                                <div key={field.id} className="min-w-0">
+                                  <label
+                                    htmlFor="review-date"
+                                    className="block text-[12px] text-[var(--ink-secondary)]"
+                                  >
+                                    {field.label}
+                                    {field.required ? ' *' : ''}
+                                  </label>
+                                  <input
+                                    id="review-date"
+                                    type="date"
+                                    min={todayIso}
+                                    value={context.eventDate}
+                                    onChange={(e) => {
+                                      if (fieldError) setFieldError(null);
+                                      onUpdateContext({ eventDate: e.target.value });
+                                    }}
+                                    className="mt-1 h-[38px] w-full min-w-0 rounded-[6px] border border-[var(--slip-border)] bg-[var(--slip-surface)] px-2.5 text-[16px] sm:text-[13px] tabular-nums text-[var(--ink-primary)]"
+                                  />
+                                </div>
+                              );
+                            }
+                            if (field.id === 'location') {
+                              return (
+                                <div key={field.id} className="min-w-0">
+                                  <label
+                                    htmlFor="review-area"
+                                    className="block text-[12px] text-[var(--ink-secondary)]"
+                                  >
+                                    {field.label}
+                                    {field.required ? ' *' : ''}
+                                  </label>
+                                  <input
+                                    id="review-area"
+                                    type="text"
+                                    placeholder={field.placeholder || 'Area or venue'}
+                                    value={context.locality}
+                                    onChange={(e) => {
+                                      if (fieldError) setFieldError(null);
+                                      onUpdateContext({ locality: e.target.value });
+                                    }}
+                                    className="mt-1 h-[38px] w-full min-w-0 rounded-[6px] border border-[var(--slip-border)] bg-[var(--slip-surface)] px-2.5 text-[16px] sm:text-[13px] text-[var(--ink-primary)] placeholder:text-[var(--ink-secondary)]/70"
+                                  />
+                                </div>
+                              );
+                            }
+                            if (field.id === 'mealSlot') {
+                              return (
+                                <div key={field.id} className="min-w-0 min-[380px]:col-span-2">
+                                  <span className="block text-[12px] text-[var(--ink-secondary)]">
+                                    {field.label}
+                                    {field.required ? ' *' : ''}
+                                  </span>
+                                  <div
+                                    role="group"
+                                    aria-label={field.label}
+                                    className="mt-1 grid grid-cols-4 gap-1.5"
+                                  >
+                                    {MEAL_SLOTS.map((slot) => {
+                                      const active = context.mealSlot === slot;
+                                      return (
+                                        <button
+                                          key={slot}
+                                          type="button"
+                                          aria-pressed={active}
+                                          onClick={() => {
+                                            if (fieldError) setFieldError(null);
+                                            onUpdateContext({ mealSlot: active ? '' : slot });
+                                          }}
+                                          className={`slip-tap h-[34px] rounded-[6px] text-[12px] whitespace-nowrap cursor-pointer transition-colors ${
+                                            active
+                                              ? 'bg-[var(--accent)] font-medium text-[var(--accent-ink)]'
+                                              : 'border border-[var(--slip-border)] bg-[var(--slip-surface)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
+                                          }`}
+                                        >
+                                          {slot}
+                                        </button>
+                                      );
+                                    })}
+                                  </div>
+                                </div>
+                              );
+                            }
+                            if (field.id === 'occasion') {
+                              return (
+                                <div key={field.id} className="min-w-0 min-[380px]:col-span-2">
+                                  <label
+                                    htmlFor="review-occasion"
+                                    className="block text-[12px] text-[var(--ink-secondary)]"
+                                  >
+                                    {field.label}
+                                    {field.required ? ' *' : ''}
+                                  </label>
+                                  <input
+                                    id="review-occasion"
+                                    type="text"
+                                    maxLength={80}
+                                    placeholder={
+                                      field.placeholder ||
+                                      'e.g. Housewarming, Birthday, Office Lunch'
+                                    }
+                                    value={context.eventType}
+                                    onChange={(e) => {
+                                      if (fieldError) setFieldError(null);
+                                      onUpdateContext({ eventType: e.target.value });
+                                    }}
+                                    className="mt-1 h-[38px] w-full rounded-[6px] border border-[var(--slip-border)] bg-[var(--slip-surface)] px-2.5 text-[16px] sm:text-[13px] text-[var(--ink-primary)] placeholder:text-[var(--ink-secondary)]/70"
+                                  />
+                                </div>
+                              );
+                            }
+                            if (field.id === 'notes') {
+                              return (
+                                <div key={field.id} className="min-w-0 min-[380px]:col-span-2">
+                                  <label
+                                    htmlFor="review-notes"
+                                    className="block text-[12px] text-[var(--ink-secondary)]"
+                                  >
+                                    {field.label}
+                                    {field.required ? ' *' : ''}
+                                  </label>
+                                  <textarea
+                                    id="review-notes"
+                                    rows={2}
+                                    maxLength={240}
+                                    placeholder={
+                                      field.placeholder ||
+                                      'e.g. Serving at 1 PM, less spicy for elders, separate Jain counter'
+                                    }
+                                    value={context.notes ?? ''}
+                                    onChange={(e) => {
+                                      if (fieldError) setFieldError(null);
+                                      onUpdateContext({ notes: e.target.value });
+                                    }}
+                                    className="mt-1 w-full rounded-[6px] border border-[var(--slip-border)] bg-[var(--slip-surface)] p-2.5 text-[16px] sm:text-[13px] text-[var(--ink-primary)] placeholder:text-[var(--ink-secondary)]/70"
+                                  />
+                                </div>
+                              );
+                            }
+                            return null;
                           }
-                          className="mt-1 h-[38px] w-full min-w-0 rounded-[6px] border border-[var(--slip-border)] bg-[var(--slip-surface)] px-2.5 text-[16px] sm:text-[13px] tabular-nums text-[var(--ink-primary)]"
-                        />
-                      </div>
-                      <div className="min-w-0">
-                        <label
-                          htmlFor="review-area"
-                          className="block text-[12px] text-[var(--ink-secondary)]"
-                        >
-                          Location (optional)
-                        </label>
-                        <input
-                          id="review-area"
-                          type="text"
-                          placeholder="Area or venue"
-                          value={context.locality}
-                          onChange={(e) =>
-                            onUpdateContext({ locality: e.target.value })
-                          }
-                          className="mt-1 h-[38px] w-full min-w-0 rounded-[6px] border border-[var(--slip-border)] bg-[var(--slip-surface)] px-2.5 text-[16px] sm:text-[13px] text-[var(--ink-primary)] placeholder:text-[var(--ink-secondary)]/70"
-                        />
-                      </div>
-                    </div>
 
-                    <div>
-                      <span className="block text-[12px] text-[var(--ink-secondary)]">
-                        Meal Time (optional)
-                      </span>
-                      <div
-                        role="group"
-                        aria-label="Meal time"
-                        className="mt-1 grid grid-cols-4 gap-1.5"
-                      >
-                        {MEAL_SLOTS.map((slot) => {
-                          const active = context.mealSlot === slot;
-                          return (
-                            <button
-                              key={slot}
-                              type="button"
-                              aria-pressed={active}
-                              onClick={() =>
-                                onUpdateContext({ mealSlot: active ? '' : slot })
-                              }
-                              className={`slip-tap h-[34px] rounded-[6px] text-[12px] whitespace-nowrap cursor-pointer transition-colors ${
-                                active
-                                  ? 'bg-[var(--accent)] font-medium text-[var(--accent-ink)]'
-                                  : 'border border-[var(--slip-border)] bg-[var(--slip-surface)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
-                              }`}
-                            >
-                              {slot}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-
-                    <div>
-                      <label
-                        htmlFor="review-occasion"
-                        className="block text-[12px] text-[var(--ink-secondary)]"
-                      >
-                        Occasion (optional)
-                      </label>
-                      <input
-                        id="review-occasion"
-                        type="text"
-                        maxLength={80}
-                        placeholder="e.g. Housewarming, Birthday, Office Lunch"
-                        value={context.eventType}
-                        onChange={(e) =>
-                          onUpdateContext({ eventType: e.target.value })
-                        }
-                        className="mt-1 h-[38px] w-full rounded-[6px] border border-[var(--slip-border)] bg-[var(--slip-surface)] px-2.5 text-[16px] sm:text-[13px] text-[var(--ink-primary)] placeholder:text-[var(--ink-secondary)]/70"
-                      />
-                    </div>
-
-                    {customInfoFields.length > 0 && (
-                      <div className="grid grid-cols-1 min-[380px]:grid-cols-2 gap-2.5 border-t border-[var(--slip-border)] pt-2.5">
-                        {customInfoFields.map((field) => {
                           const val = customFieldValues[field.id] ?? '';
                           const updateVal = (nextVal: string) => {
                             if (fieldError) setFieldError(null);
@@ -473,7 +545,13 @@ export function ReceiptDrawer({
                               ) : (
                                 <input
                                   id={`cf-${field.id}`}
-                                  type={field.type === 'tel' ? 'tel' : field.type === 'number' ? 'number' : 'text'}
+                                  type={
+                                    field.type === 'tel'
+                                      ? 'tel'
+                                      : field.type === 'number'
+                                        ? 'number'
+                                        : 'text'
+                                  }
                                   maxLength={120}
                                   placeholder={field.placeholder || ''}
                                   value={val}
@@ -599,28 +677,10 @@ export function ReceiptDrawer({
                       </div>
                     )}
 
-                    <div>
-                      <label
-                        htmlFor="review-notes"
-                        className="block text-[12px] text-[var(--ink-secondary)]"
-                      >
-                        Special Requests / Notes (optional)
-                      </label>
-                      <textarea
-                        id="review-notes"
-                        rows={2}
-                        maxLength={240}
-                        placeholder="e.g. Serving at 1 PM, less spicy for elders, separate Jain counter"
-                        value={context.notes ?? ''}
-                        onChange={(e) =>
-                          onUpdateContext({ notes: e.target.value })
-                        }
-                        className="mt-1 w-full rounded-[6px] border border-[var(--slip-border)] bg-[var(--slip-surface)] p-2.5 text-[16px] sm:text-[13px] text-[var(--ink-primary)] placeholder:text-[var(--ink-secondary)]/70"
-                      />
-                    </div>
                   </div>
                 )}
               </div>
+              )}
 
               {/* Cost Summary Right Up Top When Available */}
               {config.operatingMode === 'A' && (estimate.exactTotal > 0 || hasMrpOnlyItems) && (
