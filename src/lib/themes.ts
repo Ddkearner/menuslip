@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react';
-import type { ThemePresetId } from '../types/menuslip';
+import type { BusinessType, SlipLayoutVariant, ThemePresetId } from '../types/menuslip';
 
 export type SlipStyleVariant =
   | 'paper'
@@ -255,4 +255,64 @@ export function buildSlipThemeVars(
     '--accent-soft': t.accentSoft,
     '--accent-ink': t.accentInk,
   } as CSSProperties;
+}
+
+export interface LayoutVariationOption {
+  id: SlipLayoutVariant;
+  businessType: BusinessType;
+  name: string;
+  subtitle: string;
+}
+
+export const LAYOUT_VARIATIONS: LayoutVariationOption[] = [
+  {
+    id: 'catering-classic',
+    businessType: 'catering',
+    name: 'Classic Slip',
+    subtitle: 'Decluttered · Crisp cards · Clean hierarchy',
+  },
+  {
+    id: 'catering-editorial',
+    businessType: 'catering',
+    name: 'Editorial Atelier',
+    subtitle: 'Merged header · Serif display · Spacious 18px corners',
+  },
+  {
+    id: 'catering-liquid-glass',
+    businessType: 'catering',
+    name: 'Liquid Glass',
+    subtitle: 'Real optical glass bending · Specular rim · Frosted aura',
+  },
+  {
+    id: 'tent-showcase',
+    businessType: 'tent-decor',
+    name: 'Showcase Grid',
+    subtitle: 'Work proof slider · Crisp catalog · Clean spacing',
+  },
+  {
+    id: 'tent-atelier',
+    businessType: 'tent-decor',
+    name: 'Luxury Lookbook',
+    subtitle: 'Editorial serif · Merged panels · Hover lift',
+  },
+  {
+    id: 'tent-liquid-glass',
+    businessType: 'tent-decor',
+    name: 'Liquid Glass',
+    subtitle: 'Real optical glass bending · Specular rim · Frosted aura',
+  },
+];
+
+export function resolveLayoutVariant(
+  businessType?: BusinessType,
+  raw?: SlipLayoutVariant
+): SlipLayoutVariant {
+  const isTent = businessType === 'tent-decor';
+  if (raw) {
+    const match = LAYOUT_VARIATIONS.find((v) => v.id === raw);
+    if (match && match.businessType === (isTent ? 'tent-decor' : 'catering')) {
+      return raw;
+    }
+  }
+  return isTent ? 'tent-showcase' : 'catering-classic';
 }

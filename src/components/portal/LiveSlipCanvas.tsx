@@ -14,7 +14,8 @@ import {
   resolveSlipSections,
 } from '../../lib/slipSections';
 import { ensureThemeFontLoaded } from '../../lib/themeFonts';
-import { buildSlipThemeVars, resolveSlipTheme } from '../../lib/themes';
+import { buildSlipThemeVars, resolveLayoutVariant, resolveSlipTheme } from '../../lib/themes';
+import { LiquidGlassFilter } from '../LiquidGlassFilter';
 import { getDefaultDietForConfig, getDefaultSelection } from '../../lib/urlState';
 import {
   buildCatererWhatsAppHref,
@@ -313,11 +314,17 @@ export function LiveSlipCanvas({
   const guestLabel =
     estimate.enteredGuests === 1 ? strings.guestSingular : strings.guestsPlural;
 
+  const layoutClass = `slip-layout-${resolveLayoutVariant(
+    business.businessType,
+    business.layoutVariant
+  )}`;
+
   return (
     <div className="flex w-full justify-center px-2 py-4 sm:px-6 sm:py-6">
+      <LiquidGlassFilter />
       <div
         style={themeVars}
-        className={`relative w-full ${widthClass} overflow-hidden rounded-[18px] border border-[#d2d2d7] bg-[var(--desk-bg)] text-[var(--ink-primary)] shadow-[0_8px_32px_rgba(0,0,0,0.08)] transition-all duration-200 ${variantClass}`}
+        className={`relative w-full ${widthClass} overflow-hidden rounded-[18px] border border-[#d2d2d7] bg-[var(--desk-bg)] text-[var(--ink-primary)] shadow-[0_8px_32px_rgba(0,0,0,0.08)] transition-all duration-200 ${variantClass} ${layoutClass}`}
       >
         {/* Decorative theme top bars matching real CustomerSlipView */}
         {resolvedTheme.styleVariant === 'doodle' && (

@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import { SLIP_SECTION_KEYS, resolveSlipSections, type SlipSectionKey } from '../../lib/slipSections';
 import { resolveManagePermissions } from '../../lib/managePermissions';
-import { SLIP_THEMES, resolveSlipTheme } from '../../lib/themes';
+import { SLIP_THEMES, LAYOUT_VARIATIONS, resolveLayoutVariant, resolveSlipTheme } from '../../lib/themes';
 import {
   GOOGLE_APPS_SCRIPT_CODE,
   testGoogleSheetConnection,
@@ -703,8 +703,54 @@ export function PortalInspector({
 
   if (target.kind === 'theme') {
     const activeId = resolvedTheme.id;
+    const activeLayout = resolveLayoutVariant(
+      business.businessType,
+      business.layoutVariant
+    );
+    const layoutOptions = LAYOUT_VARIATIONS.filter(
+      (v) => v.businessType === (business.businessType === 'tent-decor' ? 'tent-decor' : 'catering')
+    );
     return (
       <div className="space-y-5">
+        <div className="space-y-2">
+          <span className={labelCls}>Design &amp; Layout Style</span>
+          <div className="space-y-2">
+            {layoutOptions.map((opt) => {
+              const selected = activeLayout === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() =>
+                    onUpdateBusiness((prev) => ({
+                      ...prev,
+                      layoutVariant: opt.id,
+                    }))
+                  }
+                  className={`flex w-full items-center justify-between gap-2 rounded-[12px] border px-3 py-2.5 text-left transition-all cursor-pointer ${
+                    selected
+                      ? 'border-2 border-[#0071e3] bg-[#0071e3]/[0.04]'
+                      : 'border-[#e5e5ea] bg-white hover:border-[#b0b0b5]'
+                  }`}
+                >
+                  <div className="min-w-0">
+                    <p className="text-[13px] font-semibold text-[#1d1d1f]">{opt.name}</p>
+                    <p className="text-[11px] text-[#6e6e73]">{opt.subtitle}</p>
+                  </div>
+                  {selected && (
+                    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#0071e3] text-white">
+                      <Check className="h-3 w-3" aria-hidden="true" />
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="border-t border-[#ececef] pt-4">
+          <span className={labelCls}>Color Theme</span>
+        </div>
         <div className="grid grid-cols-2 gap-2.5">
           {SLIP_THEMES.map((theme) => {
             const active = activeId === theme.id;
