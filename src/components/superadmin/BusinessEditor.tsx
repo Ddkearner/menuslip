@@ -45,6 +45,7 @@ import { SectionCustomizerCard } from './SectionCustomizerCard';
 import { CustomInfoFieldsEditor } from './CustomInfoFieldsEditor';
 import { DishImporterModal } from './DishImporterModal';
 import { ImageImporterModal } from './ImageImporterModal';
+import { TentCatalogImporterModal } from './TentCatalogImporterModal';
 import { UnifiedImageInput } from '../UnifiedImageInput';
 
 const MAX_PACKAGES = 8;
@@ -107,6 +108,7 @@ export function BusinessEditor({
   const [editingDishId, setEditingDishId] = useState<string | null>(null);
   const [dishImporterOpen, setDishImporterOpen] = useState(false);
   const [imageImporterOpen, setImageImporterOpen] = useState(false);
+  const [tentImporterOpen, setTentImporterOpen] = useState(false);
   const [dishImportSummary, setDishImportSummary] = useState<string | null>(null);
   const [visibleDishCount, setVisibleDishCount] = useState(DISH_PAGE_SIZE);
   const [editingBulkId, setEditingBulkId] = useState<string | null>(null);
@@ -1379,6 +1381,78 @@ export function BusinessEditor({
       {step === 2 && (
         <section className="py-5 sm:py-7">
           <div className="mx-auto max-w-[820px] px-4 space-y-4">
+            {/* Business Industry / ICP Type */}
+            {!portalMode && (
+              <div className="rounded-[18px] border border-[#e0e0e0] bg-white p-5 space-y-3">
+                <div>
+                  <p className="text-[14px] font-semibold text-[#1d1d1f]">
+                    Business Type (ICP)
+                  </p>
+                  <p className="mt-0.5 text-[12px] text-[#7a7a7a]">
+                    Choose Catering or Tent &amp; Decoration (hides Veg/Jain filters, shows Cover Banner &amp; Work Proof).
+                  </p>
+                </div>
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  {(
+                    [
+                      {
+                        id: 'catering' as const,
+                        title: 'Catering Business',
+                        desc: 'Per-plate packages, bulk food, Veg/Jain diet filters & guest counters',
+                      },
+                      {
+                        id: 'tent-decor' as const,
+                        title: 'Tent & Decoration',
+                        desc: 'Banner profile, work proof gallery, decor designs & custom inquiry form',
+                      },
+                    ]
+                  ).map((opt) => {
+                    const active = (business.businessType ?? 'catering') === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => {
+                          if (opt.id === 'tent-decor') {
+                            onChange({
+                              ...business,
+                              businessType: 'tent-decor',
+                              catalogType: 'bulk',
+                              enableDishImages: true,
+                              isPureVeg: false,
+                              slipSections: {
+                                ...(business.slipSections ?? {}),
+                                showDietFilter: false,
+                                showGuestCount: false,
+                              },
+                            });
+                            setMenuSubTab('bulk');
+                          } else {
+                            onChange({
+                              ...business,
+                              businessType: 'catering',
+                            });
+                          }
+                        }}
+                        className={`rounded-[14px] p-3.5 text-left cursor-pointer transition-colors ${
+                          active
+                            ? 'border-2 border-[#0071e3] bg-white'
+                            : 'border border-[#e0e0e0] bg-[#fafafc]'
+                        }`}
+                      >
+                        <p className="text-[14px] font-semibold text-[#1d1d1f]">
+                          {opt.title}
+                        </p>
+                        <p className="mt-1 text-[12px] leading-[1.35] text-[#6e6e73]">
+                          {opt.desc}
+                        </p>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
             {/* Catering Business Model */}
             <div className="rounded-[18px] border border-[#e0e0e0] bg-white p-5 space-y-3">
               <div>
@@ -2453,6 +2527,16 @@ export function BusinessEditor({
                       <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>Add Item</span>
                     </button>
+                    {!portalMode && (
+                      <button
+                        type="button"
+                        onClick={() => setTentImporterOpen(true)}
+                        className="sa-press inline-flex h-[38px] items-center gap-1.5 rounded-full border border-[#167c3b]/30 bg-[#e8f7ee] px-3.5 text-[13px] font-medium text-[#167c3b] hover:bg-[#d7f0e1] whitespace-nowrap cursor-pointer"
+                      >
+                        <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>AI Tent &amp; Decor Importer</span>
+                      </button>
+                    )}
                   </div>
                 </form>
 
@@ -3574,6 +3658,24 @@ export function BusinessEditor({
               }
             />
 
+            <div className="rounded-[18px] border border-[#e0e0e0] bg-white p-5 space-y-3">
+              <div>
+                <p className="text-[14px] font-semibold text-[#1d1d1f]">
+                  Profile Cover Banner (optional · ideal for Tent &amp; Decor)
+                </p>
+                <p className="mt-0.5 text-[12px] text-[#7a7a7a]">
+                  Displayed behind the profile header at the top of the page.
+                </p>
+              </div>
+              <UnifiedImageInput
+                label="Header Cover Banner URL or Upload"
+                value={business.headerBannerUrl ?? ''}
+                onChange={(url) =>
+                  onChange({ ...business, headerBannerUrl: url })
+                }
+              />
+            </div>
+
             <div className="rounded-[18px] border border-[#e0e0e0] bg-white p-5">
               <CustomInfoFieldsEditor
                 formConfig={business.customerFormConfig}
@@ -3760,6 +3862,24 @@ export function BusinessEditor({
             ...(patch.updatedBulkItems ? { bulkItems: patch.updatedBulkItems } : {}),
             ...(patch.enableDishImages ? { enableDishImages: true } : {}),
           });
+          setDishImportSummary(summary);
+          window.setTimeout(() => setDishImportSummary(null), 5000);
+        }}
+      />
+      <TentCatalogImporterModal
+        open={tentImporterOpen}
+        business={business}
+        onClose={() => setTentImporterOpen(false)}
+        onApply={(patch, summary) => {
+          onChange({
+            ...business,
+            bulkItems: patch.bulkItems,
+            sectionImages: patch.sectionImages,
+            enableDishImages: patch.enableDishImages,
+            catalogType: patch.catalogType,
+            businessType: patch.businessType,
+          });
+          setMenuSubTab('bulk');
           setDishImportSummary(summary);
           window.setTimeout(() => setDishImportSummary(null), 5000);
         }}

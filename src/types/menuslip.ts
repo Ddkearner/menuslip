@@ -8,6 +8,8 @@ export type DishDiet = 'veg' | 'non-veg' | 'egg';
 
 export type CatalogType = 'packages' | 'bulk' | 'hybrid';
 
+export type BusinessType = 'catering' | 'tent-decor';
+
 export type SlipLanguage = 'en' | 'hi' | 'hinglish';
 
 export type OrderMode = 'packages' | 'bulk';
@@ -209,9 +211,11 @@ export interface ManagePermissions {
 }
 
 export interface CatererConfig {
+  businessType?: BusinessType;
   brandName: string;
   city: string;
   brandLogoUrl?: string;
+  headerBannerUrl?: string;
   headerBrandDisplay?: HeaderBrandDisplay;
   headerLogoSize?: HeaderLogoSize;
   headerTagline?: string;

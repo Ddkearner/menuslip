@@ -195,9 +195,11 @@ export function BulkItemSelector({
           id="bulk-menu-heading"
           className="text-[13px] font-medium text-[var(--ink-secondary)]"
         >
-          {config.catalogType === 'bulk'
-            ? strings.directMenuHeading
-            : strings.bulkMenuHeading}
+          {config.businessType === 'tent-decor'
+            ? 'Select Designs & Services'
+            : config.catalogType === 'bulk'
+              ? strings.directMenuHeading
+              : strings.bulkMenuHeading}
         </h2>
 
         <div className="flex items-center gap-2">
@@ -542,7 +544,9 @@ export function BulkItemSelector({
                           }`}
                         >
                           <div className="flex items-start gap-2.5 min-w-0 flex-1">
-                            <BulkDietMark diet={item.diet} />
+                            {config.businessType !== 'tent-decor' && (
+                              <BulkDietMark diet={item.diet} />
+                            )}
                             <div className="min-w-0 flex-1">
                               <p
                                 className={`break-words text-[14px] leading-[1.35] text-[var(--ink-primary)] ${

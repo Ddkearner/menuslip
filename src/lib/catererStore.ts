@@ -18,6 +18,7 @@ import {
 } from 'firebase/firestore';
 import { DEFAULT_CATERER_CONFIG } from '../data/catererConfig';
 import type {
+  BusinessType,
   CatererBusiness,
   CustomerFormConfig,
   CustomerFormFieldConfig,
@@ -787,6 +788,20 @@ function sanitizeCustomerFormConfig(
   };
 }
 
+function sanitizeHeaderBannerUrl(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  const trimmed = raw.trim().slice(0, 2048);
+  if (!trimmed) return '';
+  if (/^(https?:\/\/|\/assets\/|\/src\/assets\/)/i.test(trimmed)) {
+    return trimmed;
+  }
+  return '';
+}
+
+function sanitizeBusinessType(raw: unknown): BusinessType {
+  return raw === 'tent-decor' ? 'tent-decor' : 'catering';
+}
+
 function sanitizeManagePermissions(raw: unknown): ManagePermissions | undefined {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
     return undefined;
@@ -948,6 +963,8 @@ function sanitizeBusinessForFirestore(biz: CatererBusiness) {
     disclaimer: (biz.disclaimer ?? '').trim().slice(0, 300),
     themePreset,
     customAccent,
+    businessType: sanitizeBusinessType(biz.businessType),
+    headerBannerUrl: sanitizeHeaderBannerUrl(biz.headerBannerUrl),
     catalogType,
     allowSplitDietGuests: Boolean(biz.allowSplitDietGuests),
     allowMultiSession: Boolean(biz.allowMultiSession),
@@ -977,7 +994,7 @@ function sanitizeBusinessForFirestore(biz: CatererBusiness) {
 }
 
 const ALLOWED_CATERER_DOC_KEYS = new Set([
-  'slug', 'brandName', 'city', 'brandLogoUrl', 'headerBrandDisplay',
+  'slug', 'businessType', 'brandName', 'city', 'brandLogoUrl', 'headerBannerUrl', 'headerBrandDisplay',
   'headerLogoSize', 'headerTagline', 'headerLinksStyle', 'headerCustomButtons',
   'headerCredentials', 'serviceWindowNote', 'whatsappNumber',
   'displayPhone', 'operatingMode', 'rangeVariance', 'taxInclusive',
@@ -1127,6 +1144,8 @@ function normalizeLoadedBusiness(id: string, raw: CatererBusiness): CatererBusin
         ? raw.catalogType
         : 'packages',
     allowSplitDietGuests: Boolean(raw.allowSplitDietGuests),
+    businessType: sanitizeBusinessType(raw.businessType),
+    headerBannerUrl: sanitizeHeaderBannerUrl(raw.headerBannerUrl),
     allowMultiSession: Boolean(raw.allowMultiSession),
     enablePdfSlip: Boolean(raw.enablePdfSlip),
     enableDishImages: Boolean(raw.enableDishImages),
@@ -1436,6 +1455,8 @@ export async function saveBusinessForAdmin(
         disclaimer: menuPayload.disclaimer,
         themePreset: menuPayload.themePreset,
         customAccent: menuPayload.customAccent,
+        businessType: menuPayload.businessType,
+        headerBannerUrl: menuPayload.headerBannerUrl,
         catalogType: menuPayload.catalogType,
         allowSplitDietGuests: menuPayload.allowSplitDietGuests,
         allowMultiSession: menuPayload.allowMultiSession,
@@ -1971,6 +1992,8 @@ export async function saveBusinessForManager(
       disclaimer: menuPayload.disclaimer,
       themePreset: menuPayload.themePreset,
       customAccent: menuPayload.customAccent,
+      businessType: menuPayload.businessType,
+      headerBannerUrl: menuPayload.headerBannerUrl,
       catalogType: menuPayload.catalogType,
       allowSplitDietGuests: menuPayload.allowSplitDietGuests,
       allowMultiSession: menuPayload.allowMultiSession,

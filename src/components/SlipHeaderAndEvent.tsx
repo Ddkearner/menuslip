@@ -66,7 +66,9 @@ export function SlipHeaderAndEvent({
   const strings = getSlipStrings(config.slipLanguage);
   const [guestInput, setGuestInput] = useState(String(context.guestCount));
   const [logoFailed, setLogoFailed] = useState(false);
+  const [bannerFailed, setBannerFailed] = useState(false);
   const [credentialsOpen, setCredentialsOpen] = useState(false);
+  const isTentDecor = config.businessType === 'tent-decor';
 
   useEffect(() => {
     setGuestInput(String(context.guestCount));
@@ -75,6 +77,10 @@ export function SlipHeaderAndEvent({
   useEffect(() => {
     setLogoFailed(false);
   }, [config.brandLogoUrl]);
+
+  useEffect(() => {
+    setBannerFailed(false);
+  }, [config.headerBannerUrl]);
 
   const effectiveMinGuests =
     config.lockMinGuests && !estimate.bulkOrderMode
@@ -233,7 +239,8 @@ export function SlipHeaderAndEvent({
   const canDecreaseGuests = context.guestCount > effectiveMinGuests;
   const canIncreaseGuests = context.guestCount < MAX_GUESTS;
 
-  const showControlsCard = sections.showGuestCount || sections.showDietFilter;
+  const showControlsCard =
+    sections.showGuestCount || (!isTentDecor && sections.showDietFilter);
   const showModeTabs =
     sections.showOrderModeTabs &&
     config.catalogType === 'hybrid' &&
@@ -372,6 +379,9 @@ export function SlipHeaderAndEvent({
           </div>
         );
 
+        const bannerUrl = (config.headerBannerUrl ?? '').trim();
+        const showBanner = Boolean(bannerUrl) && !bannerFailed;
+
         return (
         <div
           onClick={
@@ -383,12 +393,8 @@ export function SlipHeaderAndEvent({
                 }
               : undefined
           }
-          className={`relative border-b border-[var(--slip-border)] bg-[var(--slip-surface)] px-4 ${
-            editHooks ? 'pt-6 pb-3.5' : 'py-3.5'
-          } ${
-            useStackedHeader
-              ? 'space-y-2.5'
-              : 'flex flex-wrap items-center justify-between gap-2.5'
+          className={`relative border-b border-[var(--slip-border)] bg-[var(--slip-surface)] ${
+            showBanner || isTentDecor ? 'overflow-hidden' : ''
           } ${
             editHooks
               ? `cursor-pointer transition-all ${
@@ -399,6 +405,34 @@ export function SlipHeaderAndEvent({
               : ''
           }`}
         >
+          {(showBanner || isTentDecor) && (
+            <div className="relative h-[128px] w-full bg-gradient-to-br from-[var(--accent)]/25 via-[var(--accent)]/10 to-[var(--slip-highlight)]">
+              {showBanner && (
+                <img
+                  src={bannerUrl}
+                  alt=""
+                  referrerPolicy="no-referrer"
+                  onError={() => setBannerFailed(true)}
+                  className="h-full w-full object-cover"
+                />
+              )}
+              <div className="pointer-events-none absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-black/35 to-transparent" />
+            </div>
+          )}
+
+          <div
+            className={`px-4 ${
+              showBanner || isTentDecor
+                ? 'pt-3 pb-3.5'
+                : editHooks
+                  ? 'pt-6 pb-3.5'
+                  : 'py-3.5'
+            } ${
+              useStackedHeader
+                ? 'space-y-2.5'
+                : 'flex flex-wrap items-center justify-between gap-2.5'
+            }`}
+          >
           {editHooks && (
             <button
               type="button"
@@ -491,6 +525,42 @@ export function SlipHeaderAndEvent({
               </span>
             </button>
           )}
+
+          {isTentDecor && config.gallery.length > 0 && (
+            <div className="border-t border-[var(--slip-divider)] pt-2.5 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11.5px] font-semibold uppercase tracking-[0.04em] text-[var(--ink-secondary)]">
+                  Work Proof &amp; Recent Setups
+                </span>
+                <button
+                  type="button"
+                  onClick={onOpenPhotos}
+                  className="text-[12px] font-medium text-[var(--accent)] hover:underline cursor-pointer"
+                >
+                  View all ({config.gallery.length})
+                </button>
+              </div>
+              <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
+                {config.gallery.slice(0, 6).map((photo) => (
+                  <button
+                    key={photo.id}
+                    type="button"
+                    onClick={onOpenPhotos}
+                    className="h-[60px] w-[76px] shrink-0 overflow-hidden rounded-[8px] border border-[var(--slip-border)] bg-[var(--slip-highlight)] cursor-pointer"
+                  >
+                    <img
+                      src={photo.src}
+                      alt=""
+                      loading="lazy"
+                      referrerPolicy="no-referrer"
+                      className="h-full w-full object-cover"
+                    />
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          </div>
         </div>
         );
       })()}
@@ -762,7 +832,7 @@ export function SlipHeaderAndEvent({
         ))}
 
         {/* Unified Segmented Diet Control */}
-        {sections.showDietFilter && (
+        {!isTentDecor && sections.showDietFilter && (
           <div
             className={`flex items-center justify-between gap-3 ${
               sections.showGuestCount

@@ -72,7 +72,7 @@ service cloud.firestore {
 
     function editableCatererKeys() {
       return [
-        'brandName', 'city', 'brandLogoUrl', 'headerBrandDisplay',
+        'businessType', 'brandName', 'city', 'brandLogoUrl', 'headerBannerUrl', 'headerBrandDisplay',
         'headerLogoSize', 'headerTagline', 'headerLinksStyle', 'headerCustomButtons',
         'headerCredentials', 'serviceWindowNote', 'whatsappNumber',
         'displayPhone', 'operatingMode', 'rangeVariance', 'taxInclusive',
@@ -86,7 +86,7 @@ service cloud.firestore {
 
     function allowedCatererKeys() {
       return [
-        'slug', 'brandName', 'city', 'brandLogoUrl', 'headerBrandDisplay',
+        'slug', 'businessType', 'brandName', 'city', 'brandLogoUrl', 'headerBannerUrl', 'headerBrandDisplay',
         'headerLogoSize', 'headerTagline', 'headerLinksStyle', 'headerCustomButtons',
         'headerCredentials', 'serviceWindowNote', 'whatsappNumber',
         'displayPhone', 'operatingMode', 'rangeVariance', 'taxInclusive',
@@ -111,6 +111,8 @@ service cloud.firestore {
         data.brandName is string && data.brandName.size() >= 1 && data.brandName.size() <= 80 &&
         data.city is string && data.city.size() >= 1 && data.city.size() <= 80 &&
         (!('brandLogoUrl' in data) || isValidLogoRef(data.brandLogoUrl)) &&
+        (!('headerBannerUrl' in data) || (data.headerBannerUrl is string && data.headerBannerUrl.size() <= 2048 && (data.headerBannerUrl == '' || data.headerBannerUrl.matches('^([hH][tT][tT][pP][sS]?://|/assets/|/src/assets/).*')))) &&
+        (!('businessType' in data) || data.businessType in ['catering', 'tent-decor']) &&
         (!('headerBrandDisplay' in data) || data.headerBrandDisplay in ['logo-and-name', 'logo-only', 'name-only']) &&
         (!('headerLogoSize' in data) || data.headerLogoSize in ['sm', 'md', 'lg']) &&
         (!('headerTagline' in data) || (data.headerTagline is string && data.headerTagline.size() <= 100)) &&
