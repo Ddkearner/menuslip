@@ -10,14 +10,6 @@ export type CatalogType = 'packages' | 'bulk' | 'hybrid';
 
 export type BusinessType = 'catering' | 'tent-decor';
 
-export type SlipLayoutVariant =
-  | 'catering-classic'
-  | 'catering-editorial'
-  | 'catering-liquid-glass'
-  | 'tent-showcase'
-  | 'tent-atelier'
-  | 'tent-liquid-glass';
-
 export type SlipLanguage = 'en' | 'hi' | 'hinglish';
 
 export type OrderMode = 'packages' | 'bulk';
@@ -138,6 +130,10 @@ export type ThemePresetId =
   | 'pastel'
   | 'brutal'
   | 'olive'
+  | 'spring'
+  | 'summer'
+  | 'autumn'
+  | 'winter'
   | 'terracotta'
   | 'slate'
   | 'saffron'
@@ -252,7 +248,6 @@ export interface CatererConfig {
   disclaimer: string;
   themePreset?: ThemePresetId;
   customAccent?: string;
-  layoutVariant?: SlipLayoutVariant;
   catalogType?: CatalogType;
   allowSplitDietGuests?: boolean;
   allowMultiSession?: boolean;

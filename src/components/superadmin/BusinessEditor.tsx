@@ -26,7 +26,7 @@ import {
 } from '../../lib/catererStore';
 import { isUnlimitedSlotLimit } from '../../lib/slipSections';
 import { resolveManagePermissions } from '../../lib/managePermissions';
-import { LAYOUT_VARIATIONS, resolveLayoutVariant, resolveSlipTheme, SLIP_THEMES } from '../../lib/themes';
+import { resolveSlipTheme, SLIP_THEMES } from '../../lib/themes';
 import type {
   AddOnItem,
   AddOnType,
@@ -3756,51 +3756,6 @@ export function BusinessEditor({
                           />
                         </span>
                         <span className="truncate">{t.name}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            {!portalMode && (
-              <div className="rounded-[18px] border border-[#e0e0e0] bg-white p-5 space-y-3">
-                <div>
-                  <p className="text-[14px] font-semibold text-[#1d1d1f]">
-                    Design &amp; Layout Variation (3 Styles)
-                  </p>
-                  <p className="mt-0.5 text-[12px] text-[#7a7a7a]">
-                    Applies declutter, typeface, padding, corners, frosted &amp; real optical glass bending on top of the selected theme.
-                  </p>
-                </div>
-                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-                  {LAYOUT_VARIATIONS.filter(
-                    (v) =>
-                      v.businessType ===
-                      (business.businessType === 'tent-decor' ? 'tent-decor' : 'catering')
-                  ).map((opt) => {
-                    const active =
-                      resolveLayoutVariant(business.businessType, business.layoutVariant) ===
-                      opt.id;
-                    return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() =>
-                          onChange({ ...business, layoutVariant: opt.id })
-                        }
-                        className={`rounded-[14px] p-3.5 text-left cursor-pointer transition-colors ${
-                          active
-                            ? 'border-2 border-[#0071e3] bg-white'
-                            : 'border border-[#e0e0e0] bg-[#fafafc]'
-                        }`}
-                      >
-                        <p className="text-[13.5px] font-semibold text-[#1d1d1f]">
-                          {opt.name}
-                        </p>
-                        <p className="mt-1 text-[11.5px] leading-[1.35] text-[#6e6e73]">
-                          {opt.subtitle}
-                        </p>
                       </button>
                     );
                   })}

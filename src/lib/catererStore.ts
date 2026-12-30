@@ -28,7 +28,6 @@ import type {
   ManagePermissions,
   OnboardingRequest,
   PackageDefinition,
-  SlipLayoutVariant,
 } from '../types/menuslip';
 import {
   db,
@@ -589,6 +588,10 @@ const VALID_THEME_PRESETS = new Set([
   'pastel',
   'brutal',
   'olive',
+  'spring',
+  'summer',
+  'autumn',
+  'winter',
   'terracotta',
   'slate',
   'saffron',
@@ -816,20 +819,6 @@ function sanitizeHeaderBannerUrl(raw: unknown): string {
   return '';
 }
 
-function sanitizeLayoutVariant(raw: unknown): SlipLayoutVariant | undefined {
-  const valid = new Set<SlipLayoutVariant>([
-    'catering-classic',
-    'catering-editorial',
-    'catering-liquid-glass',
-    'tent-showcase',
-    'tent-atelier',
-    'tent-liquid-glass',
-  ]);
-  return typeof raw === 'string' && valid.has(raw as SlipLayoutVariant)
-    ? (raw as SlipLayoutVariant)
-    : undefined;
-}
-
 function sanitizeBusinessType(raw: unknown): BusinessType {
   return raw === 'tent-decor' ? 'tent-decor' : 'catering';
 }
@@ -1004,9 +993,6 @@ function sanitizeBusinessForFirestore(biz: CatererBusiness) {
     disclaimer: (biz.disclaimer ?? '').trim().slice(0, 300),
     themePreset,
     customAccent,
-    ...(sanitizeLayoutVariant(biz.layoutVariant)
-      ? { layoutVariant: sanitizeLayoutVariant(biz.layoutVariant) }
-      : {}),
     businessType: sanitizeBusinessType(biz.businessType),
     headerBannerUrl: sanitizeHeaderBannerUrl(biz.headerBannerUrl),
     catalogType,
@@ -1043,7 +1029,7 @@ const ALLOWED_CATERER_DOC_KEYS = new Set([
   'headerCredentials', 'serviceWindowNote', 'whatsappNumber',
   'displayPhone', 'operatingMode', 'rangeVariance', 'taxInclusive',
   'taxRate', 'dishBoundaryMode', 'disclaimer', 'themePreset',
-  'customAccent', 'layoutVariant', 'isPublished', 'gallery', 'galleryCount', 'packages', 'dishes',
+  'customAccent', 'isPublished', 'gallery', 'galleryCount', 'packages', 'dishes',
   'addOns', 'catalogType', 'allowSplitDietGuests', 'allowMultiSession', 'enablePdfSlip',
   'isPureVeg', 'dietOptionLabel', 'defaultGuestCount', 'lockMinGuests',
   'slipLanguage', 'slipSections', 'bulkItems', 'sheetWebhookUrl', 'customInfoFields', 'customerFormConfig', 'managePermissions', 'enableDishImages', 'sectionImages', 'ownerId', 'createdAt', 'updatedAt',
@@ -1188,9 +1174,6 @@ function normalizeLoadedBusiness(id: string, raw: CatererBusiness): CatererBusin
         ? raw.catalogType
         : 'packages',
     allowSplitDietGuests: Boolean(raw.allowSplitDietGuests),
-    ...(sanitizeLayoutVariant(raw.layoutVariant)
-      ? { layoutVariant: sanitizeLayoutVariant(raw.layoutVariant) }
-      : {}),
     businessType: sanitizeBusinessType(raw.businessType),
     headerBannerUrl: sanitizeHeaderBannerUrl(raw.headerBannerUrl),
     allowMultiSession: Boolean(raw.allowMultiSession),
@@ -1502,9 +1485,6 @@ export async function saveBusinessForAdmin(
         disclaimer: menuPayload.disclaimer,
         themePreset: menuPayload.themePreset,
         customAccent: menuPayload.customAccent,
-        ...(menuPayload.layoutVariant
-          ? { layoutVariant: menuPayload.layoutVariant }
-          : {}),
         businessType: menuPayload.businessType,
         headerBannerUrl: menuPayload.headerBannerUrl,
         catalogType: menuPayload.catalogType,
@@ -2042,9 +2022,6 @@ export async function saveBusinessForManager(
       disclaimer: menuPayload.disclaimer,
       themePreset: menuPayload.themePreset,
       customAccent: menuPayload.customAccent,
-      ...(menuPayload.layoutVariant
-        ? { layoutVariant: menuPayload.layoutVariant }
-        : {}),
       businessType: menuPayload.businessType,
       headerBannerUrl: menuPayload.headerBannerUrl,
       catalogType: menuPayload.catalogType,

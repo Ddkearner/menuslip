@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react';
-import type { BusinessType, SlipLayoutVariant, ThemePresetId } from '../types/menuslip';
+import type { ThemePresetId } from '../types/menuslip';
 
 export type SlipStyleVariant =
   | 'paper'
@@ -11,7 +11,11 @@ export type SlipStyleVariant =
   | 'receipt'
   | 'pastel'
   | 'brutal'
-  | 'olive';
+  | 'olive'
+  | 'spring'
+  | 'summer'
+  | 'autumn'
+  | 'winter';
 
 export interface SlipThemeDefinition {
   id: ThemePresetId;
@@ -180,6 +184,66 @@ export const SLIP_THEMES: SlipThemeDefinition[] = [
     accent: '#B55131',
     accentSoft: '#F7E9E3',
   },
+  {
+    id: 'spring',
+    name: 'Spring Bloom',
+    subtitle: 'Rose Light · Leaf Green',
+    styleVariant: 'spring',
+    deskBg: '#FDF2F5',
+    slipSurface: '#FFFFFF',
+    slipHighlight: '#FAD7E1',
+    slipBorder: '#F799B6',
+    slipDivider: '#F7DCE4',
+    inkPrimary: '#613240',
+    inkSecondary: '#85656E',
+    accent: '#30852E',
+    accentSoft: '#EBF5EA',
+  },
+  {
+    id: 'summer',
+    name: 'Summer Sun',
+    subtitle: 'Warm Gold · Cool Teal',
+    styleVariant: 'summer',
+    deskBg: '#FDF8EE',
+    slipSurface: '#FFFFFF',
+    slipHighlight: '#FAEDD7',
+    slipBorder: '#F7D599',
+    slipDivider: '#F4E6CD',
+    inkPrimary: '#615032',
+    inkSecondary: '#857965',
+    accent: '#2E857D',
+    accentSoft: '#E8F5F3',
+  },
+  {
+    id: 'autumn',
+    name: 'Autumn Ember',
+    subtitle: 'Peach Clay · Sage Green',
+    styleVariant: 'autumn',
+    deskBg: '#FDF4F0',
+    slipSurface: '#FFFFFF',
+    slipHighlight: '#FAE1D7',
+    slipBorder: '#F7B699',
+    slipDivider: '#F4DBD0',
+    inkPrimary: '#614032',
+    inkSecondary: '#856E65',
+    accent: '#2E8561',
+    accentSoft: '#E8F5EF',
+  },
+  {
+    id: 'winter',
+    name: 'Winter Frost',
+    subtitle: 'Glacier Blue · Mulberry',
+    styleVariant: 'winter',
+    deskBg: '#F1F7FE',
+    slipSurface: '#FFFFFF',
+    slipHighlight: '#D7E8FA',
+    slipBorder: '#99C8F7',
+    slipDivider: '#DCEAF8',
+    inkPrimary: '#324A61',
+    inkSecondary: '#657585',
+    accent: '#852E41',
+    accentSoft: '#F7EBEE',
+  },
 ];
 
 // Graceful mapping for older saved theme IDs
@@ -255,64 +319,4 @@ export function buildSlipThemeVars(
     '--accent-soft': t.accentSoft,
     '--accent-ink': t.accentInk,
   } as CSSProperties;
-}
-
-export interface LayoutVariationOption {
-  id: SlipLayoutVariant;
-  businessType: BusinessType;
-  name: string;
-  subtitle: string;
-}
-
-export const LAYOUT_VARIATIONS: LayoutVariationOption[] = [
-  {
-    id: 'catering-classic',
-    businessType: 'catering',
-    name: 'Classic Slip',
-    subtitle: 'Decluttered · Crisp cards · Clean hierarchy',
-  },
-  {
-    id: 'catering-editorial',
-    businessType: 'catering',
-    name: 'Editorial Atelier',
-    subtitle: 'Merged header · Serif display · Spacious 18px corners',
-  },
-  {
-    id: 'catering-liquid-glass',
-    businessType: 'catering',
-    name: 'Liquid Glass',
-    subtitle: 'Real optical glass bending · Specular rim · Frosted aura',
-  },
-  {
-    id: 'tent-showcase',
-    businessType: 'tent-decor',
-    name: 'Showcase Grid',
-    subtitle: 'Work proof slider · Crisp catalog · Clean spacing',
-  },
-  {
-    id: 'tent-atelier',
-    businessType: 'tent-decor',
-    name: 'Luxury Lookbook',
-    subtitle: 'Editorial serif · Merged panels · Hover lift',
-  },
-  {
-    id: 'tent-liquid-glass',
-    businessType: 'tent-decor',
-    name: 'Liquid Glass',
-    subtitle: 'Real optical glass bending · Specular rim · Frosted aura',
-  },
-];
-
-export function resolveLayoutVariant(
-  businessType?: BusinessType,
-  raw?: SlipLayoutVariant
-): SlipLayoutVariant {
-  const isTent = businessType === 'tent-decor';
-  if (raw) {
-    const match = LAYOUT_VARIATIONS.find((v) => v.id === raw);
-    if (match && match.businessType === (isTent ? 'tent-decor' : 'catering')) {
-      return raw;
-    }
-  }
-  return isTent ? 'tent-showcase' : 'catering-classic';
 }

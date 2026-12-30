@@ -16,8 +16,7 @@ import {
   resolveSlipSections,
 } from '../lib/slipSections';
 import { ensureThemeFontLoaded } from '../lib/themeFonts';
-import { buildSlipThemeVars, resolveLayoutVariant, resolveSlipTheme } from '../lib/themes';
-import { LiquidGlassFilter } from './LiquidGlassFilter';
+import { buildSlipThemeVars, resolveSlipTheme } from '../lib/themes';
 
 const SlipPhotosPage = lazy(() => import('./SlipPhotosPage'));
 import {
@@ -701,17 +700,11 @@ export function CustomerSlipView({
     );
   }
 
-  const layoutClass = `slip-layout-${resolveLayoutVariant(
-    effectiveConfig.businessType,
-    effectiveConfig.layoutVariant
-  )}`;
-
   return (
     <div
       style={themeVars}
-      className={`min-h-screen bg-[var(--desk-bg)] text-[var(--ink-primary)] ${variantClass} ${layoutClass}`}
+      className={`min-h-screen bg-[var(--desk-bg)] text-[var(--ink-primary)] ${variantClass}`}
     >
-      <LiquidGlassFilter />
       {/* Centered Physical Mobile Order Slip (max 480px on desktop) */}
       <div
         className={`mx-auto min-h-screen w-full max-w-[480px] bg-[var(--desk-bg)] sm:border-x sm:border-[var(--slip-border)] ${

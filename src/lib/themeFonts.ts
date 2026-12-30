@@ -29,6 +29,22 @@ const THEME_FONT_URLS: Partial<Record<SlipStyleVariant, { id: string; href: stri
     id: 'ibm-plex-mono',
     href: 'https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&display=swap',
   },
+  spring: {
+    id: 'plus-jakarta',
+    href: 'https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap',
+  },
+  summer: {
+    id: 'dm-sans',
+    href: 'https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap',
+  },
+  autumn: {
+    id: 'outfit',
+    href: 'https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&display=swap',
+  },
+  winter: {
+    id: 'nunito-sans',
+    href: 'https://fonts.googleapis.com/css2?family=Nunito+Sans:wght@400;500;600;700&display=swap',
+  },
 };
 
 export function ensureThemeFontLoaded(variant: SlipStyleVariant): void {
