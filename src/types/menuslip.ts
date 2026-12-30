@@ -31,6 +31,7 @@ export interface SlotRule {
   limit: number | null;
   extraDishRate: number;
   allowNonVeg?: boolean;
+  imageUrl?: string;
 }
 
 export interface PackageDefinition {
@@ -80,6 +81,7 @@ export interface BulkCatalogItem {
   step?: number;
   servesHint?: string;
   note?: string;
+  imageUrl?: string;
 }
 
 export interface SlipSections {
@@ -200,6 +202,8 @@ export interface CatererConfig {
   allowSplitDietGuests?: boolean;
   allowMultiSession?: boolean;
   enablePdfSlip?: boolean;
+  enableDishImages?: boolean;
+  sectionImages?: Record<string, string>;
   customInfoFields?: CustomerInfoField[];
   isPureVeg?: boolean;
   dietOptionLabel?: string;
@@ -263,7 +267,7 @@ export interface MenuSlipSubmission {
     label: string;
     dishes: MealSlotBreakdownItem[];
   }>;
-  bulkItems: Array<{ label: string; quantityText: string }>;
+  bulkItems: Array<{ label: string; quantityText: string; imageUrl?: string }>;
   addOns: string[];
   customFields?: Array<{ label: string; value: string }>;
   customDishRequest?: string;

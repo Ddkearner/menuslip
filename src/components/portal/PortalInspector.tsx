@@ -508,6 +508,14 @@ export function PortalInspector({
             onChange={(val) => setSection('showDietFilter', val)}
           />
           <ToggleRow
+            label="Show Dish & Section Photos"
+            hint="Swiggy-style dish & section thumbnails on menu and PDF"
+            checked={Boolean(business.enableDishImages)}
+            onChange={(val) =>
+              onUpdateBusiness((prev) => ({ ...prev, enableDishImages: val }))
+            }
+          />
+          <ToggleRow
             label="Pure Veg Menu Only"
             hint="Hides Non-Veg & Egg choices completely"
             checked={Boolean(business.isPureVeg)}

@@ -78,7 +78,7 @@ service cloud.firestore {
         'displayPhone', 'operatingMode', 'rangeVariance', 'taxInclusive',
         'taxRate', 'dishBoundaryMode', 'disclaimer', 'themePreset',
         'customAccent', 'isPublished', 'gallery', 'galleryCount', 'packages', 'dishes',
-        'addOns', 'catalogType', 'allowSplitDietGuests', 'allowMultiSession', 'enablePdfSlip',
+        'addOns', 'catalogType', 'allowSplitDietGuests', 'allowMultiSession', 'enablePdfSlip', 'enableDishImages', 'sectionImages',
         'isPureVeg', 'dietOptionLabel', 'defaultGuestCount', 'lockMinGuests',
         'slipLanguage', 'slipSections', 'bulkItems', 'sheetWebhookUrl', 'customInfoFields', 'updatedAt'
       ];
@@ -92,7 +92,7 @@ service cloud.firestore {
         'displayPhone', 'operatingMode', 'rangeVariance', 'taxInclusive',
         'taxRate', 'dishBoundaryMode', 'disclaimer', 'themePreset',
         'customAccent', 'isPublished', 'gallery', 'galleryCount', 'packages', 'dishes',
-        'addOns', 'catalogType', 'allowSplitDietGuests', 'allowMultiSession', 'enablePdfSlip',
+        'addOns', 'catalogType', 'allowSplitDietGuests', 'allowMultiSession', 'enablePdfSlip', 'enableDishImages', 'sectionImages',
         'isPureVeg', 'dietOptionLabel', 'defaultGuestCount', 'lockMinGuests',
         'slipLanguage', 'slipSections', 'bulkItems', 'sheetWebhookUrl', 'customInfoFields', 'ownerId', 'createdAt', 'updatedAt'
       ];
@@ -140,6 +140,8 @@ service cloud.firestore {
         (!('allowSplitDietGuests' in data) || data.allowSplitDietGuests is bool) &&
         (!('allowMultiSession' in data) || data.allowMultiSession is bool) &&
         (!('enablePdfSlip' in data) || data.enablePdfSlip is bool) &&
+        (!('enableDishImages' in data) || data.enableDishImages is bool) &&
+        (!('sectionImages' in data) || data.sectionImages is map) &&
         (!('isPureVeg' in data) || data.isPureVeg is bool) &&
         (!('dietOptionLabel' in data) || (data.dietOptionLabel is string && data.dietOptionLabel.size() <= 32)) &&
         (!('defaultGuestCount' in data) || (data.defaultGuestCount is int && data.defaultGuestCount >= 1 && data.defaultGuestCount <= 2000)) &&

@@ -675,6 +675,10 @@ function normalizeBulkItemsForSave(
       const servesHint = (item.servesHint ?? '').trim().slice(0, 60);
       const note = (item.note ?? '').trim().slice(0, 120);
       const priceLabel = (item.priceLabel ?? '').trim().slice(0, 24);
+      const imageUrl =
+        typeof item.imageUrl === 'string' && isSafeImageSrc(item.imageUrl)
+          ? item.imageUrl.trim().slice(0, 28_000)
+          : '';
       const variants = Array.isArray(item.variants)
         ? item.variants
             .filter((v) => v && typeof v.label === 'string' && v.label.trim())
@@ -708,8 +712,21 @@ function normalizeBulkItemsForSave(
         step,
         ...(servesHint ? { servesHint } : {}),
         ...(note ? { note } : {}),
+        ...(imageUrl ? { imageUrl } : {}),
       };
     });
+}
+
+function sanitizeSectionImages(raw: unknown): Record<string, string> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const result: Record<string, string> = {};
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    const cleanKey = k.trim().slice(0, 60);
+    if (cleanKey && typeof v === 'string' && isSafeImageSrc(v)) {
+      result[cleanKey] = v.trim().slice(0, 28_000);
+    }
+  }
+  return result;
 }
 
 function sanitizeCustomInfoFields(raw: unknown): CustomerInfoField[] {
@@ -858,6 +875,8 @@ function sanitizeBusinessForFirestore(biz: CatererBusiness) {
     allowSplitDietGuests: Boolean(biz.allowSplitDietGuests),
     allowMultiSession: Boolean(biz.allowMultiSession),
     enablePdfSlip: Boolean(biz.enablePdfSlip),
+    enableDishImages: Boolean(biz.enableDishImages),
+    sectionImages: sanitizeSectionImages(biz.sectionImages),
     customInfoFields: sanitizeCustomInfoFields(biz.customInfoFields),
     isPureVeg: Boolean(biz.isPureVeg),
     dietOptionLabel: (biz.dietOptionLabel ?? '').trim().slice(0, 32),
@@ -883,7 +902,7 @@ const ALLOWED_CATERER_DOC_KEYS = new Set([
   'customAccent', 'isPublished', 'gallery', 'galleryCount', 'packages', 'dishes',
   'addOns', 'catalogType', 'allowSplitDietGuests', 'allowMultiSession', 'enablePdfSlip',
   'isPureVeg', 'dietOptionLabel', 'defaultGuestCount', 'lockMinGuests',
-  'slipLanguage', 'slipSections', 'bulkItems', 'sheetWebhookUrl', 'customInfoFields', 'ownerId', 'createdAt', 'updatedAt',
+  'slipLanguage', 'slipSections', 'bulkItems', 'sheetWebhookUrl', 'customInfoFields', 'enableDishImages', 'sectionImages', 'ownerId', 'createdAt', 'updatedAt',
 ]);
 
 async function diagnosePermissionDeniedOnSave(
@@ -1027,6 +1046,8 @@ function normalizeLoadedBusiness(id: string, raw: CatererBusiness): CatererBusin
     allowSplitDietGuests: Boolean(raw.allowSplitDietGuests),
     allowMultiSession: Boolean(raw.allowMultiSession),
     enablePdfSlip: Boolean(raw.enablePdfSlip),
+    enableDishImages: Boolean(raw.enableDishImages),
+    sectionImages: sanitizeSectionImages(raw.sectionImages),
     customInfoFields: sanitizeCustomInfoFields(raw.customInfoFields),
     isPureVeg: Boolean(raw.isPureVeg),
     dietOptionLabel:
@@ -1330,6 +1351,8 @@ export async function saveBusinessForAdmin(
         allowSplitDietGuests: menuPayload.allowSplitDietGuests,
         allowMultiSession: menuPayload.allowMultiSession,
         enablePdfSlip: menuPayload.enablePdfSlip,
+        enableDishImages: menuPayload.enableDishImages,
+        sectionImages: menuPayload.sectionImages,
         customInfoFields: menuPayload.customInfoFields,
         isPureVeg: menuPayload.isPureVeg,
         dietOptionLabel: menuPayload.dietOptionLabel,
@@ -1857,6 +1880,8 @@ export async function saveBusinessForManager(
       allowSplitDietGuests: menuPayload.allowSplitDietGuests,
       allowMultiSession: menuPayload.allowMultiSession,
       enablePdfSlip: menuPayload.enablePdfSlip,
+      enableDishImages: menuPayload.enableDishImages,
+      sectionImages: menuPayload.sectionImages,
       customInfoFields: menuPayload.customInfoFields,
       isPureVeg: menuPayload.isPureVeg,
       dietOptionLabel: menuPayload.dietOptionLabel,

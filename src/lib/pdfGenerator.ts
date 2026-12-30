@@ -9,7 +9,30 @@ async function loadImageAsDataUrl(
   if (src.startsWith('data:image/')) {
     return new Promise((resolve) => {
       const img = new Image();
-      img.onload = () => resolve({ dataUrl: src, width: img.width, height: img.height });
+      img.onload = () => {
+        try {
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.min(img.width || 240, 400);
+          canvas.height = Math.round(
+            ((img.height || 240) / Math.max(img.width || 240, 1)) * canvas.width
+          );
+          const ctx = canvas.getContext('2d');
+          if (!ctx) {
+            resolve({ dataUrl: src, width: img.width, height: img.height });
+            return;
+          }
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          resolve({
+            dataUrl: canvas.toDataURL('image/jpeg', 0.86),
+            width: canvas.width,
+            height: canvas.height,
+          });
+        } catch {
+          resolve({ dataUrl: src, width: img.width, height: img.height });
+        }
+      };
       img.onerror = () => resolve(null);
       img.src = src;
     });
@@ -225,6 +248,16 @@ export async function generateBrandedMenuPdf(
       }
     }
   }
+  for (const bItem of submission.bulkItems) {
+    if (bItem.imageUrl && !dishImagesMap.has(bItem.imageUrl)) {
+      const url = bItem.imageUrl;
+      imageJobs.push(
+        loadImageAsDataUrl(url, 2500).then((res) => {
+          if (res) dishImagesMap.set(url, res.dataUrl);
+        })
+      );
+    }
+  }
   if (imageJobs.length > 0) {
     await Promise.all(imageJobs);
   }
@@ -279,13 +312,24 @@ export async function generateBrandedMenuPdf(
     doc.line(marginX, y + 1.2, marginX + doc.getTextWidth('Bulk / Individual Items'), y + 1.2);
     y += 6.5;
 
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(10);
-    doc.setTextColor(30, 41, 59);
     for (const item of submission.bulkItems) {
-      ensureSpace(6);
-      doc.text(`• ${item.label} — ${item.quantityText}`, marginX + 3, y);
-      y += 5.6;
+      const thumbData = item.imageUrl ? dishImagesMap.get(item.imageUrl) : undefined;
+      const rowHeight = thumbData ? 12 : 5.6;
+      ensureSpace(rowHeight + 1);
+      let textX = marginX + 3;
+      if (thumbData) {
+        try {
+          doc.addImage(thumbData, 'JPEG', marginX + 2, y - 3.5, 9.5, 9.5);
+          textX = marginX + 14;
+        } catch {
+          // Ignore broken image
+        }
+      }
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(10);
+      doc.setTextColor(30, 41, 59);
+      doc.text(`• ${item.label} — ${item.quantityText}`, textX, y + (thumbData ? 2 : 0));
+      y += rowHeight;
     }
     y += 3.5;
   }

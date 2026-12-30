@@ -118,6 +118,47 @@ export async function compressLogoImage(file: File): Promise<string> {
   return last;
 }
 
+export const MAX_DISH_THUMB_CHARS = 28_000;
+
+export async function compressDishThumbnail(file: File): Promise<string> {
+  if (!file.type.startsWith('image/')) {
+    throw new Error('Please choose an image file (JPG, PNG, or WebP).');
+  }
+
+  const img = await readFileAsImage(file);
+  const attempts: Array<{ maxDim: number; type: 'image/webp' | 'image/jpeg'; quality: number }> = [
+    { maxDim: 280, type: 'image/webp', quality: 0.74 },
+    { maxDim: 240, type: 'image/webp', quality: 0.62 },
+    { maxDim: 240, type: 'image/jpeg', quality: 0.72 },
+    { maxDim: 190, type: 'image/jpeg', quality: 0.6 },
+  ];
+
+  let last = '';
+  for (const pass of attempts) {
+    const scale = Math.min(1, pass.maxDim / Math.max(img.width, img.height, 1));
+    const width = Math.max(1, Math.round(img.width * scale));
+    const height = Math.max(1, Math.round(img.height * scale));
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Canvas unavailable');
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, width, height);
+    ctx.drawImage(img, 0, 0, width, height);
+    const dataUrl = canvas.toDataURL(pass.type, pass.quality);
+    last = dataUrl;
+    if (
+      dataUrl.length <= MAX_DISH_THUMB_CHARS &&
+      /^data:image\/(webp|jpeg|jpg);base64,/i.test(dataUrl)
+    ) {
+      return dataUrl;
+    }
+  }
+
+  return last.slice(0, MAX_DISH_THUMB_CHARS);
+}
+
 export async function compressGalleryImages(
   files: FileList | File[],
   maxCount: number,

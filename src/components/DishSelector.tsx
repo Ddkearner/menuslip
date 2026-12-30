@@ -316,6 +316,9 @@ export function DishSelector({
           slotsWithMatches.map(({ slot, poolDishes, poolCount, filteredDishes }) => {
             const breakdown = slotBreakdownMap.get(slot.categoryId);
             const selectedCount = breakdown?.selectedDishes.length ?? 0;
+            const isCompactMultiSlot = !config.enableDishImages && slotsWithMatches.length > 5;
+            const sectionThumbUrl =
+              (slot.imageUrl || config.sectionImages?.[slot.categoryId] || '').trim();
             const unlimited = isUnlimitedSlotLimit(slot.limit);
             const numericLimit = unlimited ? 0 : Math.max(1, Math.round(slot.limit as number));
             const isSlotFull = !unlimited && selectedCount >= numericLimit;
@@ -358,19 +361,30 @@ export function DishSelector({
                     isCompactMultiSlot ? 'min-h-[46px] py-2' : 'min-h-[54px] py-2.5'
                   }`}
                 >
-                  <div className="min-w-0 flex-1">
-                    <span
-                      className={`line-clamp-2 break-words leading-[1.3] font-medium text-[var(--ink-primary)] ${
-                        isCompactMultiSlot ? 'text-[14px]' : 'text-[15px]'
-                      }`}
-                    >
-                      {slot.shortLabel || slot.label}
-                    </span>
-                    {!isExpanded && collapsedPreview && (
-                      <p className="mt-0.5 truncate text-[11.5px] leading-[1.3] text-[var(--ink-secondary)]">
-                        {collapsedPreview}
-                      </p>
+                  <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                    {config.enableDishImages && sectionThumbUrl && (
+                      <img
+                        src={sectionThumbUrl}
+                        alt=""
+                        loading="lazy"
+                        decoding="async"
+                        className="h-[38px] w-[38px] shrink-0 rounded-[8px] border border-[var(--slip-border)] object-cover"
+                      />
                     )}
+                    <div className="min-w-0 flex-1">
+                      <span
+                        className={`line-clamp-2 break-words leading-[1.3] font-medium text-[var(--ink-primary)] ${
+                          isCompactMultiSlot ? 'text-[14px]' : 'text-[15px]'
+                        }`}
+                      >
+                        {slot.shortLabel || slot.label}
+                      </span>
+                      {!isExpanded && collapsedPreview && (
+                        <p className="mt-0.5 truncate text-[11.5px] leading-[1.3] text-[var(--ink-secondary)]">
+                          {collapsedPreview}
+                        </p>
+                      )}
+                    </div>
                   </div>
 
                   <div className="flex items-center gap-2 shrink-0">
@@ -484,6 +498,147 @@ export function DishSelector({
                           config.dishBoundaryMode === 'strict' &&
                           isSlotFull &&
                           !isSelected;
+
+                        const dishThumbUrl = (dish.imageUrl ?? '').trim();
+                        const showSwiggyLayout = Boolean(config.enableDishImages);
+
+                        if (showSwiggyLayout) {
+                          return (
+                            <li key={dish.id}>
+                              <div
+                                role="button"
+                                tabIndex={0}
+                                onClick={() =>
+                                  handleRowTap(dish, isSelected, isSlotFull)
+                                }
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter' || e.key === ' ') {
+                                    e.preventDefault();
+                                    handleRowTap(dish, isSelected, isSlotFull);
+                                  }
+                                }}
+                                aria-pressed={editHooks ? undefined : isSelected}
+                                className={`slip-tap flex w-full items-center justify-between gap-3.5 px-4 py-3.5 text-left cursor-pointer ${
+                                  isEditingDish
+                                    ? 'bg-[#0071e3]/[0.08] ring-1 ring-inset ring-[#0071e3]'
+                                    : isSelected && !editHooks
+                                      ? 'bg-[var(--slip-highlight)]'
+                                      : isStrictBlocked
+                                        ? 'bg-[var(--slip-surface)] opacity-45'
+                                        : editHooks
+                                          ? 'bg-[var(--slip-surface)] hover:bg-[#0071e3]/[0.04]'
+                                          : 'bg-[var(--slip-surface)]'
+                                }`}
+                              >
+                                {/* Left: Diet mark, Name, Extra charge, Note */}
+                                <div className="min-w-0 flex-1 space-y-1">
+                                  <FssaiMark diet={dish.diet} />
+                                  <p
+                                    className={`break-words text-[14.5px] leading-[1.35] text-[var(--ink-primary)] ${
+                                      (isSelected && !editHooks) || isEditingDish
+                                        ? 'font-semibold'
+                                        : 'font-semibold'
+                                    }`}
+                                  >
+                                    {dish.name}
+                                  </p>
+                                  {(isExtraSelected ||
+                                    (dish.premiumUpgradePerGuest && dish.premiumUpgradePerGuest > 0)) && (
+                                    <p className="text-[12px] font-medium tabular-nums text-[var(--accent)]">
+                                      {isExtraSelected &&
+                                        (config.operatingMode === 'A' && slot.extraDishRate > 0
+                                          ? `Extra +${formatINR(slot.extraDishRate)}/pax`
+                                          : 'Extra')}
+                                      {isExtraSelected &&
+                                      dish.premiumUpgradePerGuest &&
+                                      dish.premiumUpgradePerGuest > 0
+                                        ? ' · '
+                                        : ''}
+                                      {dish.premiumUpgradePerGuest && dish.premiumUpgradePerGuest > 0
+                                        ? config.operatingMode === 'A'
+                                          ? `+${formatINR(dish.premiumUpgradePerGuest)}/pax`
+                                          : 'Premium'
+                                        : ''}
+                                    </p>
+                                  )}
+                                  {dish.note && (
+                                    <p className="line-clamp-2 break-words text-[12px] leading-[1.4] text-[var(--ink-secondary)]">
+                                      {dish.note}
+                                    </p>
+                                  )}
+                                </div>
+
+                                {/* Right: Swiggy-style Thumbnail + ADD / Added pill */}
+                                {editHooks ? (
+                                  <div className="flex items-center gap-2 shrink-0">
+                                    {dishThumbUrl && (
+                                      <img
+                                        src={dishThumbUrl}
+                                        alt=""
+                                        loading="lazy"
+                                        decoding="async"
+                                        className="h-[52px] w-[52px] rounded-[10px] border border-[var(--slip-border)] object-cover"
+                                      />
+                                    )}
+                                    <span
+                                      aria-hidden="true"
+                                      className={`inline-flex h-[26px] w-[26px] items-center justify-center rounded-full ${
+                                        isEditingDish
+                                          ? 'bg-[#0071e3] text-white'
+                                          : 'text-[#0071e3]/75'
+                                      }`}
+                                    >
+                                      <Pencil className="h-3.5 w-3.5" />
+                                    </span>
+                                  </div>
+                                ) : dishThumbUrl ? (
+                                  <div className="relative shrink-0 pb-2.5">
+                                    <img
+                                      src={dishThumbUrl}
+                                      alt={dish.name}
+                                      loading="lazy"
+                                      decoding="async"
+                                      className="h-[86px] w-[86px] rounded-[12px] border border-[var(--slip-border)] object-cover bg-[var(--slip-highlight)]"
+                                    />
+                                    <span
+                                      className={`absolute inset-x-1.5 bottom-0 inline-flex h-[28px] items-center justify-center gap-1 rounded-[7px] text-[12px] font-bold shadow-sm border ${
+                                        isSelected
+                                          ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-ink)]'
+                                          : 'border-[var(--slip-border)] bg-[var(--slip-surface)] text-[#1E7E3E]'
+                                      }`}
+                                    >
+                                      {isSelected ? (
+                                        <>
+                                          <Check className="h-3 w-3 stroke-[2.75]" />
+                                          <span>ADDED</span>
+                                        </>
+                                      ) : (
+                                        <span>ADD</span>
+                                      )}
+                                    </span>
+                                  </div>
+                                ) : (
+                                  <span
+                                    className={`inline-flex h-[32px] min-w-[74px] shrink-0 items-center justify-center gap-1 rounded-[7px] px-3 text-[12px] font-bold border ${
+                                      isSelected
+                                        ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-ink)]'
+                                        : 'border-[var(--slip-border)] bg-[var(--slip-surface)] text-[#1E7E3E]'
+                                    }`}
+                                  >
+                                    {isSelected ? (
+                                      <>
+                                        <Check className="h-3 w-3 stroke-[2.75]" />
+                                        <span>ADDED</span>
+                                      </>
+                                    ) : (
+                                      <span>ADD</span>
+                                    )}
+                                  </span>
+                                )}
+                              </div>
+                            </li>
+                          );
+                        }
 
                         return (
                           <li key={dish.id}>

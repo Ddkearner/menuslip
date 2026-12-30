@@ -42,6 +42,7 @@ import { GalleryEditorSection } from './GalleryEditorSection';
 import { SectionCustomizerCard } from './SectionCustomizerCard';
 import { CustomInfoFieldsEditor } from './CustomInfoFieldsEditor';
 import { DishImporterModal } from './DishImporterModal';
+import { UnifiedImageInput } from '../UnifiedImageInput';
 
 const MAX_PACKAGES = 8;
 const MAX_BULK_ITEMS = 120;
@@ -1494,6 +1495,28 @@ export function BusinessEditor({
                     </span>
                     <span className="block text-[11.5px] text-[#6e6e73]">
                       Customers download a branded English PDF &amp; send a short Menu Code on WhatsApp.
+                    </span>
+                  </span>
+                </label>
+
+                <label className="flex items-start gap-2.5 rounded-[12px] border border-[#ececef] bg-[#fafafc] p-3 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(business.enableDishImages)}
+                    onChange={(e) =>
+                      onChange({
+                        ...business,
+                        enableDishImages: e.target.checked,
+                      })
+                    }
+                    className="mt-0.5 h-4 w-4 shrink-0 accent-[#0066cc]"
+                  />
+                  <span>
+                    <span className="block text-[13px] font-semibold text-[#1d1d1f]">
+                      Dish &amp; Section Photos (Swiggy-style)
+                    </span>
+                    <span className="block text-[11.5px] text-[#6e6e73]">
+                      Show lazy-loaded dish &amp; section thumbnails on the menu and in PDFs.
                     </span>
                   </span>
                 </label>
@@ -2982,6 +3005,14 @@ export function BusinessEditor({
                             <span>Done</span>
                           </button>
                         </div>
+
+                        <UnifiedImageInput
+                          label="Dish Photo (optional)"
+                          value={dish.imageUrl ?? ''}
+                          onChange={(url) =>
+                            updateThisDish({ imageUrl: url || undefined })
+                          }
+                        />
 
                         {business.packages.length > 1 && (
                           <div className="flex flex-wrap items-center gap-1.5 pt-0.5">

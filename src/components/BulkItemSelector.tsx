@@ -283,6 +283,8 @@ export function BulkItemSelector({
                 ? !collapsedCategories.has(category)
                 : openCategory === category);
 
+            const sectionThumbUrl = (config.sectionImages?.[category] ?? '').trim();
+
             return (
               <div key={category}>
                 <button
@@ -291,9 +293,20 @@ export function BulkItemSelector({
                   aria-expanded={isExpanded}
                   className="flex min-h-[50px] w-full items-center justify-between gap-3 bg-[var(--slip-surface)] px-4 py-3 text-left transition-colors hover:bg-[var(--slip-highlight)] cursor-pointer"
                 >
-                  <span className="break-words text-[15px] leading-[1.3] font-semibold text-[var(--ink-primary)]">
-                    {category}
-                  </span>
+                  <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                    {config.enableDishImages && sectionThumbUrl && (
+                      <img
+                        src={sectionThumbUrl}
+                        alt=""
+                        loading="lazy"
+                        decoding="async"
+                        className="h-[36px] w-[36px] shrink-0 rounded-[8px] border border-[var(--slip-border)] object-cover"
+                      />
+                    )}
+                    <span className="break-words text-[15px] leading-[1.3] font-semibold text-[var(--ink-primary)]">
+                      {category}
+                    </span>
+                  </div>
                   <div className="flex items-center gap-2 shrink-0">
                     {editHooks && (
                       <span
@@ -546,7 +559,16 @@ export function BulkItemSelector({
                             </div>
                           </div>
 
-                          <div className="shrink-0 pt-0.5">
+                          <div className="flex items-center gap-2.5 shrink-0 pt-0.5">
+                            {config.enableDishImages && item.imageUrl && (
+                              <img
+                                src={item.imageUrl}
+                                alt={item.name}
+                                loading="lazy"
+                                decoding="async"
+                                className="h-[64px] w-[64px] rounded-[10px] border border-[var(--slip-border)] object-cover bg-[var(--slip-highlight)]"
+                              />
+                            )}
                             {editHooks ? (
                               <div className="flex items-center gap-2">
                                 {priceText && (

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ArrowLeft, ChevronRight, Plus, Search, Trash2, Upload } from 'lucide-react';
 import { isUnlimitedSlotLimit, resolveDietOptionLabel } from '../../lib/slipSections';
+import { UnifiedImageInput } from '../UnifiedImageInput';
 import type {
   AddOnItem,
   AddOnType,
@@ -134,6 +135,7 @@ export function DishInspector({
   const [newDiet, setNewDiet] = useState<DishDiet>('veg');
   const [newJain, setNewJain] = useState(false);
   const [newNote, setNewNote] = useState('');
+  const [newImageUrl, setNewImageUrl] = useState('');
   const [newPkgIds, setNewPkgIds] = useState<string[]>([]);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
@@ -155,6 +157,7 @@ export function DishInspector({
         diet: business.isPureVeg ? 'veg' : newDiet,
         jainAvailable: (business.isPureVeg || newDiet === 'veg') && newJain,
         ...(newNote.trim() ? { note: newNote.trim().slice(0, 140) } : {}),
+        ...(newImageUrl.trim() ? { imageUrl: newImageUrl.trim() } : {}),
         ...(newPkgIds.length > 0 ? { packageIds: newPkgIds } : {}),
       };
       onUpdateBusiness((prev) => ({
@@ -163,6 +166,7 @@ export function DishInspector({
       }));
       setNewName('');
       setNewNote('');
+      setNewImageUrl('');
       setNewJain(false);
       onNavigate({ kind: 'category', categoryId });
     };
@@ -221,6 +225,12 @@ export function DishInspector({
             className={inputCls}
           />
         </div>
+
+        <UnifiedImageInput
+          label="Dish Photo (optional)"
+          value={newImageUrl}
+          onChange={setNewImageUrl}
+        />
 
         {business.packages.length > 1 && (
           <div>
@@ -362,17 +372,11 @@ export function DishInspector({
         />
       </div>
 
-      <div>
-        <label className={labelCls}>Dish Photo URL (optional · shown in PDF)</label>
-        <input
-          type="url"
-          maxLength={1000}
-          placeholder="https://... (optional thumbnail for PDF)"
-          value={existing.imageUrl ?? ''}
-          onChange={(e) => updateDish({ imageUrl: e.target.value.trim() })}
-          className={inputCls}
-        />
-      </div>
+      <UnifiedImageInput
+        label="Dish Photo (optional · menu & PDF)"
+        value={existing.imageUrl ?? ''}
+        onChange={(url) => updateDish({ imageUrl: url || undefined })}
+      />
 
       {business.operatingMode === 'A' && (
         <div>
@@ -522,6 +526,20 @@ export function CategoryInspector({
               className={inputCls}
             />
           </div>
+
+          <UnifiedImageInput
+            label="Section Photo (optional)"
+            value={matchingSlot.imageUrl || business.sectionImages?.[categoryId] || ''}
+            onChange={(url) => {
+              updateSlotAcrossPackages({ imageUrl: url || undefined });
+              onUpdateBusiness((prev) => {
+                const nextMap = { ...(prev.sectionImages ?? {}) };
+                if (url) nextMap[categoryId] = url;
+                else delete nextMap[categoryId];
+                return { ...prev, sectionImages: nextMap };
+              });
+            }}
+          />
 
           <ToggleRow
             label="Unlimited selection"
@@ -1415,6 +1433,11 @@ export function BulkInspector({
             />
           </div>
         </div>
+        <UnifiedImageInput
+          label="Item Photo (optional)"
+          value={draft.imageUrl ?? ''}
+          onChange={(url) => setDraft({ ...draft, imageUrl: url || undefined })}
+        />
         <button
           type="submit"
           disabled={!draft.name.trim()}
@@ -1442,6 +1465,18 @@ export function BulkInspector({
 
     return (
       <div className="space-y-4">
+        <UnifiedImageInput
+          label="Section Photo (optional)"
+          value={business.sectionImages?.[category] ?? ''}
+          onChange={(url) =>
+            onUpdateBusiness((prev) => {
+              const nextMap = { ...(prev.sectionImages ?? {}) };
+              if (url) nextMap[category] = url;
+              else delete nextMap[category];
+              return { ...prev, sectionImages: nextMap };
+            })
+          }
+        />
         <div className="flex gap-2">
           <input
             type="text"
@@ -1580,6 +1615,12 @@ export function BulkInspector({
           className={inputCls}
         />
       </div>
+
+      <UnifiedImageInput
+        label="Item Photo (optional · menu & PDF)"
+        value={existing.imageUrl ?? ''}
+        onChange={(url) => updateItem({ imageUrl: url || undefined })}
+      />
 
       <div className="border-t border-[#ececef] pt-4">
         <button

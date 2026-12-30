@@ -60,6 +60,7 @@ export function buildSubmissionPayload(
   const bulkItems = (estimate.selectedBulkItems ?? []).map((b) => ({
     label: `${b.item.name}${b.variantLabel ? ` (${b.variantLabel})` : ''}`,
     quantityText: `${formatQty(b.quantity)} ${b.item.unitLabel}`,
+    ...(b.item.imageUrl ? { imageUrl: b.item.imageUrl } : {}),
   }));
 
   const addOns = [
