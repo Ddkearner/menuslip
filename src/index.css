@@ -488,7 +488,9 @@
   background-color: #FBF3EB;
 }
 
-/* 6 Proven Low-Cognitive-Load UI Styles (from style.md) */
+/* 6 Proven Low-Cognitive-Load UI Styles (from style.md) — Distinct Architectures */
+
+/* 1. Material Design 3: Tonal surfaces, borderless elevation, 24px cards, full pill chips */
 .slip-theme-material {
   font-family: "Roboto", system-ui, sans-serif;
 }
@@ -498,30 +500,59 @@
   letter-spacing: -0.015em;
 }
 .slip-theme-material .rounded-\[8px\] {
-  border-radius: 16px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+  border-radius: 24px;
+  border-color: transparent;
+  background-color: var(--slip-surface);
+  box-shadow: 0 2px 10px rgba(26, 115, 232, 0.08), 0 1px 3px rgba(0, 0, 0, 0.06);
+}
+.slip-theme-material header > div:first-child {
+  border-bottom-color: transparent;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
 }
 .slip-theme-material button.rounded-\[6px\],
 .slip-theme-material a.rounded-\[6px\] {
   border-radius: 9999px;
 }
+.slip-theme-material button[aria-pressed="true"].rounded-\[8px\] {
+  background-color: var(--accent-soft);
+  border: 2px solid var(--accent);
+}
 
+/* 2. Bento Grid: Detached modular cards with clear gaps & chunky 20px tiles */
 .slip-theme-bento {
   font-family: "Plus Jakarta Sans", system-ui, sans-serif;
 }
 .slip-theme-bento .font-serif-brand {
   font-family: "Plus Jakarta Sans", system-ui, sans-serif;
   font-weight: 700;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.025em;
 }
 .slip-theme-bento .rounded-\[8px\] {
-  border-radius: 16px;
+  border-radius: 20px;
+  border-width: 1.5px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+.slip-theme-bento section > .overflow-hidden.rounded-\[8px\] {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  overflow: visible;
+}
+.slip-theme-bento section > .overflow-hidden.rounded-\[8px\].divide-y > * {
+  border-top-width: 0;
+  border: 1.5px solid var(--slip-border);
+  border-radius: 18px;
+  margin-bottom: 10px;
+  overflow: hidden;
+  background-color: var(--slip-surface);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
 }
 .slip-theme-bento button.rounded-\[6px\],
 .slip-theme-bento a.rounded-\[6px\] {
-  border-radius: 10px;
+  border-radius: 12px;
 }
 
+/* 3. Swiss Minimal: Zero radius, flat architectural grid, uppercase tracked labels */
 .slip-theme-swiss {
   font-family: "Inter", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   letter-spacing: -0.01em;
@@ -529,16 +560,29 @@
 .slip-theme-swiss .font-serif-brand {
   font-family: "Inter", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   font-weight: 700;
-  letter-spacing: -0.03em;
+  letter-spacing: -0.035em;
+  text-transform: uppercase;
+  font-size: 17px;
+}
+.slip-theme-swiss h2 {
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-size: 11px;
+  font-weight: 600;
+}
+.slip-theme-swiss .rounded-\[8px\],
+.slip-theme-swiss .rounded-t-\[10px\],
+.slip-theme-swiss .sm\:rounded-\[10px\],
+.slip-theme-swiss button.rounded-\[6px\],
+.slip-theme-swiss a.rounded-\[6px\],
+.slip-theme-swiss input.rounded-\[6px\] {
+  border-radius: 0px !important;
 }
 .slip-theme-swiss .rounded-\[8px\] {
-  border-radius: 6px;
-}
-.slip-theme-swiss button.rounded-\[6px\],
-.slip-theme-swiss a.rounded-\[6px\] {
-  border-radius: 5px;
+  box-shadow: none;
 }
 
+/* 4. Functional Utility (GOV.UK / WhatsApp): Bold 2px borders, high contrast, oversized tap targets */
 .slip-theme-utility {
   font-family: "DM Sans", system-ui, sans-serif;
 }
@@ -549,26 +593,57 @@
 }
 .slip-theme-utility .rounded-\[8px\] {
   border-radius: 6px;
-  border-width: 1.5px;
+  border-width: 2px;
+  border-color: var(--ink-primary);
+}
+.slip-theme-utility header > div:first-child {
+  border-bottom: 2px solid var(--ink-primary);
 }
 .slip-theme-utility button.rounded-\[6px\],
 .slip-theme-utility a.rounded-\[6px\] {
   border-radius: 6px;
-  font-weight: 600;
+  border-width: 2px;
+  font-weight: 700;
+  min-height: 40px;
+}
+.slip-theme-utility button[aria-pressed="true"].rounded-\[8px\] {
+  background-color: var(--accent-soft);
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
 }
 
+/* 5. Editorial Flow (Airbnb / Medium): Calm warm paper, large Newsreader serif, borderless airy reading */
 .slip-theme-editorial {
   font-family: "Inter", system-ui, sans-serif;
 }
 .slip-theme-editorial .font-serif-brand {
   font-family: "Newsreader", Georgia, serif;
   font-weight: 600;
-  letter-spacing: -0.015em;
+  font-size: 23px;
+  letter-spacing: -0.02em;
+}
+.slip-theme-editorial h2 {
+  font-family: "Newsreader", Georgia, serif;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--ink-primary);
 }
 .slip-theme-editorial .rounded-\[8px\] {
-  border-radius: 10px;
+  border-radius: 12px;
+  border-color: transparent;
+  background-color: var(--slip-surface);
+  box-shadow: 0 1px 0 var(--slip-divider);
+}
+.slip-theme-editorial section > .overflow-hidden.rounded-\[8px\] {
+  background-color: transparent;
+  box-shadow: none;
+}
+.slip-theme-editorial li {
+  padding-top: 13px;
+  padding-bottom: 13px;
 }
 
+/* 6. Fluent Layered (Microsoft): Frosted acrylic depth, 3px left accent rail, crisp strokes */
 .slip-theme-fluent {
   font-family: "Inter", "Segoe UI", system-ui, sans-serif;
 }
@@ -579,10 +654,20 @@
 }
 .slip-theme-fluent .rounded-\[8px\] {
   border-radius: 10px;
-  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+  background-color: rgba(255, 255, 255, 0.84);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06), 0 0 0 1px rgba(15, 23, 42, 0.04);
+}
+.slip-theme-fluent button[aria-pressed="true"].rounded-\[8px\] {
+  border-left: 4px solid var(--accent);
+  background-color: var(--slip-surface);
+}
+.slip-theme-fluent button[aria-expanded="true"] {
+  border-left: 4px solid var(--accent-ink);
 }
 .slip-theme-fluent .fixed.bottom-0 > div {
-  backdrop-filter: blur(14px);
+  background-color: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(18px);
 }
 
 
