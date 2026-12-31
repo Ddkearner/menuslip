@@ -865,6 +865,7 @@ export function CustomerSlipView({
       >
         {showAnyTopSection && (
           <SlipHeaderAndEvent
+            slug={effectiveConfig.slug}
             config={effectiveConfig}
             context={effectiveSelection.context}
             orderMode={currentOrderMode}

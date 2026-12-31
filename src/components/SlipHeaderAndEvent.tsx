@@ -15,7 +15,10 @@ import {
   ShieldCheck,
   Star,
 } from 'lucide-react';
-import { normalizeHeaderButtonUrl } from '../lib/catererStore';
+import {
+  fetchBusinessGallery,
+  normalizeHeaderButtonUrl,
+} from '../lib/catererStore';
 import { getSlipStrings } from '../lib/slipI18n';
 import { configHasNonVegOrEgg } from '../lib/urlState';
 import { formatEventDate, normalizeWhatsAppDigits } from '../lib/whatsapp';
@@ -32,10 +35,12 @@ import type {
   DietPreference,
   EstimateBreakdown,
   EventContext,
+  GalleryPhoto,
   OrderMode,
 } from '../types/menuslip';
 
 interface SlipHeaderAndEventProps {
+  slug?: string;
   config: CatererConfig;
   context: EventContext;
   orderMode: OrderMode;
@@ -56,6 +61,7 @@ const MIN_GUESTS = 1;
 const MAX_GUESTS = 2000;
 
 export function SlipHeaderAndEvent({
+  slug,
   config,
   context,
   orderMode,
@@ -74,13 +80,52 @@ export function SlipHeaderAndEvent({
   const [failedHeroUrls, setFailedHeroUrls] = useState<Record<string, true>>({});
   const [slideIndex, setSlideIndex] = useState(0);
   const [credentialsOpen, setCredentialsOpen] = useState(false);
+  const [lazyGallery, setLazyGallery] = useState<GalleryPhoto[] | null>(null);
+  const [loadingLazyGallery, setLoadingLazyGallery] = useState<boolean>(
+    () => config.gallery.length === 0 && (config.galleryCount ?? 0) > 0
+  );
   const isTentDecor = config.businessType === 'tent-decor';
+
+  const resolvedSlug = slug ?? (config as { slug?: string }).slug ?? '';
+
+  useEffect(() => {
+    if (config.gallery.length > 0) {
+      setLazyGallery(null);
+      setLoadingLazyGallery(false);
+      return;
+    }
+    if ((config.galleryCount ?? 0) === 0 || !resolvedSlug) {
+      setLazyGallery(null);
+      setLoadingLazyGallery(false);
+      return;
+    }
+    let cancelled = false;
+    setLoadingLazyGallery(true);
+    fetchBusinessGallery(resolvedSlug)
+      .then((res) => {
+        if (cancelled) return;
+        if (res.status === 'ok') {
+          setLazyGallery(res.photos);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setLoadingLazyGallery(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [resolvedSlug, config.gallery, config.galleryCount]);
+
+  const effectiveGallery =
+    config.gallery.length > 0 ? config.gallery : (lazyGallery ?? []);
 
   const heroSlides = Array.from(
     new Set(
       [
         (config.headerBannerUrl ?? '').trim(),
-        ...config.gallery.map((g) => g.src.trim()),
+        ...effectiveGallery.map((g) => g.src.trim()),
       ].filter((u) => u.length > 0 && !failedHeroUrls[u])
     )
   );
@@ -467,7 +512,8 @@ export function SlipHeaderAndEvent({
           heroSlides.length > 0
             ? heroSlides[slideIndex % heroSlides.length]
             : '';
-        const showHeroSlider = Boolean(activeHeroUrl);
+        const showHeroPlaceholder = !activeHeroUrl && loadingLazyGallery;
+        const showHeroSlider = Boolean(activeHeroUrl) || showHeroPlaceholder;
 
         return (
         <div
@@ -494,28 +540,35 @@ export function SlipHeaderAndEvent({
         >
           {showHeroSlider && (
             <div className="relative h-[180px] sm:h-[210px] w-full bg-[var(--slip-highlight)]">
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onOpenPhotos();
-                }}
-                aria-label="Open work proof gallery"
-                className="block h-full w-full cursor-pointer"
-              >
-                <ShimmerImage
-                  src={activeHeroUrl}
-                  alt={`${config.brandName} work sample`}
-                  loading="eager"
-                  wrapperClassName="relative h-full w-full overflow-hidden bg-[var(--slip-highlight)]"
-                  onError={() =>
-                    setFailedHeroUrls((prev) => ({
-                      ...prev,
-                      [activeHeroUrl]: true,
-                    }))
-                  }
+              {activeHeroUrl ? (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onOpenPhotos();
+                  }}
+                  aria-label="Open work proof gallery"
+                  className="block h-full w-full cursor-pointer"
+                >
+                  <ShimmerImage
+                    src={activeHeroUrl}
+                    alt={`${config.brandName} work sample`}
+                    loading="eager"
+                    wrapperClassName="relative h-full w-full overflow-hidden bg-[var(--slip-highlight)]"
+                    onError={() =>
+                      setFailedHeroUrls((prev) => ({
+                        ...prev,
+                        [activeHeroUrl]: true,
+                      }))
+                    }
+                  />
+                </button>
+              ) : (
+                <div
+                  aria-hidden="true"
+                  className="h-full w-full animate-pulse bg-gradient-to-r from-[var(--slip-highlight)] via-[var(--slip-surface)] to-[var(--slip-highlight)]"
                 />
-              </button>
+              )}
 
               {heroSlides.length > 1 && (
                 <>
