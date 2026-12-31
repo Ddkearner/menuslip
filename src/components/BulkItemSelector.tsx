@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ChevronDown, Minus, Pencil, Plus, Search, X } from 'lucide-react';
+import { Check, ChevronDown, Minus, Pencil, Plus, Search, X } from 'lucide-react';
 import { formatINR, formatQty } from '../lib/calculator';
 import { getSlipStrings } from '../lib/slipI18n';
 import { ShimmerImage } from './ShimmerImage';
@@ -662,27 +662,39 @@ export function BulkItemSelector({
                                     )}
                               </span>
                             ) : isAdded ? (
-                              <div className="flex items-center gap-1.5">
+                              item.customInputLabel?.trim() ? (
                                 <button
                                   type="button"
-                                  onClick={() => handleStep(item, -1)}
-                                  aria-label={`Decrease ${item.name}`}
-                                  className="slip-tap flex h-[32px] w-[32px] items-center justify-center rounded-[6px] border border-[var(--slip-border)] bg-[var(--slip-surface)] text-[var(--ink-primary)] cursor-pointer"
+                                  onClick={() => onChangeBulkQuantity(item.id, 0)}
+                                  aria-label={`Remove ${item.name}`}
+                                  className="slip-tap inline-flex h-[32px] items-center gap-1 rounded-[6px] bg-[var(--accent)] px-3 text-[12.5px] font-medium text-[var(--accent-ink)] cursor-pointer whitespace-nowrap"
                                 >
-                                  <Minus className="h-3.5 w-3.5" aria-hidden="true" />
+                                  <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                                  <span>{config.slipLanguage === 'hi' ? 'जोड़ा गया' : 'Added'}</span>
                                 </button>
-                                <span className="min-w-[40px] text-center text-[13px] font-semibold tabular-nums text-[var(--ink-primary)]">
-                                  {formatQty(qty)}
-                                </span>
-                                <button
-                                  type="button"
-                                  onClick={() => handleStep(item, 1)}
-                                  aria-label={`Increase ${item.name}`}
-                                  className="slip-tap flex h-[32px] w-[32px] items-center justify-center rounded-[6px] border border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-ink)] cursor-pointer"
-                                >
-                                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                                </button>
-                              </div>
+                              ) : (
+                                <div className="flex items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => handleStep(item, -1)}
+                                    aria-label={`Decrease ${item.name}`}
+                                    className="slip-tap flex h-[32px] w-[32px] items-center justify-center rounded-[6px] border border-[var(--slip-border)] bg-[var(--slip-surface)] text-[var(--ink-primary)] cursor-pointer"
+                                  >
+                                    <Minus className="h-3.5 w-3.5" aria-hidden="true" />
+                                  </button>
+                                  <span className="min-w-[40px] text-center text-[13px] font-semibold tabular-nums text-[var(--ink-primary)]">
+                                    {formatQty(qty)}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleStep(item, 1)}
+                                    aria-label={`Increase ${item.name}`}
+                                    className="slip-tap flex h-[32px] w-[32px] items-center justify-center rounded-[6px] border border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-ink)] cursor-pointer"
+                                  >
+                                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                                  </button>
+                                </div>
+                              )
                             ) : (
                               <button
                                 type="button"
