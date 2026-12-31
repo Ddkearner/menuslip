@@ -501,6 +501,23 @@ BUSINESS MODEL & PRICING RULES:
 - "dietOptionLabel": string (max 32 chars, OPTIONAL). Custom label replacing "Jain" on the 3rd diet toggle when source uses a specific preference (e.g. "Marwadi", "No Onion-Garlic", "Sattvik"). Leave "" for default "Jain" / "जैन".
 - "lockMinGuests": boolean. true ONLY if customer must NOT be allowed to pick fewer guests than the active package's minGuests; else false.
 
+OPTIONAL CUSTOMIZATIONS & CONVERSION FEATURES (Include ONLY if explicitly requested in the business details I provide; otherwise omit or set false):
+- "slipLanguage": "en" | "hi" | "hinglish" (set "hi" or "hinglish" if business prefers Hindi/regional language)
+- "enableHindiPdf": boolean (true if dishes/notes use Hindi, Gujarati, Marathi, Tamil, Telugu, Bengali, Punjabi, etc.)
+- "enablePdfSlip": boolean (true if client wants Branded PDF download + short Menu Code WhatsApp flow)
+- "enableDishImages": boolean (true ONLY if client explicitly wants Swiggy-style dish/section photos)
+- "enableMultiFunctionMenus": boolean (true if client wants separate menu tabs per wedding function like Haldi, Sangeet, Wedding)
+- "showPackageInclusionsInline": boolean (true if inclusions/exclusions should show directly on package cards)
+- "enablePackageCompare": boolean (true if client wants a side-by-side Compare Packages modal)
+- "enableTrustProof": boolean (true if googleMapsUrl, videoReelUrl, trustStats, or clientReviews are provided)
+- "googleMapsUrl": string, "videoReelUrl": string, "videoReelLabel": string
+- "trustStats": [{ "value": "18+ Years", "label": "Experience" }]
+- "clientReviews": [{ "id": "rev-1", "author": "Name", "eventTag": "Wedding", "rating": 5, "quote": "..." }]
+- "showBookingTerms": boolean, "bookingTerms": { "included": "...", "excluded": "..." }
+- "enableBookingConfirmation": boolean, "confirmationNote": "...", "responseSlaLabel": "..."
+- "enableAdvanceUpi": boolean, "upiId": "...", "upiPayeeName": "...", "upiTokenLabel": "..."
+- "customerFormConfig": { "defaultExpanded": boolean, "sectionTitle": "...", "fields": [{ "id": "cf-name", "kind": "custom", "label": "Name", "type": "text" | "textarea" | "tel" | "number" | "date" | "select" | "radio" | "checkbox", "options": ["..."], "enabled": true, "required": true }] } (plus builtin ids: "date", "location", "mealSlot", "occasion", "notes")
+
 PACKAGES ("packages", max 8 items — set [] if catalogType is "bulk" or no packages exist):
 Each package object:
 - "id": unique lowercase slug (e.g. "silver", "royal-veg-thali")
@@ -1165,6 +1182,64 @@ export function parseBusinessJson(
         : existingMatch
           ? Boolean(base.allowMultiSession)
           : false,
+    ...(typeof root.enableMultiFunctionMenus === 'boolean'
+      ? { enableMultiFunctionMenus: root.enableMultiFunctionMenus }
+      : {}),
+    ...(typeof root.enableTrustProof === 'boolean'
+      ? { enableTrustProof: root.enableTrustProof }
+      : {}),
+    ...(typeof root.googleMapsUrl === 'string' ? { googleMapsUrl: root.googleMapsUrl } : {}),
+    ...(typeof root.videoReelUrl === 'string' ? { videoReelUrl: root.videoReelUrl } : {}),
+    ...(typeof root.videoReelLabel === 'string' ? { videoReelLabel: root.videoReelLabel } : {}),
+    ...(Array.isArray(root.trustStats)
+      ? { trustStats: root.trustStats as CatererBusiness['trustStats'] }
+      : {}),
+    ...(Array.isArray(root.clientReviews)
+      ? { clientReviews: root.clientReviews as CatererBusiness['clientReviews'] }
+      : {}),
+    ...(typeof root.showPackageInclusionsInline === 'boolean'
+      ? { showPackageInclusionsInline: root.showPackageInclusionsInline }
+      : {}),
+    ...(typeof root.enablePackageCompare === 'boolean'
+      ? { enablePackageCompare: root.enablePackageCompare }
+      : {}),
+    ...(typeof root.enableHindiPdf === 'boolean'
+      ? { enableHindiPdf: root.enableHindiPdf }
+      : {}),
+    ...(typeof root.enablePdfSlip === 'boolean'
+      ? { enablePdfSlip: root.enablePdfSlip }
+      : {}),
+    ...(typeof root.enableDishImages === 'boolean'
+      ? { enableDishImages: root.enableDishImages }
+      : {}),
+    ...(typeof root.showBookingTerms === 'boolean'
+      ? { showBookingTerms: root.showBookingTerms }
+      : {}),
+    ...(root.bookingTerms && typeof root.bookingTerms === 'object'
+      ? { bookingTerms: root.bookingTerms as CatererBusiness['bookingTerms'] }
+      : {}),
+    ...(typeof root.enableBookingConfirmation === 'boolean'
+      ? { enableBookingConfirmation: root.enableBookingConfirmation }
+      : {}),
+    ...(typeof root.confirmationNote === 'string'
+      ? { confirmationNote: root.confirmationNote }
+      : {}),
+    ...(typeof root.responseSlaLabel === 'string'
+      ? { responseSlaLabel: root.responseSlaLabel }
+      : {}),
+    ...(typeof root.enableAdvanceUpi === 'boolean'
+      ? { enableAdvanceUpi: root.enableAdvanceUpi }
+      : {}),
+    ...(typeof root.upiId === 'string' ? { upiId: root.upiId } : {}),
+    ...(typeof root.upiPayeeName === 'string'
+      ? { upiPayeeName: root.upiPayeeName }
+      : {}),
+    ...(typeof root.upiTokenLabel === 'string'
+      ? { upiTokenLabel: root.upiTokenLabel }
+      : {}),
+    ...(root.customerFormConfig && typeof root.customerFormConfig === 'object'
+      ? { customerFormConfig: root.customerFormConfig as CatererBusiness['customerFormConfig'] }
+      : {}),
     isPureVeg:
       typeof root.isPureVeg === 'boolean'
         ? root.isPureVeg

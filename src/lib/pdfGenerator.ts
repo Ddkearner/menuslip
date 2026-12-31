@@ -1,9 +1,9 @@
 import { jsPDF } from 'jspdf';
 import type { MenuSlipSubmission } from '../types/menuslip';
 
-const DEVANAGARI_RE = /[\u0900-\u097F]/;
+const NON_LATIN_INDIA_RE = /[^\u0000-\u024F]/;
 
-async function ensureDevanagariFont(): Promise<void> {
+async function ensureRegionalFonts(): Promise<void> {
   if (typeof document === 'undefined') return;
   if (!document.head.querySelector('link[data-menuslip-devanagari="1"]')) {
     const link = document.createElement('link');
@@ -18,7 +18,7 @@ async function ensureDevanagariFont(): Promise<void> {
       new Promise((r) => setTimeout(r, 1500)),
     ]);
   } catch {
-    // Fallback cleanly to OS Devanagari font
+    // Fallback cleanly to OS regional fonts
   }
 }
 
@@ -39,7 +39,9 @@ function drawSmartText(
   const clean = (text ?? '').toString();
   if (!clean) return;
   const fontSizePt = opts.fontSize ?? 10;
-  const needsCanvasUnicode = Boolean(opts.allowUnicode && DEVANAGARI_RE.test(clean));
+  const needsCanvasUnicode = Boolean(
+    opts.allowUnicode && NON_LATIN_INDIA_RE.test(clean)
+  );
 
   if (!needsCanvasUnicode) {
     doc.text(clean, x, y, opts.align ? { align: opts.align } : undefined);
@@ -56,7 +58,7 @@ function drawSmartText(
     const pxPerPt = 3.2;
     const fontPx = Math.round(fontSizePt * pxPerPt);
     const weight = opts.bold ? '700' : '400';
-    const fontStr = `${weight} ${fontPx}px "Noto Sans Devanagari", "Nirmala UI", "Mangal", sans-serif`;
+    const fontStr = `${weight} ${fontPx}px "Noto Sans Devanagari", "Noto Sans Gujarati", "Noto Sans Tamil", "Noto Sans Telugu", "Noto Sans Bengali", "Noto Sans Kannada", "Nirmala UI", "Kohinoor Devanagari", system-ui, sans-serif`;
     ctx.font = fontStr;
     const measured = Math.ceil(ctx.measureText(clean).width);
     const maxPx = opts.maxWidthMm ? Math.round(opts.maxWidthMm * 9) : measured + 20;
@@ -166,9 +168,9 @@ export async function generateBrandedMenuPdf(
 ): Promise<void> {
   const hasHindiText =
     Boolean(submission.enableHindiPdf) ||
-    DEVANAGARI_RE.test(JSON.stringify(submission));
+    NON_LATIN_INDIA_RE.test(JSON.stringify(submission));
   if (hasHindiText) {
-    await ensureDevanagariFont();
+    await ensureRegionalFonts();
   }
 
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });

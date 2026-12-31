@@ -151,10 +151,10 @@ export function OptionalModulesEditor({
             />
             <span>
               <span className="block text-[13px] font-semibold text-[#1d1d1f]">
-                Hindi / Devanagari PDF Rendering
+                Regional Language PDF Rendering (All-India)
               </span>
               <span className="block text-[11.5px] text-[#6e6e73]">
-                Render crisp Devanagari script inside downloaded PDFs (auto for Hindi text).
+                Crisp Hindi, Gujarati, Marathi, Tamil, Telugu, Bengali &amp; Punjabi text in PDFs.
               </span>
             </span>
           </label>

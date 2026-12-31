@@ -28,6 +28,15 @@ RULES:
 4. If an item has multiple sizes/options (e.g. 40x40, 60x60, 90x90 or 2-Seater / 3-Seater), put them in "variants".
 5. If prices are not given, set "rate": 0 and "operatingMode": "C" (or "priceLabel": "On Request"). If prices are given, set "operatingMode": "A".
 6. In "customerFormConfig.fields", include ONLY the inquiry fields this business needs from customers (using "builtin" ids: date, location, mealSlot, occasion, notes; and "custom" ids like cf-name, cf-phone, plus any business-specific fields). For each custom field, pick the best "type": "text" (short), "textarea" (long box), "tel" (phone), "number", "date", "select" (dropdown with "options": [...]), "radio" (single-choice pills with "options": [...]), or "checkbox" (multi-choice pills with "options": [...]).
+7. OPTIONAL CUSTOM FEATURES (Include ONLY if explicitly requested in the business info I give you; otherwise omit):
+   - "slipLanguage": "en" | "hi" | "hinglish", "enableHindiPdf": boolean (for Hindi/Gujarati/Tamil/regional scripts)
+   - "enableEventDaysMultiplier": boolean (true if daily rental / multi-day event pricing)
+   - "enableThemeSwatches": boolean, "themeSwatches": [{ "id": "sw-1", "label": "Pista & Fawn", "primaryHex": "#93C572", "secondaryHex": "#E5AA70" }]
+   - "showBookingTerms": boolean, "bookingTerms": { "included": "...", "excluded": "..." }
+   - "enableTrustProof": boolean, "googleMapsUrl": "...", "videoReelUrl": "...", "trustStats": [{ "value": "...", "label": "..." }], "clientReviews": [{ "id": "rev-1", "author": "...", "eventTag": "...", "rating": 5, "quote": "..." }]
+   - "enableBookingConfirmation": boolean, "confirmationNote": "...", "responseSlaLabel": "..."
+   - "enableAdvanceUpi": boolean, "upiId": "...", "upiPayeeName": "...", "upiTokenLabel": "..."
+   - "enableMultiFunctionMenus": boolean, "enablePdfSlip": boolean
 
 EXACT JSON SCHEMA:
 {
@@ -412,6 +421,57 @@ export function TentBusinessImportModal({
       dishes: [],
       customInfoFields,
       customerFormConfig,
+      ...(typeof data.slipLanguage === 'string'
+        ? { slipLanguage: data.slipLanguage as CatererBusiness['slipLanguage'] }
+        : {}),
+      ...(typeof data.enableHindiPdf === 'boolean' ? { enableHindiPdf: data.enableHindiPdf } : {}),
+      ...(typeof data.enablePdfSlip === 'boolean' ? { enablePdfSlip: data.enablePdfSlip } : {}),
+      ...(typeof data.enableEventDaysMultiplier === 'boolean'
+        ? { enableEventDaysMultiplier: data.enableEventDaysMultiplier }
+        : {}),
+      ...(typeof data.enableMultiFunctionMenus === 'boolean'
+        ? { enableMultiFunctionMenus: data.enableMultiFunctionMenus }
+        : {}),
+      ...(typeof data.enableThemeSwatches === 'boolean'
+        ? { enableThemeSwatches: data.enableThemeSwatches }
+        : {}),
+      ...(Array.isArray(data.themeSwatches)
+        ? { themeSwatches: data.themeSwatches as CatererBusiness['themeSwatches'] }
+        : {}),
+      ...(typeof data.showBookingTerms === 'boolean'
+        ? { showBookingTerms: data.showBookingTerms }
+        : {}),
+      ...(data.bookingTerms && typeof data.bookingTerms === 'object'
+        ? { bookingTerms: data.bookingTerms as CatererBusiness['bookingTerms'] }
+        : {}),
+      ...(typeof data.enableTrustProof === 'boolean'
+        ? { enableTrustProof: data.enableTrustProof }
+        : {}),
+      ...(typeof data.googleMapsUrl === 'string' ? { googleMapsUrl: data.googleMapsUrl } : {}),
+      ...(typeof data.videoReelUrl === 'string' ? { videoReelUrl: data.videoReelUrl } : {}),
+      ...(Array.isArray(data.trustStats)
+        ? { trustStats: data.trustStats as CatererBusiness['trustStats'] }
+        : {}),
+      ...(Array.isArray(data.clientReviews)
+        ? { clientReviews: data.clientReviews as CatererBusiness['clientReviews'] }
+        : {}),
+      ...(typeof data.enableBookingConfirmation === 'boolean'
+        ? { enableBookingConfirmation: data.enableBookingConfirmation }
+        : {}),
+      ...(typeof data.confirmationNote === 'string'
+        ? { confirmationNote: data.confirmationNote }
+        : {}),
+      ...(typeof data.responseSlaLabel === 'string'
+        ? { responseSlaLabel: data.responseSlaLabel }
+        : {}),
+      ...(typeof data.enableAdvanceUpi === 'boolean'
+        ? { enableAdvanceUpi: data.enableAdvanceUpi }
+        : {}),
+      ...(typeof data.upiId === 'string' ? { upiId: data.upiId } : {}),
+      ...(typeof data.upiPayeeName === 'string' ? { upiPayeeName: data.upiPayeeName } : {}),
+      ...(typeof data.upiTokenLabel === 'string'
+        ? { upiTokenLabel: data.upiTokenLabel }
+        : {}),
       isPublished: true,
     };
 
