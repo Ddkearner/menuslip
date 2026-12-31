@@ -374,9 +374,11 @@ export function buildStructuredSummary(
     lines.push(isHindi ? '*रेट:* कृपया रेट बताएं।' : '*Quote:* Please share rate.');
   }
 
-  // 5. Direct link
-  lines.push('');
-  lines.push(`${isHindi ? 'लिंक' : 'Link'}: ${shareUrl}`);
+  // 5. Direct link (only for family/group review, not the final caterer message)
+  if (forGroupShare && shareUrl.trim()) {
+    lines.push('');
+    lines.push(`${isHindi ? 'लिंक' : 'Link'}: ${shareUrl}`);
+  }
 
   return lines.join('\n');
 }
@@ -387,13 +389,17 @@ function fitMessageToWhatsAppLimit(message: string): string {
   }
 
   const lines = message.split('\n');
-  const linkLine = lines[lines.length - 1] ?? '';
-  const tailNote = '\n… (open link below for full selection)\n\n' + linkLine;
+  const lastLine = lines[lines.length - 1] ?? '';
+  const hasLinkTail = /^(Link|लिंक):\s*https?:\/\//i.test(lastLine.trim());
+  const tailNote = hasLinkTail
+    ? '\n… (open link below for full selection)\n\n' + lastLine
+    : '\n… (full selection in slip)';
+  const limitIdx = hasLinkTail ? lines.length - 1 : lines.length;
   const tailEncodedLen = encodeURIComponent(tailNote).length;
   const budget = Math.max(200, MAX_WHATSAPP_ENCODED_LEN - tailEncodedLen);
 
   const kept: string[] = [];
-  for (let i = 0; i < lines.length - 1; i++) {
+  for (let i = 0; i < limitIdx; i++) {
     const candidate = [...kept, lines[i]].join('\n');
     if (encodeURIComponent(candidate).length > budget) {
       break;
@@ -406,8 +412,12 @@ function fitMessageToWhatsAppLimit(message: string): string {
     return combined;
   }
 
+  if (!hasLinkTail) {
+    return combined;
+  }
+
   // Extreme fallback if share URL itself is huge: drop query string from link line
-  const baseUrlLine = linkLine.split('?')[0] ?? linkLine;
+  const baseUrlLine = lastLine.split('?')[0] ?? lastLine;
   const cleanTail = `\n… (full selection attached)\n\n${baseUrlLine}`;
   const cleanBudget = Math.max(200, MAX_WHATSAPP_ENCODED_LEN - encodeURIComponent(cleanTail).length);
   const safeKept: string[] = [];
@@ -424,7 +434,7 @@ function fitMessageToWhatsAppLimit(message: string): string {
 export function buildPdfCodeWhatsAppHref(
   whatsappNumber: string,
   submission: MenuSlipSubmission,
-  codeLookupUrl: string
+  _codeLookupUrl?: string
 ): string {
   const digits = normalizeWhatsAppDigits(whatsappNumber);
   const lines = [
@@ -438,9 +448,6 @@ export function buildPdfCodeWhatsAppHref(
     submission.locality ? `Location: ${submission.locality}` : '',
     ...(submission.customFields ?? []).map((cf) => `${cf.label}: ${cf.value}`),
     `Estimate: ${submission.estimateText}`,
-    '',
-    `Menu PDF Link:`,
-    codeLookupUrl,
   ].filter((line, idx, arr) => !(line === '' && arr[idx - 1] === ''));
 
   return `https://wa.me/${digits}?text=${encodeURIComponent(lines.join('\n'))}`;

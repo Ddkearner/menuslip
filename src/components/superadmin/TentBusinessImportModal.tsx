@@ -1,7 +1,10 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Check, Copy, Loader2, Sparkles, X } from 'lucide-react';
 import { DEFAULT_CATERER_CONFIG } from '../../data/catererConfig';
-import { slugifyBrandName } from '../../lib/catererStore';
+import {
+  hydrateBusinessGallery,
+  slugifyBrandName,
+} from '../../lib/catererStore';
 import type {
   BulkCatalogItem,
   CatererBusiness,
@@ -134,9 +137,17 @@ export function TentBusinessImportModal({
   onClose,
 }: TentBusinessImportModalProps) {
   const [jsonText, setJsonText] = useState('');
+  const [targetSlug, setTargetSlug] = useState<string>('auto');
   const [copiedPrompt, setCopiedPrompt] = useState(false);
   const [verifying, setVerifying] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open) {
+      setTargetSlug('auto');
+      setErrorMsg(null);
+    }
+  }, [open]);
 
   const preview = useMemo(() => {
     const raw = extractJsonText(jsonText);
@@ -148,6 +159,8 @@ export function TentBusinessImportModal({
       }
       const brandName =
         typeof parsed.brandName === 'string' ? parsed.brandName.trim() : '';
+      const rawSlug =
+        typeof parsed.slug === 'string' ? slugifyBrandName(parsed.slug) : '';
       const rawItems = Array.isArray(parsed.items)
         ? parsed.items
         : Array.isArray(parsed.bulkItems)
@@ -156,12 +169,38 @@ export function TentBusinessImportModal({
       return {
         parsed,
         brandName,
+        rawSlug,
         itemCount: rawItems.length,
       };
     } catch {
       return { error: 'Invalid JSON syntax. Paste only the JSON block.' };
     }
   }, [jsonText]);
+
+  const autoMatchedBusiness = useMemo(() => {
+    if (!preview || 'error' in preview) return null;
+    if (preview.rawSlug) {
+      const bySlug = existingBusinesses.find((b) => b.slug === preview.rawSlug);
+      if (bySlug) return bySlug;
+    }
+    if (preview.brandName) {
+      const expectedSlug = slugifyBrandName(preview.brandName);
+      const byExpectedSlug = existingBusinesses.find((b) => b.slug === expectedSlug);
+      if (byExpectedSlug) return byExpectedSlug;
+      const lower = preview.brandName.toLowerCase();
+      const byName = existingBusinesses.find(
+        (b) => b.brandName.trim().toLowerCase() === lower
+      );
+      if (byName) return byName;
+    }
+    return null;
+  }, [preview, existingBusinesses]);
+
+  const resolvedTargetBusiness = useMemo(() => {
+    if (targetSlug === '__new__') return null;
+    if (targetSlug === 'auto') return autoMatchedBusiness;
+    return existingBusinesses.find((b) => b.slug === targetSlug) ?? null;
+  }, [targetSlug, autoMatchedBusiness, existingBusinesses]);
 
   if (!open) return null;
 
@@ -238,16 +277,37 @@ export function TentBusinessImportModal({
       })
     );
 
-    const headerBannerUrl = rawBanner && urlOk.get(rawBanner) ? rawBanner : '';
+    const existingTarget = resolvedTargetBusiness
+      ? await hydrateBusinessGallery(resolvedTargetBusiness)
+      : null;
 
-    const sectionImages: Record<string, string> = {};
+    const existingItemImgByKey = new Map<string, string>();
+    const existingItemImgByName = new Map<string, string>();
+    if (existingTarget) {
+      for (const oldItem of existingTarget.bulkItems ?? []) {
+        if (oldItem.imageUrl) {
+          const catKey = `${oldItem.category.trim().toLowerCase()}::${oldItem.name.trim().toLowerCase()}`;
+          existingItemImgByKey.set(catKey, oldItem.imageUrl);
+          existingItemImgByName.set(oldItem.name.trim().toLowerCase(), oldItem.imageUrl);
+        }
+      }
+    }
+
+    const headerBannerUrl =
+      (rawBanner && urlOk.get(rawBanner) ? rawBanner : '') ||
+      existingTarget?.headerBannerUrl ||
+      '';
+
+    const sectionImages: Record<string, string> = {
+      ...(existingTarget?.sectionImages ?? {}),
+    };
     for (const [k, v] of Object.entries(rawSections)) {
       if (isValidHttpUrl(v) && urlOk.get(v.trim())) {
         sectionImages[k.trim().slice(0, 60)] = v.trim();
       }
     }
 
-    const gallery: GalleryPhoto[] = rawGallery
+    const importedGallery: GalleryPhoto[] = rawGallery
       .map((g, idx) => {
         const src =
           typeof g === 'string'
@@ -260,6 +320,13 @@ export function TentBusinessImportModal({
       })
       .filter((g): g is GalleryPhoto => Boolean(g))
       .slice(0, 30);
+
+    const existingGallery = existingTarget?.gallery ?? [];
+    const seenGallerySrc = new Set(existingGallery.map((g) => g.src));
+    const gallery: GalleryPhoto[] = [
+      ...existingGallery,
+      ...importedGallery.filter((g) => !seenGallerySrc.has(g.src)),
+    ].slice(0, 30);
 
     const nowStamp = Date.now().toString(36);
     const bulkItems: BulkCatalogItem[] = rawItems
@@ -291,7 +358,12 @@ export function TentBusinessImportModal({
         const capacityHint =
           typeof it.capacityHint === 'string' ? it.capacityHint.trim().slice(0, 60) : '';
         const rawImg = isValidHttpUrl(it.imageUrl) ? it.imageUrl.trim() : '';
-        const imageUrl = rawImg && urlOk.get(rawImg) ? rawImg : '';
+        const catKey = `${category.trim().toLowerCase()}::${name.trim().toLowerCase()}`;
+        const preservedImg =
+          existingItemImgByKey.get(catKey) ??
+          existingItemImgByName.get(name.trim().toLowerCase()) ??
+          '';
+        const imageUrl = (rawImg && urlOk.get(rawImg) ? rawImg : '') || preservedImg;
 
         const variants = Array.isArray(it.variants)
           ? it.variants
@@ -367,34 +439,40 @@ export function TentBusinessImportModal({
       ],
     };
 
-    const slug = makeUniqueSlug(brandName, existingBusinesses);
+    const slug = existingTarget
+      ? existingTarget.slug
+      : makeUniqueSlug(brandName, existingBusinesses);
+    const baseConfig = existingTarget ?? DEFAULT_CATERER_CONFIG;
     const business: CatererBusiness = {
-      ...DEFAULT_CATERER_CONFIG,
+      ...baseConfig,
       slug,
       businessType: 'tent-decor',
       brandName,
       city,
-      serviceWindowNote: '',
+      serviceWindowNote: existingTarget?.serviceWindowNote ?? '',
       disclaimer:
+        existingTarget?.disclaimer ||
         'This is an inquiry selection. Final availability, setup details, and pricing are confirmed on call.',
       whatsappNumber,
       displayPhone,
       headerTagline:
-        typeof data.headerTagline === 'string' ? data.headerTagline.trim().slice(0, 100) : '',
+        typeof data.headerTagline === 'string'
+          ? data.headerTagline.trim().slice(0, 100)
+          : existingTarget?.headerTagline ?? '',
       headerBannerUrl,
       operatingMode:
         data.operatingMode === 'A' || data.operatingMode === 'B' || data.operatingMode === 'C'
           ? data.operatingMode
-          : 'C',
+          : existingTarget?.operatingMode ?? 'C',
       themePreset:
         typeof data.themePreset === 'string'
           ? (data.themePreset as CatererBusiness['themePreset'])
-          : 'royal',
+          : existingTarget?.themePreset ?? 'royal',
       catalogType: 'bulk',
-      enableDishImages: false,
+      enableDishImages: existingTarget?.enableDishImages ?? false,
       isPureVeg: false,
       allowSplitDietGuests: false,
-      slipSections: {
+      slipSections: existingTarget?.slipSections ?? {
         showHeader: true,
         showCityInHeader: true,
         showCredentialsStrip: true,
@@ -415,10 +493,10 @@ export function TentBusinessImportModal({
       sectionImages,
       gallery,
       galleryCount: gallery.length,
-      packages: [],
-      addOns: [],
+      packages: existingTarget?.packages ?? [],
+      addOns: existingTarget?.addOns ?? [],
       bulkItems,
-      dishes: [],
+      dishes: existingTarget?.dishes ?? [],
       customInfoFields,
       customerFormConfig,
       ...(typeof data.slipLanguage === 'string'
@@ -534,11 +612,41 @@ export function TentBusinessImportModal({
         </div>
 
         <form onSubmit={(e) => void handleSubmit(e)} className="mt-3.5 space-y-3">
+          <div>
+            <label
+              htmlFor="tent-import-target"
+              className="block text-[12px] font-medium text-[#555559] mb-1"
+            >
+              Import Target (preserves existing photos, swatches &amp; settings when updating)
+            </label>
+            <select
+              id="tent-import-target"
+              value={targetSlug}
+              onChange={(e) => setTargetSlug(e.target.value)}
+              className="h-[38px] w-full rounded-[10px] border border-[#d2d2d7] bg-white px-3 text-[13px] text-[#1d1d1f]"
+            >
+              <option value="auto">
+                {autoMatchedBusiness
+                  ? `Auto: Update "${autoMatchedBusiness.brandName}" (/${autoMatchedBusiness.slug})`
+                  : 'Auto: Create new business (or match by name/slug)'}
+              </option>
+              <option value="__new__">+ Create as brand new business</option>
+              {existingBusinesses.map((b) => (
+                <option key={b.slug} value={b.slug}>
+                  Update: {b.brandName} (/{b.slug})
+                </option>
+              ))}
+            </select>
+          </div>
+
           {preview && !('error' in preview) && (
-            <div className="flex items-center gap-2 text-[12px] font-medium text-[#167c3b]">
+            <div className="flex flex-wrap items-center gap-2 text-[12px] font-medium text-[#167c3b]">
               <Check className="h-3.5 w-3.5" aria-hidden="true" />
               <span>
                 {preview.brandName || 'Tent Business'} · {preview.itemCount} items detected
+                {resolvedTargetBusiness
+                  ? ` → Updating /${resolvedTargetBusiness.slug} (keeping existing images & settings)`
+                  : ' → Creating new slip'}
               </span>
             </div>
           )}
@@ -579,7 +687,13 @@ export function TentBusinessImportModal({
                 <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
               )}
               <span>
-                {verifying ? 'Verifying Images...' : saving ? 'Importing...' : 'Import & Open'}
+                {verifying
+                  ? 'Verifying Images...'
+                  : saving
+                    ? 'Saving...'
+                    : resolvedTargetBusiness
+                      ? 'Update Existing & Open'
+                      : 'Import & Open'}
               </span>
             </button>
           </div>
