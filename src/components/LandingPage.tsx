@@ -1,8 +1,9 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   CalendarDays,
   Check,
   Copy,
+  ExternalLink,
   FileText,
   Image,
   IndianRupee,
@@ -19,9 +20,11 @@ import {
 } from 'lucide-react';
 import { MenuslipLogo } from './MenuslipLogo';
 import {
+  fetchLandingDemoLinks,
   formatFriendlyError,
   slugifyBrandName,
   submitOnboardingRequest,
+  type LandingDemoLinks,
 } from '../lib/catererStore';
 
 const SUBMIT_COOLDOWN_KEY = 'menuslip_onboard_last_ts';
@@ -106,6 +109,20 @@ export function LandingPage() {
     phone: string;
   } | null>(null);
   const [copied, setCopied] = useState(false);
+  const [demoLinks, setDemoLinks] = useState<LandingDemoLinks>({
+    catererDemoUrl: '',
+    tentDemoUrl: '',
+  });
+
+  useEffect(() => {
+    let active = true;
+    fetchLandingDemoLinks().then((links) => {
+      if (active) setDemoLinks(links);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const liveSlug = useMemo(() => {
     const raw = (slugTouched ? desiredSlug : slugifyBrandName(bizName || ''))
@@ -274,12 +291,36 @@ export function LandingPage() {
             >
               Get Your Link
             </a>
-            <a
-              href="#features"
-              className="inline-flex h-[44px] items-center justify-center rounded-full border border-[#D2D2D7] bg-white px-6 text-[15px] font-medium text-[#1D1D1F] hover:bg-[#FAFAFC] transition-colors whitespace-nowrap shrink-0"
-            >
-              See All Features
-            </a>
+            {demoLinks.catererDemoUrl && (
+              <a
+                href={demoLinks.catererDemoUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex h-[44px] items-center justify-center gap-1.5 rounded-full border border-[#D2D2D7] bg-white px-5 text-[14px] font-medium text-[#1D1D1F] hover:bg-[#FAFAFC] transition-colors whitespace-nowrap shrink-0"
+              >
+                <span>Caterer Live Demo</span>
+                <ExternalLink className="h-3.5 w-3.5 text-[#0071E3]" aria-hidden="true" />
+              </a>
+            )}
+            {demoLinks.tentDemoUrl && (
+              <a
+                href={demoLinks.tentDemoUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex h-[44px] items-center justify-center gap-1.5 rounded-full border border-[#D2D2D7] bg-white px-5 text-[14px] font-medium text-[#1D1D1F] hover:bg-[#FAFAFC] transition-colors whitespace-nowrap shrink-0"
+              >
+                <span>Tent &amp; Decor Demo</span>
+                <ExternalLink className="h-3.5 w-3.5 text-[#0071E3]" aria-hidden="true" />
+              </a>
+            )}
+            {!demoLinks.catererDemoUrl && !demoLinks.tentDemoUrl && (
+              <a
+                href="#features"
+                className="inline-flex h-[44px] items-center justify-center rounded-full border border-[#D2D2D7] bg-white px-6 text-[15px] font-medium text-[#1D1D1F] hover:bg-[#FAFAFC] transition-colors whitespace-nowrap shrink-0"
+              >
+                See All Features
+              </a>
+            )}
           </div>
         </section>
 
@@ -310,6 +351,17 @@ export function LandingPage() {
                   <span>Multi-function weddings (Haldi, Sangeet, Shaadi) in one slip</span>
                 </li>
               </ul>
+              {demoLinks.catererDemoUrl && (
+                <a
+                  href={demoLinks.catererDemoUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-4 inline-flex items-center gap-1.5 text-[14px] font-medium text-[#0066CC] hover:underline"
+                >
+                  <span>View Live Caterer Example</span>
+                  <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                </a>
+              )}
             </div>
 
             <div className="rounded-[20px] border border-[#E5E5EA] bg-white p-6">
@@ -336,6 +388,17 @@ export function LandingPage() {
                   <span>Event duration (days) multiplier for rentals, pandals, lighting &amp; seating</span>
                 </li>
               </ul>
+              {demoLinks.tentDemoUrl && (
+                <a
+                  href={demoLinks.tentDemoUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-4 inline-flex items-center gap-1.5 text-[14px] font-medium text-[#0066CC] hover:underline"
+                >
+                  <span>View Live Tent &amp; Decor Example</span>
+                  <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                </a>
+              )}
             </div>
           </div>
         </section>

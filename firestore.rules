@@ -412,5 +412,33 @@ service cloud.firestore {
         isAdmin();
       allow delete: if isVerified() && isValidId(requestId) && isAdmin();
     }
+
+    function isValidDemoUrl(val) {
+      return val is string &&
+        val.size() <= 512 &&
+        (
+          val == '' ||
+          val.matches('^/[a-z0-9-]+([/?#].*)?$') ||
+          val.matches('^https?://.*')
+        );
+    }
+
+    function isValidLandingSettings(data) {
+      return data.keys().hasOnly(['catererDemoUrl', 'tentDemoUrl', 'updatedAt']) &&
+        isValidDemoUrl(data.catererDemoUrl) &&
+        isValidDemoUrl(data.tentDemoUrl);
+    }
+
+    // Public site settings (e.g. landing page demo links — zero PII)
+    match /siteSettings/{docId} {
+      allow get: if docId == 'landing';
+      allow list: if isAdmin();
+      allow create, update: if isVerified() &&
+        docId == 'landing' &&
+        isValidLandingSettings(incoming()) &&
+        incoming().updatedAt == request.time &&
+        isAdmin();
+      allow delete: if isVerified() && docId == 'landing' && isAdmin();
+    }
   }
 }

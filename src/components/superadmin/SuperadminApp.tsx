@@ -16,6 +16,7 @@ import {
   FileJson,
   Inbox,
   LayoutGrid,
+  Link2,
   List,
   LogOut,
   Palette,
@@ -33,6 +34,7 @@ import {
   deleteBusinessForAdmin,
   deleteOnboardingRequestForAdmin,
   fetchBusinessLogo,
+  fetchLandingDemoLinks,
   formatFriendlyError,
   listBusinessesPageForAdmin,
   listOnboardingRequestsForAdmin,
@@ -40,8 +42,10 @@ import {
   markOnboardingRequestReviewed,
   renameBusinessSlugForAdmin,
   saveBusinessForAdmin,
+  saveLandingDemoLinks,
   updateBusinessQuickSettingsForAdmin,
   type BusinessSortOrder,
+  type LandingDemoLinks,
 } from '../../lib/catererStore';
 import { auth, googleProvider } from '../../lib/firebaseAuth';
 import {
@@ -137,6 +141,18 @@ export function SuperadminApp({
   );
   const [draftQuickOptions, setDraftQuickOptions] = useState<SlipQuickOptions>({});
   const [deleteTarget, setDeleteTarget] = useState<CatererBusiness | null>(null);
+  const [demoLinksModalOpen, setDemoLinksModalOpen] = useState(false);
+  const [demoLinks, setDemoLinks] = useState<LandingDemoLinks>({
+    catererDemoUrl: '',
+    tentDemoUrl: '',
+  });
+  const [draftDemoLinks, setDraftDemoLinks] = useState<LandingDemoLinks>({
+    catererDemoUrl: '',
+    tentDemoUrl: '',
+  });
+  const [savingDemoLinks, setSavingDemoLinks] = useState(false);
+  const [demoLinksError, setDemoLinksError] = useState<string | null>(null);
+  const [demoLinksSaved, setDemoLinksSaved] = useState(false);
   const [draftThemePreset, setDraftThemePreset] =
     useState<ThemePresetId>('forest');
   const [draftCustomAccent, setDraftCustomAccent] = useState<string>('');
@@ -232,13 +248,15 @@ export function SuperadminApp({
     Promise.all([
       listBusinessesPageForAdmin(user, null, 50, sortOrder),
       listOnboardingRequestsForAdmin(user).catch(() => [] as OnboardingRequest[]),
+      fetchLandingDemoLinks().catch(() => ({ catererDemoUrl: '', tentDemoUrl: '' })),
     ])
-      .then(([page, reqList]) => {
+      .then(([page, reqList, links]) => {
         if (!active) return;
         setBusinesses(page.businesses);
         setLastCursor(page.lastCursor);
         setHasMore(page.hasMore);
         setRequests(reqList);
+        setDemoLinks(links);
       })
       .catch((err) => {
         if (!active) return;
@@ -804,6 +822,23 @@ export function SuperadminApp({
               </div>
 
               <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDraftDemoLinks(demoLinks);
+                    setDemoLinksError(null);
+                    setDemoLinksSaved(false);
+                    setDemoLinksModalOpen(true);
+                  }}
+                  className="sa-press inline-flex h-[34px] items-center gap-1.5 rounded-full border border-[#d2d2d7] bg-white px-3.5 text-[13px] font-medium text-[#1d1d1f] hover:bg-[#f0f0f3] whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <Link2
+                    className="h-3.5 w-3.5 text-[#0066cc]"
+                    aria-hidden="true"
+                  />
+                  <span className="hidden sm:inline">Demo Links</span>
+                  <span className="sm:hidden">Demos</span>
+                </button>
                 <button
                   type="button"
                   onClick={() => {
@@ -1942,6 +1977,210 @@ export function SuperadminApp({
                 className="sa-press inline-flex h-[38px] items-center justify-center rounded-full bg-[#b42318] px-5 text-[14px] font-medium text-white hover:bg-[#991b1b] cursor-pointer disabled:opacity-60"
               >
                 {saving ? 'Deleting...' : 'Delete Business'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Landing Page Demo Links Modal */}
+      {demoLinksModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Landing Page Demo Links"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          onClick={() => !savingDemoLinks && setDemoLinksModalOpen(false)}
+        >
+          <div
+            className="w-full max-w-[500px] rounded-[18px] border border-[#e0e0e0] bg-white p-5 text-[#1d1d1f]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 className="sa-display text-[18px] font-semibold text-[#1d1d1f]">
+                  Landing Page Demo Links
+                </h2>
+                <p className="mt-1 text-[13px] text-[#6e6e73]">
+                  Pick a live business or paste any link to show on the home page Demo buttons.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={savingDemoLinks}
+                onClick={() => setDemoLinksModalOpen(false)}
+                aria-label="Close demo links"
+                className="sa-press flex h-[32px] w-[32px] shrink-0 items-center justify-center rounded-full bg-[#f5f5f7] text-[#1d1d1f] cursor-pointer disabled:opacity-50"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="mt-4 space-y-4">
+              {/* Caterer Demo */}
+              <div className="rounded-[12px] border border-[#e5e5ea] bg-[#fafafa] p-3.5 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-[13px] font-semibold text-[#1d1d1f]">
+                    Caterer Demo Link
+                  </label>
+                  {draftDemoLinks.catererDemoUrl.trim() && (
+                    <a
+                      href={draftDemoLinks.catererDemoUrl.trim()}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-[12px] font-medium text-[#0066cc] hover:underline"
+                    >
+                      <span>Open</span>
+                      <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                    </a>
+                  )}
+                </div>
+                <select
+                  aria-label="Pick caterer business"
+                  value={
+                    businesses.some(
+                      (b) => `/${b.slug}` === draftDemoLinks.catererDemoUrl.trim()
+                    )
+                      ? draftDemoLinks.catererDemoUrl.trim()
+                      : ''
+                  }
+                  onChange={(e) => {
+                    if (e.target.value) {
+                      setDraftDemoLinks((prev) => ({
+                        ...prev,
+                        catererDemoUrl: e.target.value,
+                      }));
+                    }
+                  }}
+                  className="h-[38px] w-full rounded-[10px] border border-[#d2d2d7] bg-white px-3 text-[13px] text-[#1d1d1f]"
+                >
+                  <option value="">-- Choose from Caterer businesses --</option>
+                  {businesses
+                    .filter((b) => b.businessType !== 'tent-decor')
+                    .map((b) => (
+                      <option key={b.slug} value={`/${b.slug}`}>
+                        {b.brandName} (/{b.slug})
+                      </option>
+                    ))}
+                </select>
+                <input
+                  type="text"
+                  value={draftDemoLinks.catererDemoUrl}
+                  onChange={(e) =>
+                    setDraftDemoLinks((prev) => ({
+                      ...prev,
+                      catererDemoUrl: e.target.value,
+                    }))
+                  }
+                  placeholder="/jaina-mohan-caterers or https://..."
+                  className="h-[38px] w-full rounded-[10px] border border-[#d2d2d7] bg-white px-3 text-[13px] text-[#1d1d1f] placeholder:text-[#86868b]"
+                />
+              </div>
+
+              {/* Tent & Decor Demo */}
+              <div className="rounded-[12px] border border-[#e5e5ea] bg-[#fafafa] p-3.5 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-[13px] font-semibold text-[#1d1d1f]">
+                    Tent &amp; Decor Demo Link
+                  </label>
+                  {draftDemoLinks.tentDemoUrl.trim() && (
+                    <a
+                      href={draftDemoLinks.tentDemoUrl.trim()}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-[12px] font-medium text-[#0066cc] hover:underline"
+                    >
+                      <span>Open</span>
+                      <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                    </a>
+                  )}
+                </div>
+                <select
+                  aria-label="Pick tent and decor business"
+                  value={
+                    businesses.some(
+                      (b) => `/${b.slug}` === draftDemoLinks.tentDemoUrl.trim()
+                    )
+                      ? draftDemoLinks.tentDemoUrl.trim()
+                      : ''
+                  }
+                  onChange={(e) => {
+                    if (e.target.value) {
+                      setDraftDemoLinks((prev) => ({
+                        ...prev,
+                        tentDemoUrl: e.target.value,
+                      }));
+                    }
+                  }}
+                  className="h-[38px] w-full rounded-[10px] border border-[#d2d2d7] bg-white px-3 text-[13px] text-[#1d1d1f]"
+                >
+                  <option value="">-- Choose from Tent &amp; Decor businesses --</option>
+                  {businesses
+                    .filter((b) => b.businessType === 'tent-decor')
+                    .map((b) => (
+                      <option key={b.slug} value={`/${b.slug}`}>
+                        {b.brandName} (/{b.slug})
+                      </option>
+                    ))}
+                </select>
+                <input
+                  type="text"
+                  value={draftDemoLinks.tentDemoUrl}
+                  onChange={(e) =>
+                    setDraftDemoLinks((prev) => ({
+                      ...prev,
+                      tentDemoUrl: e.target.value,
+                    }))
+                  }
+                  placeholder="/radha-krishna-tent or https://..."
+                  className="h-[38px] w-full rounded-[10px] border border-[#d2d2d7] bg-white px-3 text-[13px] text-[#1d1d1f] placeholder:text-[#86868b]"
+                />
+              </div>
+
+              {demoLinksError && (
+                <p role="alert" className="text-[13px] text-[#b42318]">
+                  {demoLinksError}
+                </p>
+              )}
+              {demoLinksSaved && (
+                <p className="text-[13px] font-medium text-[#167c3b]">
+                  Demo links saved and live on home page.
+                </p>
+              )}
+            </div>
+
+            <div className="mt-5 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                disabled={savingDemoLinks}
+                onClick={() => setDemoLinksModalOpen(false)}
+                className="h-[38px] rounded-full px-4 text-[14px] text-[#7a7a7a] hover:text-[#1d1d1f] cursor-pointer disabled:opacity-50"
+              >
+                Close
+              </button>
+              <button
+                type="button"
+                disabled={savingDemoLinks}
+                onClick={async () => {
+                  setSavingDemoLinks(true);
+                  setDemoLinksError(null);
+                  setDemoLinksSaved(false);
+                  try {
+                    const saved = await saveLandingDemoLinks(draftDemoLinks);
+                    setDemoLinks(saved);
+                    setDraftDemoLinks(saved);
+                    setDemoLinksSaved(true);
+                  } catch (err) {
+                    setDemoLinksError(
+                      formatFriendlyError(err, 'Could not save demo links.')
+                    );
+                  } finally {
+                    setSavingDemoLinks(false);
+                  }
+                }}
+                className="sa-press inline-flex h-[38px] items-center justify-center rounded-full bg-[#0066cc] px-5 text-[14px] font-medium text-white hover:bg-[#0077ed] cursor-pointer disabled:opacity-60"
+              >
+                {savingDemoLinks ? 'Saving...' : 'Save Demo Links'}
               </button>
             </div>
           </div>

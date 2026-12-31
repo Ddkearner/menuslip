@@ -2227,3 +2227,60 @@ export async function saveBusinessForManager(
     handleFirestoreError(error, activeOp, activePath);
   }
 }
+
+
+export interface LandingDemoLinks {
+  catererDemoUrl: string;
+  tentDemoUrl: string;
+}
+
+export function normalizeLandingDemoLink(raw: string): string {
+  const trimmed = (raw ?? '').trim();
+  if (!trimmed) return '';
+  if (/^https?:\/\//i.test(trimmed)) {
+    return trimmed.slice(0, 512);
+  }
+  const withoutLeading = trimmed.replace(/^\/+/, '');
+  if (!withoutLeading) return '';
+  if (/^[a-z0-9.-]+\.[a-z]{2,}(\/|$)/i.test(withoutLeading)) {
+    return `https://${withoutLeading}`.slice(0, 512);
+  }
+  const cleanSlug = withoutLeading.replace(/[^a-zA-Z0-9\-/?#&=._]/g, '');
+  return cleanSlug ? `/${cleanSlug}`.slice(0, 512) : '';
+}
+
+export async function fetchLandingDemoLinks(): Promise<LandingDemoLinks> {
+  try {
+    const snap = await withTimeout(getDoc(doc(db, 'siteSettings', 'landing')));
+    if (!snap.exists()) {
+      return { catererDemoUrl: '', tentDemoUrl: '' };
+    }
+    const data = snap.data() as Partial<LandingDemoLinks>;
+    return {
+      catererDemoUrl: normalizeLandingDemoLink(data.catererDemoUrl ?? ''),
+      tentDemoUrl: normalizeLandingDemoLink(data.tentDemoUrl ?? ''),
+    };
+  } catch {
+    return { catererDemoUrl: '', tentDemoUrl: '' };
+  }
+}
+
+export async function saveLandingDemoLinks(
+  links: LandingDemoLinks
+): Promise<LandingDemoLinks> {
+  const payload: LandingDemoLinks = {
+    catererDemoUrl: normalizeLandingDemoLink(links.catererDemoUrl),
+    tentDemoUrl: normalizeLandingDemoLink(links.tentDemoUrl),
+  };
+  try {
+    await withTimeout(
+      setDoc(doc(db, 'siteSettings', 'landing'), {
+        ...payload,
+        updatedAt: serverTimestamp(),
+      })
+    );
+    return payload;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, 'siteSettings/landing');
+  }
+}
