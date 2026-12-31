@@ -1,5 +1,22 @@
 import { useMemo, useState } from 'react';
-import { Check, Copy } from 'lucide-react';
+import {
+  CalendarDays,
+  Check,
+  Copy,
+  FileText,
+  Image,
+  IndianRupee,
+  Languages,
+  ListChecks,
+  Palette,
+  Send,
+  Settings2,
+  ShieldCheck,
+  Smartphone,
+  Table2,
+  Tent,
+  UtensilsCrossed,
+} from 'lucide-react';
 import { MenuslipLogo } from './MenuslipLogo';
 import {
   formatFriendlyError,
@@ -9,6 +26,69 @@ import {
 
 const SUBMIT_COOLDOWN_KEY = 'menuslip_onboard_last_ts';
 const SUBMIT_COOLDOWN_MS = 60_000;
+
+const CORE_FEATURES = [
+  {
+    icon: CalendarDays,
+    title: 'Multi-Function Weddings',
+    desc: 'Haldi, Mehndi, Sangeet, Wedding, Reception — let clients pick separate menus or setups for each function in one link.',
+  },
+  {
+    icon: FileText,
+    title: 'Branded PDF & Slip Code',
+    desc: 'Clients download a neat PDF with your logo, phone, guest count, and selected items, and send a short confirmation code on WhatsApp.',
+  },
+  {
+    icon: Image,
+    title: 'Dish Photos & Setup Gallery',
+    desc: 'Show real photos of your dishes, mandaps, and tent setups right on the slip. Fast loading on any phone.',
+  },
+  {
+    icon: Table2,
+    title: 'Google Sheet Auto-Entry',
+    desc: 'Every WhatsApp enquiry saves automatically into your Google Sheet with client name, date, guests, items, and slip code.',
+  },
+  {
+    icon: IndianRupee,
+    title: 'Your Pricing, Your Way',
+    desc: 'Show exact per-plate or per-day rates, show a rough budget range, or hide all prices and quote later on call.',
+  },
+  {
+    icon: ListChecks,
+    title: 'Custom Client Details Form',
+    desc: 'Collect only what you need — event date, venue, meal type, dropdowns, or custom questions in your own order.',
+  },
+  {
+    icon: Settings2,
+    title: 'Edit Anytime From Phone',
+    desc: 'Your private /manage page lets you update prices, items, photos, and view received slips anytime without a developer.',
+  },
+  {
+    icon: Palette,
+    title: 'Theme Colours & Swatches',
+    desc: 'Match your brand colour and style. Decorators can even let clients pick colour themes with real setup photos.',
+  },
+  {
+    icon: Languages,
+    title: 'Multiple Indian Languages',
+    desc: 'Run your slip in English, Hindi, Hinglish, or regional languages so every family member can select comfortably.',
+  },
+  {
+    icon: ShieldCheck,
+    title: 'Reviews, Maps & Booking Terms',
+    desc: 'Add client reviews, Google Maps location, video reel link, and booking advance / UPI details right on your slip.',
+  },
+  {
+    icon: Send,
+    title: 'Pre-Filled Client Drafts',
+    desc: 'Shortlist items for a busy client yourself and send them a ready link — they just review, adjust, and confirm.',
+  },
+  {
+    icon: Smartphone,
+    title: 'No App or Login Needed',
+    desc: 'Opens directly in WhatsApp browser on any phone. Zero passwords or sign-ups for your customers.',
+  },
+] as const;
 
 export function LandingPage() {
   const [bizName, setBizName] = useState('');
@@ -55,7 +135,7 @@ export function LandingPage() {
       return;
     }
     if (cleanSlug.length < 2) {
-      setFormError('Enter a valid URL name.');
+      setFormError('Enter a valid link name (letters or numbers).');
       return;
     }
     if (cleanPhone.replace(/[^\d]/g, '').length < 10) {
@@ -133,7 +213,7 @@ export function LandingPage() {
     >
       {/* Clean Top Bar */}
       <header className="sticky top-0 z-30 h-[56px] sa-frosted border-b border-black/[0.08]">
-        <div className="mx-auto flex h-full max-w-[960px] items-center justify-between gap-8 px-4 sm:px-6">
+        <div className="mx-auto flex h-full max-w-[1040px] items-center justify-between gap-4 px-4 sm:px-6">
           <a
             href="#top"
             aria-label="Menuslip home"
@@ -141,6 +221,18 @@ export function LandingPage() {
           >
             <MenuslipLogo size="md" tone="light" />
           </a>
+
+          <nav className="hidden items-center gap-6 text-[13px] font-medium text-[#6E6E73] sm:flex">
+            <a href="#who" className="hover:text-[#1D1D1F] transition-colors">
+              Who It&apos;s For
+            </a>
+            <a href="#how" className="hover:text-[#1D1D1F] transition-colors">
+              How It Works
+            </a>
+            <a href="#features" className="hover:text-[#1D1D1F] transition-colors">
+              All Features
+            </a>
+          </nav>
 
           <a
             href="#onboard"
@@ -151,81 +243,205 @@ export function LandingPage() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-[960px] px-4 py-12 sm:px-6 sm:py-16">
-        {/* Compact Hero */}
-        <section className="mx-auto max-w-[620px] text-center">
+      <main className="mx-auto max-w-[1040px] px-4 py-12 sm:px-6 sm:py-16">
+        {/* Hero */}
+        <section className="mx-auto max-w-[700px] text-center">
+          <p className="inline-flex items-center rounded-full border border-[#E5E5EA] bg-white px-3.5 py-1 text-[12px] font-medium text-[#6E6E73]">
+            Built for Caterers, Halwais, Tent &amp; Decor Businesses
+          </p>
+
           <h1
-            className="sa-display font-semibold tracking-[-0.03em] text-[#1D1D1F]"
+            className="sa-display mt-4 font-semibold tracking-[-0.03em] text-[#1D1D1F]"
             style={{
-              fontSize: 'clamp(2.25rem, 4.5vw, 3.4rem)',
+              fontSize: 'clamp(2.2rem, 4.5vw, 3.4rem)',
               lineHeight: 1.08,
               textWrap: 'balance',
             }}
           >
-            Mobile order slips for caterers.
+            Turn messy menu PDFs into clean WhatsApp order slips.
           </h1>
 
-          <p className="mx-auto mt-4 max-w-[52ch] text-[17px] leading-[1.5] text-[#6E6E73]">
-            Replace PDF menus with your own private catering slip. Buyers pick
-            dishes within your package limits and send a clean shortlist on
-            WhatsApp.
+          <p className="mx-auto mt-4 max-w-[56ch] text-[17px] leading-[1.5] text-[#6E6E73]">
+            Send clients one private link on WhatsApp. They pick dishes or
+            tent setups within your limits, download a branded PDF, and send a
+            ready summary straight to your WhatsApp &amp; Google Sheet.
           </p>
 
-          <div className="mt-7 flex items-center justify-center">
+          <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
             <a
               href="#onboard"
               className="sa-press inline-flex h-[44px] items-center justify-center rounded-full bg-[#0071E3] px-6 text-[15px] font-medium text-white hover:bg-[#0077ED] transition-colors whitespace-nowrap shrink-0"
             >
               Get Your Link
             </a>
+            <a
+              href="#features"
+              className="inline-flex h-[44px] items-center justify-center rounded-full border border-[#D2D2D7] bg-white px-6 text-[15px] font-medium text-[#1D1D1F] hover:bg-[#FAFAFC] transition-colors whitespace-nowrap shrink-0"
+            >
+              See All Features
+            </a>
           </div>
         </section>
 
-        {/* 3 Crisp Highlights — 2 lines max each */}
-        <section className="mt-12 grid grid-cols-1 gap-4 sm:grid-cols-3">
-          <div className="rounded-[18px] border border-[#E5E5EA] bg-white p-5">
-            <h2 className="sa-display text-[16px] font-semibold text-[#1D1D1F]">
-              Private direct link
-            </h2>
-            <p className="mt-1.5 text-[14px] leading-[1.45] text-[#6E6E73]">
-              Share your private <span className="text-[#1D1D1F]">/mybusiness</span>{' '}
-              link on WhatsApp. No public listing or business URL disclosure.
-            </p>
-          </div>
+        {/* Who It's For */}
+        <section id="who" className="mt-14 scroll-mt-20">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="rounded-[20px] border border-[#E5E5EA] bg-white p-6">
+              <div className="inline-flex h-10 w-10 items-center justify-center rounded-[12px] bg-[#0071E3]/10 text-[#0071E3]">
+                <UtensilsCrossed className="h-5 w-5" aria-hidden="true" />
+              </div>
+              <h2 className="sa-display mt-4 text-[19px] font-semibold text-[#1D1D1F]">
+                For Caterers &amp; Halwais
+              </h2>
+              <p className="mt-1.5 text-[14px] leading-[1.5] text-[#6E6E73]">
+                Stop forwarding 20-page PDFs and fixing mistakes on phone calls.
+              </p>
+              <ul className="mt-4 space-y-2 text-[14px] text-[#1D1D1F]">
+                <li className="flex items-start gap-2">
+                  <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#0071E3]" aria-hidden="true" />
+                  <span>Packages like Silver, Gold, or Custom with item limits per section</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#0071E3]" aria-hidden="true" />
+                  <span>Veg, Non-Veg &amp; Jain filters, plus Bulk / Per-Kg orders &amp; Live Counters</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#0071E3]" aria-hidden="true" />
+                  <span>Multi-function weddings (Haldi, Sangeet, Shaadi) in one slip</span>
+                </li>
+              </ul>
+            </div>
 
-          <div className="rounded-[18px] border border-[#E5E5EA] bg-white p-5">
-            <h2 className="sa-display text-[16px] font-semibold text-[#1D1D1F]">
-              Your rules &amp; pricing
-            </h2>
-            <p className="mt-1.5 text-[14px] leading-[1.45] text-[#6E6E73]">
-              Enforce dish caps per course. Show exact estimates, a rough range,
-              or hide prices completely.
-            </p>
-          </div>
-
-          <div className="rounded-[18px] border border-[#E5E5EA] bg-white p-5">
-            <h2 className="sa-display text-[16px] font-semibold text-[#1D1D1F]">
-              Zero buyer login
-            </h2>
-            <p className="mt-1.5 text-[14px] leading-[1.45] text-[#6E6E73]">
-              Opens fast on mobile data. Families and HR teams share one link and
-              send back a ready WhatsApp slip.
-            </p>
+            <div className="rounded-[20px] border border-[#E5E5EA] bg-white p-6">
+              <div className="inline-flex h-10 w-10 items-center justify-center rounded-[12px] bg-[#0071E3]/10 text-[#0071E3]">
+                <Tent className="h-5 w-5" aria-hidden="true" />
+              </div>
+              <h2 className="sa-display mt-4 text-[19px] font-semibold text-[#1D1D1F]">
+                For Tent, Mandap &amp; Decorators
+              </h2>
+              <p className="mt-1.5 text-[14px] leading-[1.5] text-[#6E6E73]">
+                Show your real work upfront and collect clear event requirements.
+              </p>
+              <ul className="mt-4 space-y-2 text-[14px] text-[#1D1D1F]">
+                <li className="flex items-start gap-2">
+                  <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#0071E3]" aria-hidden="true" />
+                  <span>Auto-sliding setup photo showcase &amp; full work-proof gallery</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#0071E3]" aria-hidden="true" />
+                  <span>Colour &amp; theme swatches with your real setup photos attached</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#0071E3]" aria-hidden="true" />
+                  <span>Event duration (days) multiplier for rentals, pandals, lighting &amp; seating</span>
+                </li>
+              </ul>
+            </div>
           </div>
         </section>
 
-        {/* Compact Onboarding Card */}
+        {/* How It Works */}
+        <section id="how" className="mt-14 scroll-mt-20">
+          <div className="text-center">
+            <h2 className="sa-display text-[24px] font-semibold tracking-[-0.02em] text-[#1D1D1F]">
+              How it works in 3 simple steps
+            </h2>
+            <p className="mt-1.5 text-[15px] text-[#6E6E73]">
+              No complicated software. Built for how Indian event bookings actually happen.
+            </p>
+          </div>
+
+          <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <div className="rounded-[18px] border border-[#E5E5EA] bg-white p-5">
+              <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-[#F5F5F7] text-[13px] font-semibold text-[#1D1D1F]">
+                1
+              </span>
+              <h3 className="sa-display mt-3 text-[16px] font-semibold text-[#1D1D1F]">
+                Get your private link
+              </h3>
+              <p className="mt-1.5 text-[14px] leading-[1.45] text-[#6E6E73]">
+                We set up your unlisted{' '}
+                <span className="font-medium text-[#1D1D1F]">/yourbusiness</span>{' '}
+                link with your menu, designs, limits, and branding.
+              </p>
+            </div>
+
+            <div className="rounded-[18px] border border-[#E5E5EA] bg-white p-5">
+              <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-[#F5F5F7] text-[13px] font-semibold text-[#1D1D1F]">
+                2
+              </span>
+              <h3 className="sa-display mt-3 text-[16px] font-semibold text-[#1D1D1F]">
+                Share on WhatsApp
+              </h3>
+              <p className="mt-1.5 text-[14px] leading-[1.45] text-[#6E6E73]">
+                Families or event planners open it on their phone (no login) and
+                pick dishes, setups, and dates in 2 minutes.
+              </p>
+            </div>
+
+            <div className="rounded-[18px] border border-[#E5E5EA] bg-white p-5">
+              <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-[#F5F5F7] text-[13px] font-semibold text-[#1D1D1F]">
+                3
+              </span>
+              <h3 className="sa-display mt-3 text-[16px] font-semibold text-[#1D1D1F]">
+                Receive slip, PDF &amp; Sheet row
+              </h3>
+              <p className="mt-1.5 text-[14px] leading-[1.45] text-[#6E6E73]">
+                You get a clean WhatsApp message with a confirmation code,
+                branded PDF, and auto-saved row in Google Sheets.
+              </p>
+            </div>
+          </div>
+        </section>
+
+        {/* All Features */}
+        <section id="features" className="mt-14 scroll-mt-20">
+          <div className="text-center">
+            <h2 className="sa-display text-[24px] font-semibold tracking-[-0.02em] text-[#1D1D1F]">
+              Everything included — turn on only what you need
+            </h2>
+            <p className="mt-1.5 text-[15px] text-[#6E6E73]">
+              Keep your slip ultra-simple, or switch on extra features as your business grows.
+            </p>
+          </div>
+
+          <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {CORE_FEATURES.map((item) => {
+              const Icon = item.icon;
+              return (
+                <div
+                  key={item.title}
+                  className="rounded-[18px] border border-[#E5E5EA] bg-white p-5"
+                >
+                  <div className="inline-flex h-9 w-9 items-center justify-center rounded-[10px] bg-[#F5F5F7] text-[#1D1D1F]">
+                    <Icon className="h-[18px] w-[18px]" aria-hidden="true" />
+                  </div>
+                  <h3 className="sa-display mt-3 text-[16px] font-semibold text-[#1D1D1F]">
+                    {item.title}
+                  </h3>
+                  <p className="mt-1.5 text-[14px] leading-[1.45] text-[#6E6E73]">
+                    {item.desc}
+                  </p>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* Onboarding Card */}
         <section
           id="onboard"
-          className="mt-10 rounded-[22px] border border-[#E5E5EA] bg-white p-6 sm:p-8"
+          className="mt-14 scroll-mt-20 rounded-[22px] border border-[#E5E5EA] bg-white p-6 sm:p-8"
         >
           <div className="mx-auto max-w-[540px]">
             <h2 className="sa-display text-[24px] font-semibold tracking-[-0.02em] text-[#1D1D1F]">
               Get your private link.
             </h2>
             <p className="mt-1.5 text-[15px] leading-[1.45] text-[#6E6E73]">
-              We configure your menu rules and set up your unlisted{' '}
-              <span className="text-[#1D1D1F]">/mybusiness</span> link.
+              Share your business name and WhatsApp number. We&apos;ll set up
+              your unlisted{' '}
+              <span className="font-medium text-[#1D1D1F]">/yourbusiness</span>{' '}
+              link and reach out on WhatsApp.
             </p>
 
             {submitted ? (
@@ -286,7 +502,7 @@ export function LandingPage() {
                     required
                     maxLength={80}
                     aria-label="Business name"
-                    placeholder="Business name"
+                    placeholder="Business name (e.g. Sharma Caterers)"
                     value={bizName}
                     onChange={(e) => {
                       setBizName(e.target.value);
@@ -318,7 +534,7 @@ export function LandingPage() {
                       required
                       maxLength={60}
                       aria-label="Desired link name"
-                      placeholder="mybusiness"
+                      placeholder="yourbusiness"
                       value={slugTouched ? desiredSlug : liveSlug}
                       onChange={(e) => {
                         setSlugTouched(true);
@@ -363,11 +579,9 @@ export function LandingPage() {
         </section>
       </main>
 
-      {/* Quiet 1-line Footer */}
-      <footer className="border-t border-black/[0.06] py-6">
-        <div className="mx-auto flex max-w-[960px] flex-wrap items-center justify-between gap-3 px-4 text-[13px] text-[#6E6E73] sm:px-6">
-          <MenuslipLogo size="sm" tone="light" />
-          <span>Private business links only · © 2026</span>
+      <footer className="border-t border-black/[0.06] py-8 text-center text-[13px] text-[#86868B]">
+        <div className="mx-auto max-w-[1040px] px-4 sm:px-6">
+          Menuslip · Private WhatsApp order slips for Caterers, Halwais, Tent &amp; Decorators.
         </div>
       </footer>
     </div>
