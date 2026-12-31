@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { ArrowRight, Check, ChevronDown, Pencil, Plus, Search, X } from 'lucide-react';
 import { formatINR } from '../lib/calculator';
 import { getSlipStrings } from '../lib/slipI18n';
+import { ShimmerImage } from './ShimmerImage';
 import {
   isDishAllowedInPackage,
   isUnlimitedSlotLimit,
@@ -376,14 +377,10 @@ export function DishSelector({
                 >
                   <div className="flex items-center gap-2.5 min-w-0 flex-1">
                     {config.enableDishImages && sectionThumbUrl && (
-                      <img
+                      <ShimmerImage
                         src={sectionThumbUrl}
-                        alt=""
-                        loading="lazy"
-                        decoding="async"
-                        referrerPolicy="no-referrer"
+                        wrapperClassName="relative h-[36px] w-[36px] shrink-0 overflow-hidden rounded-[8px] border border-white/30 bg-[var(--slip-highlight)]"
                         onError={() => markBrokenUrl(sectionThumbUrl)}
-                        className="h-[36px] w-[36px] shrink-0 rounded-[8px] border border-white/30 object-cover bg-white"
                       />
                     )}
                     <div className="min-w-0 flex-1">
@@ -624,14 +621,10 @@ export function DishSelector({
                                   </div>
                                 ) : dishThumbUrl ? (
                                   <div className="relative shrink-0 pb-2">
-                                    <img
+                                    <ShimmerImage
                                       src={dishThumbUrl}
-                                      alt=""
-                                      loading="lazy"
-                                      decoding="async"
-                                      referrerPolicy="no-referrer"
+                                      wrapperClassName="relative h-[72px] w-[72px] overflow-hidden rounded-[10px] border border-[var(--slip-border)] bg-[var(--slip-highlight)]"
                                       onError={() => markBrokenUrl(dishThumbUrl)}
-                                      className="h-[72px] w-[72px] rounded-[10px] border border-[var(--slip-border)] object-cover bg-[var(--slip-highlight)]"
                                     />
                                     <span
                                       className={`absolute inset-x-1 bottom-0 inline-flex h-[24px] items-center justify-center gap-1 rounded-[6px] text-[11px] font-bold shadow-sm border ${

@@ -450,43 +450,53 @@ export function OptionalModulesEditor({
             </span>
           </label>
           {business.enableThemeSwatches && (
-            <div className="space-y-2 pt-1">
+            <div className="space-y-3 pt-1">
               {(business.themeSwatches ?? []).map((sw, idx) => (
-                <div key={sw.id} className="flex flex-wrap items-center gap-2">
-                  <input
-                    type="color"
-                    value={sw.primaryHex}
-                    onChange={(e) => updateSwatch(idx, { primaryHex: e.target.value })}
-                    className="h-[34px] w-[42px] rounded-[7px] border border-[#d2d2d7] bg-white p-0.5 cursor-pointer"
+                <div
+                  key={sw.id}
+                  className="rounded-[10px] border border-[#e5e5ea] bg-white p-3 space-y-2.5"
+                >
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      type="color"
+                      value={sw.primaryHex}
+                      onChange={(e) => updateSwatch(idx, { primaryHex: e.target.value })}
+                      className="h-[34px] w-[42px] rounded-[7px] border border-[#d2d2d7] bg-white p-0.5 cursor-pointer"
+                    />
+                    <input
+                      type="color"
+                      value={sw.secondaryHex || sw.primaryHex}
+                      onChange={(e) => updateSwatch(idx, { secondaryHex: e.target.value })}
+                      className="h-[34px] w-[42px] rounded-[7px] border border-[#d2d2d7] bg-white p-0.5 cursor-pointer"
+                    />
+                    <input
+                      type="text"
+                      maxLength={48}
+                      placeholder="Swatch / Theme name (e.g. Pista & Fawn)"
+                      value={sw.label}
+                      onChange={(e) => updateSwatch(idx, { label: e.target.value })}
+                      className={`${inputCls} flex-1 min-w-[140px]`}
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onChange({
+                          ...business,
+                          themeSwatches: (business.themeSwatches ?? []).filter(
+                            (_, i) => i !== idx
+                          ),
+                        })
+                      }
+                      className="p-1.5 text-[#d70015] cursor-pointer"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                  <UnifiedImageInput
+                    label="Real Setup Photo (optional · visual proof)"
+                    value={sw.photoUrl ?? ''}
+                    onChange={(url) => updateSwatch(idx, { photoUrl: url })}
                   />
-                  <input
-                    type="color"
-                    value={sw.secondaryHex || sw.primaryHex}
-                    onChange={(e) => updateSwatch(idx, { secondaryHex: e.target.value })}
-                    className="h-[34px] w-[42px] rounded-[7px] border border-[#d2d2d7] bg-white p-0.5 cursor-pointer"
-                  />
-                  <input
-                    type="text"
-                    maxLength={48}
-                    placeholder="Swatch name (e.g. Pista & Fawn)"
-                    value={sw.label}
-                    onChange={(e) => updateSwatch(idx, { label: e.target.value })}
-                    className={`${inputCls} flex-1 min-w-[140px]`}
-                  />
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onChange({
-                        ...business,
-                        themeSwatches: (business.themeSwatches ?? []).filter(
-                          (_, i) => i !== idx
-                        ),
-                      })
-                    }
-                    className="p-1.5 text-[#d70015] cursor-pointer"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
                 </div>
               ))}
               {(business.themeSwatches?.length ?? 0) < 12 && (

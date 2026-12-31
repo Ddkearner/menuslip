@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { ChevronDown, Minus, Pencil, Plus, Search, X } from 'lucide-react';
 import { formatINR, formatQty } from '../lib/calculator';
 import { getSlipStrings } from '../lib/slipI18n';
+import { ShimmerImage } from './ShimmerImage';
 import {
   buildBulkVariantKey,
   resolveSlipSections,
@@ -314,14 +315,10 @@ export function BulkItemSelector({
                 >
                   <div className="flex items-center gap-2.5 min-w-0 flex-1">
                     {config.enableDishImages && sectionThumbUrl && (
-                      <img
+                      <ShimmerImage
                         src={sectionThumbUrl}
-                        alt=""
-                        loading="lazy"
-                        decoding="async"
-                        referrerPolicy="no-referrer"
+                        wrapperClassName="relative h-[36px] w-[36px] shrink-0 overflow-hidden rounded-[8px] border border-white/30 bg-[var(--slip-highlight)]"
                         onError={() => markBrokenUrl(sectionThumbUrl)}
-                        className="h-[36px] w-[36px] shrink-0 rounded-[8px] border border-white/30 object-cover bg-white"
                       />
                     )}
                     <span
@@ -629,14 +626,10 @@ export function BulkItemSelector({
                             {config.enableDishImages &&
                               item.imageUrl &&
                               !brokenUrls[item.imageUrl.trim()] && (
-                                <img
+                                <ShimmerImage
                                   src={item.imageUrl.trim()}
-                                  alt=""
-                                  loading="lazy"
-                                  decoding="async"
-                                  referrerPolicy="no-referrer"
+                                  wrapperClassName="relative h-[64px] w-[64px] overflow-hidden rounded-[10px] border border-[var(--slip-border)] bg-[var(--slip-highlight)]"
                                   onError={() => markBrokenUrl(item.imageUrl!.trim())}
-                                  className="h-[64px] w-[64px] rounded-[10px] border border-[var(--slip-border)] object-cover bg-[var(--slip-highlight)]"
                                 />
                               )}
                             {editHooks ? (

@@ -25,6 +25,7 @@ import {
   type ResolvedSlipSections,
 } from '../lib/slipSections';
 import { HeaderCredentialsSheet } from './HeaderCredentialsSheet';
+import { ShimmerImage } from './ShimmerImage';
 import { renderHeaderButtonIcon } from './superadmin/HeaderCustomButtonsEditor';
 import type {
   CatererConfig,
@@ -502,17 +503,17 @@ export function SlipHeaderAndEvent({
                 aria-label="Open work proof gallery"
                 className="block h-full w-full cursor-pointer"
               >
-                <img
+                <ShimmerImage
                   src={activeHeroUrl}
                   alt={`${config.brandName} work sample`}
-                  referrerPolicy="no-referrer"
+                  loading="eager"
+                  wrapperClassName="relative h-full w-full overflow-hidden bg-[var(--slip-highlight)]"
                   onError={() =>
                     setFailedHeroUrls((prev) => ({
                       ...prev,
                       [activeHeroUrl]: true,
                     }))
                   }
-                  className="h-full w-full object-cover"
                 />
               </button>
 
@@ -1091,9 +1092,11 @@ export function SlipHeaderAndEvent({
             <span className="block text-[13px] font-medium text-[var(--ink-primary)]">
               Pick Colour / Decor Theme
             </span>
-            <div className="flex flex-wrap gap-2">
+            <div className="grid grid-cols-2 gap-2">
               {config.themeSwatches!.map((sw) => {
                 const active = context.selectedThemeSwatch === sw.label;
+                const swPhoto = (sw.photoUrl ?? '').trim();
+                const showPhoto = Boolean(swPhoto) && !failedHeroUrls[swPhoto];
                 return (
                   <button
                     key={sw.id}
@@ -1104,25 +1107,37 @@ export function SlipHeaderAndEvent({
                         selectedThemeSwatch: active ? '' : sw.label,
                       })
                     }
-                    className={`slip-tap inline-flex items-center gap-2 rounded-[8px] border px-2.5 py-1.5 text-[12px] cursor-pointer transition-colors ${
+                    className={`slip-tap overflow-hidden rounded-[8px] border text-left cursor-pointer transition-colors ${
                       active
                         ? 'border-2 border-[var(--accent)] bg-[var(--accent-soft)] font-semibold text-[var(--ink-primary)]'
                         : 'border-[var(--slip-border)] bg-[var(--slip-surface)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
                     }`}
                   >
-                    <span className="flex items-center -space-x-1">
-                      <span
-                        className="h-3.5 w-3.5 rounded-full border border-black/15"
-                        style={{ backgroundColor: sw.primaryHex }}
+                    {showPhoto && (
+                      <ShimmerImage
+                        src={swPhoto}
+                        alt={sw.label}
+                        wrapperClassName="relative aspect-[16/10] w-full overflow-hidden bg-[var(--slip-highlight)]"
+                        onError={() =>
+                          setFailedHeroUrls((prev) => ({ ...prev, [swPhoto]: true }))
+                        }
                       />
-                      {sw.secondaryHex && (
+                    )}
+                    <div className="flex items-center gap-2 px-2.5 py-2 text-[12px]">
+                      <span className="flex shrink-0 items-center -space-x-1">
                         <span
                           className="h-3.5 w-3.5 rounded-full border border-black/15"
-                          style={{ backgroundColor: sw.secondaryHex }}
+                          style={{ backgroundColor: sw.primaryHex }}
                         />
-                      )}
-                    </span>
-                    <span>{sw.label}</span>
+                        {sw.secondaryHex && (
+                          <span
+                            className="h-3.5 w-3.5 rounded-full border border-black/15"
+                            style={{ backgroundColor: sw.secondaryHex }}
+                          />
+                        )}
+                      </span>
+                      <span className="truncate">{sw.label}</span>
+                    </div>
                   </button>
                 );
               })}
