@@ -182,9 +182,16 @@ export function buildStructuredSummary(
       if (fnEst.bulkOrderMode) {
         for (const entry of fnEst.selectedBulkItems ?? []) {
           const customSpec = (selection.context.customFieldValues?.[`item:${entry.item.id}`] ?? '').trim();
-          lines.push(
-            `- ${entry.item.name}${entry.variantLabel ? ` (${entry.variantLabel})` : ''}${customSpec ? ` [${customSpec}]` : ''} × ${formatQty(entry.quantity)}`
-          );
+          const hasCustomInput = Boolean(entry.item.customInputLabel?.trim());
+          if (hasCustomInput) {
+            lines.push(
+              `- ${entry.item.name}${entry.variantLabel ? ` (${entry.variantLabel})` : ''}${customSpec ? `: ${customSpec}` : ''}`
+            );
+          } else {
+            lines.push(
+              `- ${entry.item.name}${entry.variantLabel ? ` (${entry.variantLabel})` : ''}${customSpec ? ` [${customSpec}]` : ''} × ${formatQty(entry.quantity)}`
+            );
+          }
         }
       } else {
         for (const slot of fnEst.slotBreakdowns.filter((s) => s.selectedDishes.length > 0)) {
@@ -234,10 +241,18 @@ export function buildStructuredSummary(
             ? ` ${entry.item.unitLabel.trim()}`
             : '';
         const customSpec = (selection.context.customFieldValues?.[`item:${entry.item.id}`] ?? '').trim();
-        const specStr = customSpec ? ` [${customSpec}]` : '';
-        lines.push(
-          `- ${entry.item.name}${variantStr}${specStr}${tagStr} × ${formatQty(entry.quantity)}${unitStr}${priceStr}`
-        );
+        const hasCustomInput = Boolean(entry.item.customInputLabel?.trim());
+        if (hasCustomInput) {
+          const specStr = customSpec ? `: ${customSpec}` : '';
+          lines.push(
+            `- ${entry.item.name}${variantStr}${tagStr}${specStr}${priceStr}`
+          );
+        } else {
+          const specStr = customSpec ? ` [${customSpec}]` : '';
+          lines.push(
+            `- ${entry.item.name}${variantStr}${specStr}${tagStr} × ${formatQty(entry.quantity)}${unitStr}${priceStr}`
+          );
+        }
       }
     }
   } else {
@@ -360,7 +375,7 @@ export function buildStructuredSummary(
     } else {
       lines.push(isHindi ? '*रेट:* कृपया रेट बताएं।' : '*Quote:* Please share rate.');
     }
-  } else if (config.operatingMode === 'C') {
+  } else if (config.operatingMode === 'C' && estimate.rangeHigh > 0) {
     const unpricedSuffix =
       estimate.quoteRequiredAddOns.length > 0
         ? isHindi
