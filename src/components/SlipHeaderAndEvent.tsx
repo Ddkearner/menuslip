@@ -223,7 +223,6 @@ export function SlipHeaderAndEvent({
   const showCredentialsStrip =
     sections.showCredentialsStrip &&
     (credentials.length > 0 ||
-      headerTagline.length > 0 ||
       (linksStyle === 'sheet' && allCustomLinks.length > 0));
 
   const headerButtonCount =
@@ -242,7 +241,6 @@ export function SlipHeaderAndEvent({
       const base = shown.join(' · ');
       return rest > 0 ? `${base} +${rest}` : base;
     }
-    if (headerTagline) return headerTagline;
     if (linksStyle === 'sheet' && allCustomLinks.length > 0) {
       const shown = allCustomLinks.slice(0, 3).map((l) => l.label.trim());
       const rest = allCustomLinks.length - shown.length;
