@@ -61,6 +61,7 @@ EXACT JSON SCHEMA:
         { "label": "<Size or Option>", "rate": 0, "priceLabel": "" }
       ],
       "customInputLabel": "<Optional: e.g. 'Enter Size (e.g. 90x90)' if customer needs to type custom size/spec>",
+      "capacityHint": "<Optional: e.g. 'Fits 250-300 guests'>",
       "note": "<Optional short note>"
     }
   ]
@@ -278,6 +279,8 @@ export function TentBusinessImportModal({
           typeof it.customInputPlaceholder === 'string'
             ? it.customInputPlaceholder.trim().slice(0, 80)
             : '';
+        const capacityHint =
+          typeof it.capacityHint === 'string' ? it.capacityHint.trim().slice(0, 60) : '';
         const rawImg = isValidHttpUrl(it.imageUrl) ? it.imageUrl.trim() : '';
         const imageUrl = rawImg && urlOk.get(rawImg) ? rawImg : '';
 
@@ -313,6 +316,7 @@ export function TentBusinessImportModal({
           ...(note ? { note } : {}),
           ...(customInputLabel ? { customInputLabel } : {}),
           ...(customInputPlaceholder ? { customInputPlaceholder } : {}),
+          ...(capacityHint ? { capacityHint } : {}),
           ...(imageUrl ? { imageUrl } : {}),
         };
       });

@@ -17,7 +17,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { formatINR, formatQty } from '../lib/calculator';
+import { computeMultiFunctionGrandTotal, formatINR, formatQty } from '../lib/calculator';
 import { resolveCustomerFormConfig } from '../lib/customerForm';
 import { getSlipStrings } from '../lib/slipI18n';
 import { buildPdfCodeWhatsAppHref, formatEventDate } from '../lib/whatsapp';
@@ -40,6 +40,7 @@ import type {
   EventSession,
   MealSlot,
   PackageDefinition,
+  SelectionState,
 } from '../types/menuslip';
 
 const MEAL_SLOTS: Exclude<MealSlot, ''>[] = [
@@ -57,6 +58,8 @@ interface ReceiptDrawerProps {
   activePackage?: PackageDefinition;
   context: EventContext;
   estimate: EstimateBreakdown;
+  selection?: SelectionState;
+  multiFunctionSummary?: ReturnType<typeof computeMultiFunctionGrandTotal>;
   sections?: ResolvedSlipSections;
   catererWhatsAppHref: string;
   groupShareHref: string;
@@ -82,6 +85,8 @@ export function ReceiptDrawer({
   activePackage,
   context,
   estimate,
+  selection,
+  multiFunctionSummary,
   sections: sectionsProp,
   catererWhatsAppHref,
   groupShareHref,
@@ -100,6 +105,10 @@ export function ReceiptDrawer({
     code: string;
     waHref: string;
   } | null>(null);
+  const [submittedConfirmation, setSubmittedConfirmation] = useState<{
+    code: string;
+  } | null>(null);
+  const [copiedUpi, setCopiedUpi] = useState(false);
 
   const extraSessions = context.extraSessions ?? [];
   const resolvedFormConfig = resolveCustomerFormConfig(config);
@@ -137,6 +146,8 @@ export function ReceiptDrawer({
   useEffect(() => {
     if (!open) return;
     setFieldError(null);
+    setSubmittedConfirmation(null);
+    setCopiedUpi(false);
     setDetailsExpanded(
       Boolean(
         defaultExpandDetails ||
@@ -878,6 +889,42 @@ export function ReceiptDrawer({
                 </div>
               )}
 
+              {/* Multi-Function Combined Summary (opt-in) */}
+              {multiFunctionSummary && multiFunctionSummary.entries.length > 1 && (
+                <div className="rounded-[6px] border border-[var(--accent)]/35 bg-[var(--accent-soft)]/45 px-3 py-2.5 space-y-1.5 text-[12.5px]">
+                  <div className="flex items-center justify-between font-semibold text-[var(--ink-primary)]">
+                    <span>All Functions ({multiFunctionSummary.entries.length})</span>
+                    {config.operatingMode === 'A' && multiFunctionSummary.grandExactTotal > 0 && (
+                      <span className="tabular-nums text-[var(--accent)]">
+                        {formatINR(multiFunctionSummary.grandExactTotal)} Total
+                      </span>
+                    )}
+                    {config.operatingMode === 'C' && multiFunctionSummary.grandRangeHigh > 0 && (
+                      <span className="tabular-nums text-[var(--accent)]">
+                        {formatINR(multiFunctionSummary.grandRangeLow)} – {formatINR(multiFunctionSummary.grandRangeHigh)}
+                      </span>
+                    )}
+                  </div>
+                  <div className="divide-y divide-[var(--slip-divider)] text-[11.5px] text-[var(--ink-secondary)]">
+                    {multiFunctionSummary.entries.map(({ fn, estimate: fnEst }) => (
+                      <div key={fn.id} className="flex items-center justify-between gap-2 py-1">
+                        <span className="truncate font-medium text-[var(--ink-primary)]">
+                          {fn.label}
+                          {fnEst.enteredGuests > 1 ? ` · ${fnEst.enteredGuests}g` : ''}
+                        </span>
+                        <span className="shrink-0 tabular-nums">
+                          {config.operatingMode === 'A' && fnEst.exactTotal > 0
+                            ? formatINR(fnEst.exactTotal)
+                            : fnEst.totalSelectedDishes > 0
+                              ? `${fnEst.totalSelectedDishes} picked`
+                              : 'Pending'}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               {/* Selected Items / Dishes Summary */}
               {estimate.bulkOrderMode ? (
                 <>
@@ -909,6 +956,11 @@ export function ReceiptDrawer({
                                 {entry.variantLabel ? (
                                   <span className="ml-1.5 text-[12px] font-normal text-[var(--ink-secondary)]">
                                     ({entry.variantLabel})
+                                  </span>
+                                ) : null}
+                                {(customFieldValues[`item:${entry.item.id}`] ?? '').trim() ? (
+                                  <span className="ml-1.5 text-[12px] font-semibold text-[var(--accent)]">
+                                    [{(customFieldValues[`item:${entry.item.id}`] ?? '').trim()}]
                                   </span>
                                 ) : null}
                               </p>
@@ -1038,6 +1090,76 @@ export function ReceiptDrawer({
                 </p>
               )}
 
+              {submittedConfirmation &&
+                (config.enableBookingConfirmation || config.enableAdvanceUpi) && (
+                  <div className="rounded-[8px] border border-[#167c3b]/35 bg-[#e8f7ee] p-3 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[12.5px] font-semibold text-[#126630]">
+                        Inquiry Confirmed · Ref {submittedConfirmation.code}
+                      </span>
+                      {config.responseSlaLabel && (
+                        <span className="rounded-full bg-white px-2 py-0.5 text-[11px] font-medium text-[#126630]">
+                          {config.responseSlaLabel}
+                        </span>
+                      )}
+                    </div>
+                    {config.confirmationNote && (
+                      <p className="text-[12px] leading-[1.4] text-[#14532d]">
+                        {config.confirmationNote}
+                      </p>
+                    )}
+                    {config.enableAdvanceUpi &&
+                      ((config.upiId ?? '').trim() || (config.upiQrUrl ?? '').trim()) && (
+                        <div className="rounded-[7px] border border-[#167c3b]/25 bg-white p-2.5 flex items-center justify-between gap-2.5">
+                          <div className="min-w-0 flex-1 space-y-1">
+                            <p className="text-[12px] font-semibold text-[#1d1d1f]">
+                              {config.upiTokenLabel?.trim() || 'Optional Booking Token (UPI)'}
+                            </p>
+                            {config.upiPayeeName && (
+                              <p className="text-[11px] text-[#6e6e73] truncate">
+                                Payee: {config.upiPayeeName}
+                              </p>
+                            )}
+                            {config.upiId && (
+                              <div className="flex items-center gap-1.5">
+                                <span className="truncate font-mono text-[11.5px] font-medium text-[#1d1d1f]">
+                                  {config.upiId}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    void navigator.clipboard?.writeText(config.upiId || '');
+                                    setCopiedUpi(true);
+                                    window.setTimeout(() => setCopiedUpi(false), 1800);
+                                  }}
+                                  className="shrink-0 rounded px-1.5 py-0.5 text-[10.5px] font-semibold bg-[#f2f2f7] text-[#1d1d1f] cursor-pointer"
+                                >
+                                  {copiedUpi ? 'Copied' : 'Copy UPI'}
+                                </button>
+                              </div>
+                            )}
+                            {config.upiId && (
+                              <a
+                                href={`upi://pay?pa=${encodeURIComponent(config.upiId)}&pn=${encodeURIComponent(config.upiPayeeName || config.brandName)}&cu=INR`}
+                                className="inline-flex h-[28px] items-center rounded-[5px] bg-[#167c3b] px-2.5 text-[11px] font-semibold text-white"
+                              >
+                                Pay via UPI App
+                              </a>
+                            )}
+                          </div>
+                          {config.upiQrUrl && (
+                            <img
+                              src={config.upiQrUrl}
+                              alt="UPI QR Code"
+                              referrerPolicy="no-referrer"
+                              className="h-[64px] w-[64px] shrink-0 rounded-[6px] border border-[#e5e5ea] object-contain bg-white"
+                            />
+                          )}
+                        </div>
+                      )}
+                  </div>
+                )}
+
               {config.enablePdfSlip && generatedSlip && (
                 <div className="rounded-[8px] border border-[var(--slip-border)] bg-[var(--slip-highlight)] p-3 space-y-2">
                   <div className="flex items-center justify-between gap-2">
@@ -1080,7 +1202,8 @@ export function ReceiptDrawer({
                         activePackage,
                         context,
                         estimate,
-                        code
+                        code,
+                        selection
                       );
                       await saveMenuSubmission(submission);
                       sendSlipToGoogleSheet(config, activePackage, context, estimate);
@@ -1092,6 +1215,7 @@ export function ReceiptDrawer({
                         codeUrl
                       );
                       setGeneratedSlip({ code, waHref });
+                      setSubmittedConfirmation({ code });
                       if (hasValidWhatsApp) {
                         window.open(waHref, waTarget, 'noopener,noreferrer');
                       }
@@ -1121,6 +1245,9 @@ export function ReceiptDrawer({
                       return;
                     }
                     sendSlipToGoogleSheet(config, activePackage, context, estimate);
+                    if (config.enableBookingConfirmation || config.enableAdvanceUpi) {
+                      setSubmittedConfirmation({ code: generateMenuCode() });
+                    }
                   }}
                   className="slip-tap flex h-[44px] w-full items-center justify-center rounded-[6px] bg-[var(--accent)] px-4 text-[14.5px] font-medium text-[var(--accent-ink)]"
                 >
@@ -1165,9 +1292,13 @@ export function ReceiptDrawer({
                         activePackage,
                         context,
                         estimate,
-                        code
+                        code,
+                        selection
                       );
                       await generateBrandedMenuPdf(submission);
+                      if (config.enableBookingConfirmation || config.enableAdvanceUpi) {
+                        setSubmittedConfirmation({ code });
+                      }
                     } finally {
                       setPdfBusy(false);
                     }

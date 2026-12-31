@@ -29,6 +29,7 @@ import { HeaderBrandingCard } from '../superadmin/HeaderBrandingCard';
 import { HeaderCredentialsEditor } from '../superadmin/HeaderCredentialsEditor';
 import { HeaderCustomButtonsEditor } from '../superadmin/HeaderCustomButtonsEditor';
 import { CustomInfoFieldsEditor } from '../superadmin/CustomInfoFieldsEditor';
+import { OptionalModulesEditor } from '../superadmin/OptionalModulesEditor';
 import { UnifiedImageInput } from '../UnifiedImageInput';
 import { StaffPrefillBuilder } from './StaffPrefillBuilder';
 import {
@@ -1074,6 +1075,18 @@ export function PortalInspector({
             ))}
           </div>
         )}
+      </div>
+    );
+  }
+
+  if (target.kind === 'modules') {
+    return (
+      <div className="-mx-2 -my-1">
+        <OptionalModulesEditor
+          business={business}
+          onChange={(next) => onUpdateBusiness(() => next)}
+          isAdmin={false}
+        />
       </div>
     );
   }

@@ -48,6 +48,7 @@ export interface PackageDefinition {
   exclusions: string[];
   fixedItems?: string[];
   nonVegRateAddOn?: number;
+  capacityHint?: string;
 }
 
 export interface DishItem {
@@ -86,6 +87,7 @@ export interface BulkCatalogItem {
   imageUrl?: string;
   customInputLabel?: string;
   customInputPlaceholder?: string;
+  capacityHint?: string;
 }
 
 export interface SlipSections {
@@ -228,6 +230,53 @@ export interface ManagePermissions {
   allowTheme?: boolean;
   allowGallery?: boolean;
   allowStaffShare?: boolean;
+  allowMultiFunctionMenus?: boolean;
+  allowTrustProof?: boolean;
+  allowPackageCompare?: boolean;
+  allowEventDays?: boolean;
+  allowThemeSwatches?: boolean;
+  allowBookingTerms?: boolean;
+  allowAdvanceUpi?: boolean;
+}
+
+export interface TrustStat {
+  label: string;
+  value: string;
+}
+
+export interface ClientReview {
+  id: string;
+  author: string;
+  eventTag?: string;
+  rating: number;
+  quote: string;
+}
+
+export interface ThemeSwatchOption {
+  id: string;
+  label: string;
+  primaryHex: string;
+  secondaryHex?: string;
+  photoUrl?: string;
+}
+
+export interface BookingTermsConfig {
+  included?: string;
+  excluded?: string;
+}
+
+export interface FunctionPlanTab {
+  id: string;
+  label: string;
+  date: string;
+  mealSlot?: MealSlot;
+  guestCount: number;
+  diet: DietPreference;
+  packageId: string;
+  orderMode?: OrderMode;
+  selectedDishIds: string[];
+  bulkQuantities?: Record<string, number>;
+  selectedAddOnIds: string[];
 }
 
 export interface CatererConfig {
@@ -263,6 +312,29 @@ export interface CatererConfig {
   customInfoFields?: CustomerInfoField[];
   customerFormConfig?: CustomerFormConfig;
   managePermissions?: ManagePermissions;
+  enableMultiFunctionMenus?: boolean;
+  enableTrustProof?: boolean;
+  googleMapsUrl?: string;
+  videoReelUrl?: string;
+  videoReelLabel?: string;
+  trustStats?: TrustStat[];
+  clientReviews?: ClientReview[];
+  showPackageInclusionsInline?: boolean;
+  enablePackageCompare?: boolean;
+  enableHindiPdf?: boolean;
+  enableEventDaysMultiplier?: boolean;
+  enableThemeSwatches?: boolean;
+  themeSwatches?: ThemeSwatchOption[];
+  showBookingTerms?: boolean;
+  bookingTerms?: BookingTermsConfig;
+  enableBookingConfirmation?: boolean;
+  confirmationNote?: string;
+  responseSlaLabel?: string;
+  enableAdvanceUpi?: boolean;
+  upiId?: string;
+  upiPayeeName?: string;
+  upiTokenLabel?: string;
+  upiQrUrl?: string;
   isPureVeg?: boolean;
   dietOptionLabel?: string;
   defaultGuestCount?: number;
@@ -331,6 +403,21 @@ export interface MenuSlipSubmission {
   customDishRequest?: string;
   notes?: string;
   disclaimer?: string;
+  enableHindiPdf?: boolean;
+  businessType?: BusinessType;
+  eventDays?: number;
+  selectedThemeSwatch?: string;
+  functionPlans?: Array<{
+    label: string;
+    date?: string;
+    mealSlot?: MealSlot;
+    guests: number;
+    packageName?: string;
+    estimateText: string;
+    categories: Array<{ label: string; dishes: MealSlotBreakdownItem[] }>;
+    bulkItems: Array<{ label: string; quantityText: string; imageUrl?: string }>;
+  }>;
+  bookingTerms?: BookingTermsConfig;
   createdAtMs: number;
 }
 
@@ -354,6 +441,8 @@ export interface EventContext {
   diet: DietPreference;
   vegGuests?: number;
   nonVegGuests?: number;
+  eventDays?: number;
+  selectedThemeSwatch?: string;
   customFieldValues?: Record<string, string>;
   extraSessions?: EventSession[];
 }
@@ -366,6 +455,8 @@ export interface SelectionState {
   bulkQuantities?: Record<string, number>;
   selectedAddOnIds: string[];
   unitAddOnQuantities: Record<string, number>;
+  functions?: FunctionPlanTab[];
+  activeFunctionId?: string;
 }
 
 export interface SlotBreakdown {

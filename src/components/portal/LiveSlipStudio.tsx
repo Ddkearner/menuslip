@@ -481,6 +481,22 @@ export function LiveSlipStudio({
                           },
                         ]
                       : []),
+                    ...((perms.allowTrustProof ||
+                      perms.allowMultiFunctionMenus ||
+                      perms.allowPackageCompare ||
+                      perms.allowEventDays ||
+                      perms.allowThemeSwatches ||
+                      perms.allowBookingTerms ||
+                      perms.allowAdvanceUpi)
+                      ? [
+                          {
+                            target: { kind: 'modules' } as StudioTarget,
+                            title: 'Optional Add-Ons & Proof',
+                            hint: 'Reviews, reels, swatches, booking terms & UPI',
+                            icon: SlidersHorizontal,
+                          },
+                        ]
+                      : []),
                   ];
                 })().map((item) => {
                   const Icon = item.icon;

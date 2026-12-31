@@ -3,6 +3,7 @@ import type {
   CatererConfig,
   DishItem,
   EstimateBreakdown,
+  FunctionPlanTab,
   PackageDefinition,
   SelectedBulkLine,
   SelectionState,
@@ -199,11 +200,15 @@ export function calculateEstimate(
     }
 
     const addOnRes = computeAddOns(enteredGuests);
+    const eventDays = config.enableEventDaysMultiplier
+      ? Math.max(1, Math.min(30, Math.round(selection.context.eventDays ?? 1)))
+      : 1;
     const preTaxSubtotal =
-      bulkSubtotal +
-      addOnRes.perGuestAddOnSubtotal +
-      addOnRes.unitAddOnSubtotal +
-      addOnRes.fixedFeeSubtotal;
+      (bulkSubtotal +
+        addOnRes.unitAddOnSubtotal +
+        addOnRes.fixedFeeSubtotal) *
+        eventDays +
+      addOnRes.perGuestAddOnSubtotal;
     const taxAmount = config.taxInclusive ? 0 : preTaxSubtotal * config.taxRate;
     const exactTotal = preTaxSubtotal + taxAmount;
 
@@ -458,5 +463,57 @@ export function calculateEstimate(
     totalAllowedDishes,
     ...(hasUnlimitedSlots ? { hasUnlimitedSlots: true } : {}),
     extraDishesCount,
+  };
+}
+
+export function computeMultiFunctionGrandTotal(
+  config: CatererConfig,
+  selection: SelectionState
+): {
+  entries: Array<{ fn: FunctionPlanTab; estimate: EstimateBreakdown }>;
+  grandExactTotal: number;
+  grandRangeLow: number;
+  grandRangeHigh: number;
+} {
+  const fns = config.enableMultiFunctionMenus ? selection.functions ?? [] : [];
+  if (fns.length === 0) {
+    const single = calculateEstimate(config, selection);
+    return {
+      entries: [],
+      grandExactTotal: single.exactTotal,
+      grandRangeLow: single.rangeLow,
+      grandRangeHigh: single.rangeHigh,
+    };
+  }
+  const activeId = selection.activeFunctionId ?? fns[0].id;
+  const entries = fns.map((fn) => {
+    const mergedSelection: SelectionState =
+      fn.id === activeId
+        ? selection
+        : {
+            ...selection,
+            packageId: fn.packageId || selection.packageId,
+            orderMode: fn.orderMode ?? selection.orderMode,
+            selectedDishIds: fn.selectedDishIds,
+            bulkQuantities: fn.bulkQuantities ?? {},
+            selectedAddOnIds: fn.selectedAddOnIds,
+            context: {
+              ...selection.context,
+              eventDate: fn.date || selection.context.eventDate,
+              mealSlot: fn.mealSlot ?? selection.context.mealSlot,
+              guestCount: fn.guestCount || selection.context.guestCount,
+              diet: fn.diet || selection.context.diet,
+            },
+          };
+    return {
+      fn,
+      estimate: calculateEstimate(config, mergedSelection),
+    };
+  });
+  return {
+    entries,
+    grandExactTotal: entries.reduce((sum, e) => sum + e.estimate.exactTotal, 0),
+    grandRangeLow: entries.reduce((sum, e) => sum + e.estimate.rangeLow, 0),
+    grandRangeHigh: entries.reduce((sum, e) => sum + e.estimate.rangeHigh, 0),
   };
 }

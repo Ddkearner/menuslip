@@ -1,5 +1,5 @@
 import { ChevronRight } from 'lucide-react';
-import { formatINR } from '../lib/calculator';
+import { computeMultiFunctionGrandTotal, formatINR } from '../lib/calculator';
 import { getSlipStrings } from '../lib/slipI18n';
 import { resolveSlipSections, type ResolvedSlipSections } from '../lib/slipSections';
 import type {
@@ -12,6 +12,7 @@ interface StickySlipBarProps {
   config: CatererConfig;
   activePackage?: PackageDefinition;
   estimate: EstimateBreakdown;
+  multiFunctionSummary?: ReturnType<typeof computeMultiFunctionGrandTotal>;
   sections?: ResolvedSlipSections;
   onOpenReceipt: () => void;
 }
@@ -20,9 +21,14 @@ export function StickySlipBar({
   config,
   activePackage,
   estimate,
+  multiFunctionSummary,
   sections: sectionsProp,
   onOpenReceipt,
 }: StickySlipBarProps) {
+  const hasMultiFn = Boolean(multiFunctionSummary && multiFunctionSummary.entries.length > 1);
+  const effExactTotal = hasMultiFn ? multiFunctionSummary!.grandExactTotal : estimate.exactTotal;
+  const effRangeLow = hasMultiFn ? multiFunctionSummary!.grandRangeLow : estimate.rangeLow;
+  const effRangeHigh = hasMultiFn ? multiFunctionSummary!.grandRangeHigh : estimate.rangeHigh;
   const sections = sectionsProp ?? resolveSlipSections(config.slipSections);
   const strings = getSlipStrings(config.slipLanguage);
   const dishProgress = estimate.bulkOrderMode
@@ -82,13 +88,15 @@ export function StickySlipBar({
 
             {config.operatingMode === 'A' && (
               <p className="mt-0.5 truncate text-[15px] sm:text-[16px] font-semibold tabular-nums text-[var(--ink-primary)]">
-                {estimate.exactTotal > 0 ? (
+                {effExactTotal > 0 ? (
                   <>
-                    {formatINR(estimate.exactTotal)}{' '}
+                    {formatINR(effExactTotal)}{' '}
                     <span className="text-[12px] font-normal text-[var(--ink-secondary)]">
-                      {strings.estShort}
-                      {hasMrpOnlyItems ? ` + ${mrpSampleLabel}` : ''}
-                      {perGuestEffective > 0
+                      {hasMultiFn
+                        ? `total · ${multiFunctionSummary!.entries.length} functions`
+                        : strings.estShort}
+                      {!hasMultiFn && hasMrpOnlyItems ? ` + ${mrpSampleLabel}` : ''}
+                      {!hasMultiFn && perGuestEffective > 0
                         ? ` · ${formatINR(perGuestEffective)}/${strings.guestSingular}`
                         : ''}
                     </span>
@@ -107,8 +115,8 @@ export function StickySlipBar({
 
             {config.operatingMode === 'C' && (
               <p className="mt-0.5 truncate text-[13.5px] min-[380px]:text-[15px] font-semibold tabular-nums text-[var(--ink-primary)]">
-                {estimate.rangeHigh > 0
-                  ? `${formatINR(estimate.rangeLow)} – ${formatINR(estimate.rangeHigh)}`
+                {effRangeHigh > 0
+                  ? `${formatINR(effRangeLow)} – ${formatINR(effRangeHigh)}`
                   : hasMrpOnlyItems
                     ? mrpSampleLabel
                     : estimate.bulkOrderMode

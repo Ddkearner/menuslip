@@ -14,5 +14,12 @@ export function resolveManagePermissions(
     allowTheme: raw?.allowTheme !== false,
     allowGallery: raw?.allowGallery !== false,
     allowStaffShare: raw?.allowStaffShare !== false,
+    allowMultiFunctionMenus: Boolean(raw?.allowMultiFunctionMenus),
+    allowTrustProof: Boolean(raw?.allowTrustProof),
+    allowPackageCompare: Boolean(raw?.allowPackageCompare),
+    allowEventDays: Boolean(raw?.allowEventDays),
+    allowThemeSwatches: Boolean(raw?.allowThemeSwatches),
+    allowBookingTerms: Boolean(raw?.allowBookingTerms),
+    allowAdvanceUpi: Boolean(raw?.allowAdvanceUpi),
   };
 }

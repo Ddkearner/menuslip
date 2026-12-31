@@ -4,9 +4,12 @@ import {
   Check,
   Copy,
   ExternalLink,
+  MapPin,
   MessageCircle,
   Phone,
+  Play,
   ShieldCheck,
+  Star,
   X,
 } from 'lucide-react';
 import { normalizeHeaderButtonUrl } from '../lib/catererStore';
@@ -256,8 +259,72 @@ export function HeaderCredentialsSheet({
             </p>
           )}
 
+          {config.enableTrustProof &&
+            ((config.googleMapsUrl ?? '').trim() || (config.videoReelUrl ?? '').trim()) && (
+              <div className="flex flex-wrap gap-2">
+                {config.googleMapsUrl?.trim() && (
+                  <a
+                    href={normalizeHeaderButtonUrl(config.googleMapsUrl)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="slip-tap inline-flex h-[36px] items-center gap-1.5 rounded-[7px] border border-[var(--slip-border)] bg-[var(--slip-surface)] px-3 text-[12.5px] font-medium text-[var(--ink-primary)]"
+                  >
+                    <MapPin className="h-3.5 w-3.5 text-[var(--accent)]" aria-hidden="true" />
+                    <span>Office / Maps Location</span>
+                    <ExternalLink className="h-3 w-3 opacity-60" aria-hidden="true" />
+                  </a>
+                )}
+                {config.videoReelUrl?.trim() && (
+                  <a
+                    href={normalizeHeaderButtonUrl(config.videoReelUrl)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="slip-tap inline-flex h-[36px] items-center gap-1.5 rounded-[7px] border border-[var(--accent)]/35 bg-[var(--accent-soft)] px-3 text-[12.5px] font-medium text-[var(--accent)]"
+                  >
+                    <Play className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>{config.videoReelLabel?.trim() || 'Watch Work Reel'}</span>
+                    <ExternalLink className="h-3 w-3 opacity-60" aria-hidden="true" />
+                  </a>
+                )}
+              </div>
+            )}
+
           {renderCredentialGroup(strings.licensesHeading, licenses, 'license')}
           {renderCredentialGroup(strings.certificatesHeading, certificates, 'certificate')}
+
+          {config.enableTrustProof && (config.clientReviews?.length ?? 0) > 0 && (
+            <section className="space-y-2">
+              <h3 className="text-[12px] font-semibold tracking-[0.01em] text-[var(--ink-secondary)]">
+                Client Reviews &amp; Feedback
+              </h3>
+              <div className="space-y-2">
+                {config.clientReviews!.map((rev) => (
+                  <div
+                    key={rev.id}
+                    className="rounded-[8px] border border-[var(--slip-border)] bg-[var(--slip-surface)] p-3 space-y-1"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[13px] font-semibold text-[var(--ink-primary)]">
+                        {rev.author}
+                        {rev.eventTag && (
+                          <span className="ml-1.5 text-[11.5px] font-normal text-[var(--ink-secondary)]">
+                            · {rev.eventTag}
+                          </span>
+                        )}
+                      </span>
+                      <span className="inline-flex items-center gap-0.5 text-[11.5px] font-semibold text-[#D97706]">
+                        <Star className="h-3 w-3 fill-[#F59E0B] text-[#F59E0B]" aria-hidden="true" />
+                        <span>{rev.rating}.0</span>
+                      </span>
+                    </div>
+                    <p className="text-[12.5px] leading-[1.45] text-[var(--ink-secondary)]">
+                      &ldquo;{rev.quote}&rdquo;
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
 
           {links.length > 0 && (
             <section className="space-y-2">

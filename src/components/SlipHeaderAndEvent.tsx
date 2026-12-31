@@ -5,12 +5,15 @@ import {
   ChevronRight,
   Image,
   Info,
+  MapPin,
   MessageCircle,
   Minus,
   Pencil,
   Phone,
+  Play,
   Plus,
   ShieldCheck,
+  Star,
 } from 'lucide-react';
 import { normalizeHeaderButtonUrl } from '../lib/catererStore';
 import { getSlipStrings } from '../lib/slipI18n';
@@ -153,10 +156,24 @@ export function SlipHeaderAndEvent({
   const overflowInlineLinkCount =
     linksStyle === 'inline' ? Math.max(0, allCustomLinks.length - 3) : 0;
 
+  const safeMapUrl =
+    config.enableTrustProof && config.googleMapsUrl
+      ? normalizeHeaderButtonUrl(config.googleMapsUrl)
+      : '';
+  const safeReelUrl =
+    config.enableTrustProof && config.videoReelUrl
+      ? normalizeHeaderButtonUrl(config.videoReelUrl)
+      : '';
+  const trustStats = config.enableTrustProof ? (config.trustStats ?? []).slice(0, 6) : [];
+  const clientReviews = config.enableTrustProof ? (config.clientReviews ?? []).slice(0, 10) : [];
+
   const hasSheetContent =
     credentials.length > 0 ||
     allCustomLinks.length > 0 ||
-    headerTagline.length > 0;
+    headerTagline.length > 0 ||
+    Boolean(safeMapUrl) ||
+    Boolean(safeReelUrl) ||
+    clientReviews.length > 0;
   const showCredentialsStrip =
     sections.showCredentialsStrip &&
     (credentials.length > 0 ||
@@ -167,6 +184,8 @@ export function SlipHeaderAndEvent({
     (showPhotosBtn ? 1 : 0) +
     (showCallBtn ? 1 : 0) +
     (showWhatsAppBtn ? 1 : 0) +
+    (safeMapUrl ? 1 : 0) +
+    (safeReelUrl ? 1 : 0) +
     inlineLinks.length +
     (overflowInlineLinkCount > 0 ? 1 : 0);
 
@@ -258,8 +277,15 @@ export function SlipHeaderAndEvent({
   const canDecreaseGuests = context.guestCount > effectiveMinGuests;
   const canIncreaseGuests = context.guestCount < MAX_GUESTS;
 
+  const showEventDaysControl = Boolean(config.enableEventDaysMultiplier);
+  const showSwatchControl = Boolean(
+    config.enableThemeSwatches && (config.themeSwatches?.length ?? 0) > 0
+  );
   const showControlsCard =
-    sections.showGuestCount || (!isTentDecor && sections.showDietFilter);
+    sections.showGuestCount ||
+    (!isTentDecor && sections.showDietFilter) ||
+    showEventDaysControl ||
+    showSwatchControl;
   const showModeTabs =
     sections.showOrderModeTabs &&
     config.catalogType === 'hybrid' &&
@@ -357,6 +383,44 @@ export function SlipHeaderAndEvent({
                 <Image className="h-3.5 w-3.5 shrink-0 text-[var(--ink-secondary)]" aria-hidden="true" />
                 <span>{strings.photos}</span>
               </button>
+            )}
+            {safeMapUrl && (
+              <a
+                href={safeMapUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={
+                  editHooks
+                    ? (e) => {
+                        e.preventDefault();
+                        editHooks.onEditHeader();
+                      }
+                    : undefined
+                }
+                className="slip-tap inline-flex h-[32px] sm:h-[34px] items-center gap-1.5 rounded-[7px] border border-[var(--slip-border)] bg-[var(--slip-surface)] px-2.5 text-[12.5px] sm:text-[13px] font-medium text-[var(--ink-primary)] whitespace-nowrap"
+              >
+                <MapPin className="h-3.5 w-3.5 shrink-0 text-[var(--ink-secondary)]" aria-hidden="true" />
+                <span>Map</span>
+              </a>
+            )}
+            {safeReelUrl && (
+              <a
+                href={safeReelUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={
+                  editHooks
+                    ? (e) => {
+                        e.preventDefault();
+                        editHooks.onEditHeader();
+                      }
+                    : undefined
+                }
+                className="slip-tap inline-flex h-[32px] sm:h-[34px] items-center gap-1.5 rounded-[7px] border border-[var(--slip-border)] bg-[var(--slip-surface)] px-2.5 text-[12.5px] sm:text-[13px] font-medium text-[var(--ink-primary)] whitespace-nowrap"
+              >
+                <Play className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" aria-hidden="true" />
+                <span>{config.videoReelLabel?.trim() || 'Reel'}</span>
+              </a>
             )}
             {inlineLinks.map((btn) => (
               <a
@@ -606,6 +670,44 @@ export function SlipHeaderAndEvent({
                 <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
               </span>
             </button>
+          )}
+
+          {(trustStats.length > 0 || clientReviews.length > 0) && (
+            <div className="border-t border-[var(--slip-divider)] pt-2.5 space-y-2">
+              {trustStats.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {trustStats.map((st, idx) => (
+                    <span
+                      key={`${st.label}-${idx}`}
+                      className="inline-flex items-center gap-1 rounded-[6px] border border-[var(--slip-border)] bg-[var(--slip-highlight)] px-2.5 py-1 text-[11.5px] text-[var(--ink-primary)]"
+                    >
+                      <strong className="font-semibold text-[var(--accent)]">{st.value}</strong>
+                      <span className="text-[var(--ink-secondary)]">{st.label}</span>
+                    </span>
+                  ))}
+                </div>
+              )}
+              {clientReviews.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => (editHooks ? editHooks.onEditHeader() : setCredentialsOpen(true))}
+                  className="flex w-full items-center justify-between gap-2 rounded-[6px] border border-[var(--slip-border)] bg-[var(--slip-highlight)]/60 px-2.5 py-2 text-left text-[12px] cursor-pointer hover:border-[var(--accent)]/40"
+                >
+                  <span className="flex min-w-0 items-center gap-1.5">
+                    <Star className="h-3.5 w-3.5 shrink-0 fill-[#F59E0B] text-[#F59E0B]" aria-hidden="true" />
+                    <span className="truncate text-[var(--ink-primary)]">
+                      &ldquo;{clientReviews[0].quote}&rdquo; —{' '}
+                      <span className="font-medium text-[var(--ink-secondary)]">
+                        {clientReviews[0].author}
+                      </span>
+                    </span>
+                  </span>
+                  <span className="shrink-0 font-medium text-[var(--accent)]">
+                    {clientReviews.length > 1 ? `All ${clientReviews.length}` : 'View'}
+                  </span>
+                </button>
+              )}
+            </div>
           )}
           </div>
         </div>
@@ -930,6 +1032,104 @@ export function SlipHeaderAndEvent({
           </div>
         )}
 
+        {/* Multi-Day Event Duration Stepper (opt-in) */}
+        {showEventDaysControl && (
+          <div
+            className={`flex items-center justify-between gap-3 ${
+              sections.showGuestCount || (!isTentDecor && sections.showDietFilter)
+                ? 'mt-3.5 border-t border-[var(--slip-divider)] pt-3.5'
+                : ''
+            }`}
+          >
+            <div>
+              <span className="block text-[15px] font-medium text-[var(--ink-primary)]">
+                Event Duration
+              </span>
+              <span className="text-[11.5px] text-[var(--ink-secondary)]">
+                Multiplies daily setup / rental rates
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                disabled={(context.eventDays ?? 1) <= 1}
+                onClick={() =>
+                  onUpdateContext({ eventDays: Math.max(1, (context.eventDays ?? 1) - 1) })
+                }
+                aria-label="Decrease event days"
+                className="slip-tap flex h-[34px] w-[34px] items-center justify-center rounded-[6px] border border-[var(--slip-border)] bg-[var(--slip-surface)] text-[var(--ink-primary)] disabled:opacity-35 cursor-pointer"
+              >
+                <Minus className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+              <span className="min-w-[58px] text-center text-[13.5px] font-semibold tabular-nums text-[var(--ink-primary)]">
+                {context.eventDays ?? 1} {(context.eventDays ?? 1) === 1 ? 'Day' : 'Days'}
+              </span>
+              <button
+                type="button"
+                disabled={(context.eventDays ?? 1) >= 30}
+                onClick={() =>
+                  onUpdateContext({ eventDays: Math.min(30, (context.eventDays ?? 1) + 1) })
+                }
+                aria-label="Increase event days"
+                className="slip-tap flex h-[34px] w-[34px] items-center justify-center rounded-[6px] border border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-ink)] cursor-pointer disabled:opacity-35"
+              >
+                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Visual Colour / Theme Swatches (opt-in) */}
+        {showSwatchControl && (
+          <div
+            className={`space-y-2 ${
+              sections.showGuestCount || (!isTentDecor && sections.showDietFilter) || showEventDaysControl
+                ? 'mt-3.5 border-t border-[var(--slip-divider)] pt-3.5'
+                : ''
+            }`}
+          >
+            <span className="block text-[13px] font-medium text-[var(--ink-primary)]">
+              Pick Colour / Decor Theme
+            </span>
+            <div className="flex flex-wrap gap-2">
+              {config.themeSwatches!.map((sw) => {
+                const active = context.selectedThemeSwatch === sw.label;
+                return (
+                  <button
+                    key={sw.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() =>
+                      onUpdateContext({
+                        selectedThemeSwatch: active ? '' : sw.label,
+                      })
+                    }
+                    className={`slip-tap inline-flex items-center gap-2 rounded-[8px] border px-2.5 py-1.5 text-[12px] cursor-pointer transition-colors ${
+                      active
+                        ? 'border-2 border-[var(--accent)] bg-[var(--accent-soft)] font-semibold text-[var(--ink-primary)]'
+                        : 'border-[var(--slip-border)] bg-[var(--slip-surface)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
+                    }`}
+                  >
+                    <span className="flex items-center -space-x-1">
+                      <span
+                        className="h-3.5 w-3.5 rounded-full border border-black/15"
+                        style={{ backgroundColor: sw.primaryHex }}
+                      />
+                      {sw.secondaryHex && (
+                        <span
+                          className="h-3.5 w-3.5 rounded-full border border-black/15"
+                          style={{ backgroundColor: sw.secondaryHex }}
+                        />
+                      )}
+                    </span>
+                    <span>{sw.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
         {/* Quiet 1-tap toggle to split Veg / Non-Veg plates when enabled by caterer */}
         {sections.showGuestCount && canOfferSplitDiet && !isSplitActive && (
           <div className="mt-2.5 flex justify-end">
@@ -975,6 +1175,24 @@ export function SlipHeaderAndEvent({
         </div>
         );
       })()}
+      {config.showBookingTerms &&
+        (config.bookingTerms?.included || config.bookingTerms?.excluded) && (
+          <div className="mx-3.5 rounded-[8px] border border-[var(--slip-border)] bg-[var(--slip-highlight)]/70 px-3.5 py-2.5 text-[12px] leading-[1.45] space-y-1">
+            {config.bookingTerms?.included && (
+              <p className="text-[var(--ink-secondary)]">
+                <span className="font-semibold text-[var(--ink-primary)]">Included: </span>
+                {config.bookingTerms.included}
+              </p>
+            )}
+            {config.bookingTerms?.excluded && (
+              <p className="text-[var(--ink-secondary)]">
+                <span className="font-semibold text-[var(--ink-primary)]">Extra / Excluded: </span>
+                {config.bookingTerms.excluded}
+              </p>
+            )}
+          </div>
+        )}
+
       {hasSheetContent && !editHooks && (
         <HeaderCredentialsSheet
           open={credentialsOpen}

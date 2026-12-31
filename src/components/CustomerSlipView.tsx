@@ -7,7 +7,7 @@ import { PackageSelector } from './PackageSelector';
 import { ReceiptDrawer } from './ReceiptDrawer';
 import { SlipHeaderAndEvent } from './SlipHeaderAndEvent';
 import { StickySlipBar } from './StickySlipBar';
-import { calculateEstimate, isBulkOrderActive } from '../lib/calculator';
+import { calculateEstimate, computeMultiFunctionGrandTotal, isBulkOrderActive } from '../lib/calculator';
 import { getSlipStrings } from '../lib/slipI18n';
 import {
   isDishAllowedInPackage,
@@ -40,6 +40,7 @@ import type {
   CatererBusiness,
   DishItem,
   EventContext,
+  FunctionPlanTab,
   MenuSlipSubmission,
   OrderMode,
   SelectionState,
@@ -325,6 +326,158 @@ export function CustomerSlipView({
     () => calculateEstimate(effectiveConfig, effectiveSelection),
     [effectiveConfig, effectiveSelection]
   );
+
+  const multiFunctionSummary = useMemo(
+    () => computeMultiFunctionGrandTotal(effectiveConfig, effectiveSelection),
+    [effectiveConfig, effectiveSelection]
+  );
+
+  const FUNCTION_PRESET_LABELS = [
+    'Haldi',
+    'Mehendi',
+    'Sangeet',
+    'Breakfast',
+    'Wedding',
+    'Reception',
+  ];
+
+  const handleSelectFunctionTab = (targetFnId: string) => {
+    setSelection((prev) => {
+      const existing = prev.functions ?? [];
+      if (existing.length === 0) return prev;
+      const curId = prev.activeFunctionId ?? existing[0].id;
+      const syncedList: FunctionPlanTab[] = existing.map((fn) =>
+        fn.id === curId
+          ? {
+              ...fn,
+              date: prev.context.eventDate,
+              mealSlot: prev.context.mealSlot,
+              guestCount: prev.context.guestCount,
+              diet: prev.context.diet,
+              packageId: prev.packageId,
+              orderMode: prev.orderMode,
+              selectedDishIds: prev.selectedDishIds,
+              bulkQuantities: prev.bulkQuantities ?? {},
+              selectedAddOnIds: prev.selectedAddOnIds,
+            }
+          : fn
+      );
+      const nextFn = syncedList.find((fn) => fn.id === targetFnId);
+      if (!nextFn) return prev;
+      dishMemoryRef.current = nextFn.selectedDishIds;
+      return {
+        ...prev,
+        activeFunctionId: nextFn.id,
+        functions: syncedList,
+        packageId: nextFn.packageId || prev.packageId,
+        orderMode: nextFn.orderMode ?? prev.orderMode,
+        selectedDishIds: nextFn.selectedDishIds,
+        bulkQuantities: nextFn.bulkQuantities ?? {},
+        selectedAddOnIds: nextFn.selectedAddOnIds,
+        context: {
+          ...prev.context,
+          eventDate: nextFn.date || prev.context.eventDate,
+          mealSlot: nextFn.mealSlot ?? '',
+          guestCount: nextFn.guestCount || prev.context.guestCount,
+          diet: nextFn.diet || prev.context.diet,
+        },
+      };
+    });
+  };
+
+  const handleAddFunctionTab = (presetLabel?: string) => {
+    setSelection((prev) => {
+      const currentFns: FunctionPlanTab[] =
+        prev.functions && prev.functions.length > 0
+          ? prev.functions.map((fn) =>
+              fn.id === (prev.activeFunctionId ?? prev.functions![0].id)
+                ? {
+                    ...fn,
+                    date: prev.context.eventDate,
+                    mealSlot: prev.context.mealSlot,
+                    guestCount: prev.context.guestCount,
+                    diet: prev.context.diet,
+                    packageId: prev.packageId,
+                    orderMode: prev.orderMode,
+                    selectedDishIds: prev.selectedDishIds,
+                    bulkQuantities: prev.bulkQuantities ?? {},
+                    selectedAddOnIds: prev.selectedAddOnIds,
+                  }
+                : fn
+            )
+          : [
+              {
+                id: 'fn-1',
+                label: 'Main Function',
+                date: prev.context.eventDate,
+                mealSlot: prev.context.mealSlot,
+                guestCount: prev.context.guestCount,
+                diet: prev.context.diet,
+                packageId: prev.packageId,
+                orderMode: prev.orderMode,
+                selectedDishIds: prev.selectedDishIds,
+                bulkQuantities: prev.bulkQuantities ?? {},
+                selectedAddOnIds: prev.selectedAddOnIds,
+              },
+            ];
+      if (currentFns.length >= 6) return prev;
+      const newId = `fn-${Date.now().toString(36)}`;
+      const usedNames = new Set(currentFns.map((f) => f.label));
+      const fallbackLabel =
+        FUNCTION_PRESET_LABELS.find((l) => !usedNames.has(l)) ??
+        `Function ${currentFns.length + 1}`;
+      const newTab: FunctionPlanTab = {
+        id: newId,
+        label: presetLabel || fallbackLabel,
+        date: '',
+        mealSlot: '',
+        guestCount: prev.context.guestCount,
+        diet: prev.context.diet,
+        packageId: prev.packageId,
+        orderMode: prev.orderMode,
+        selectedDishIds: [],
+        bulkQuantities: {},
+        selectedAddOnIds: [],
+      };
+      dishMemoryRef.current = [];
+      return {
+        ...prev,
+        activeFunctionId: newId,
+        functions: [...currentFns, newTab],
+        selectedDishIds: [],
+        bulkQuantities: {},
+        selectedAddOnIds: [],
+      };
+    });
+  };
+
+  const handleRemoveFunctionTab = (removeId: string) => {
+    setSelection((prev) => {
+      const existing = prev.functions ?? [];
+      if (existing.length <= 1) return prev;
+      const filtered = existing.filter((f) => f.id !== removeId);
+      const nextActive =
+        prev.activeFunctionId === removeId ? filtered[0] : filtered.find((f) => f.id === prev.activeFunctionId) ?? filtered[0];
+      dishMemoryRef.current = nextActive.selectedDishIds;
+      return {
+        ...prev,
+        activeFunctionId: nextActive.id,
+        functions: filtered.length === 1 ? undefined : filtered,
+        packageId: nextActive.packageId || prev.packageId,
+        orderMode: nextActive.orderMode ?? prev.orderMode,
+        selectedDishIds: nextActive.selectedDishIds,
+        bulkQuantities: nextActive.bulkQuantities ?? {},
+        selectedAddOnIds: nextActive.selectedAddOnIds,
+        context: {
+          ...prev.context,
+          eventDate: nextActive.date || prev.context.eventDate,
+          mealSlot: nextActive.mealSlot ?? '',
+          guestCount: nextActive.guestCount || prev.context.guestCount,
+          diet: nextActive.diet || prev.context.diet,
+        },
+      };
+    });
+  };
 
   const shareUrl = useMemo(
     () => buildShareableUrl(effectiveSelection, business.slug),
@@ -737,6 +890,86 @@ export function CustomerSlipView({
           </div>
         )}
 
+        {/* Multi-Function Separate Menu Planner Tabs (opt-in) */}
+        {effectiveConfig.enableMultiFunctionMenus && (() => {
+          const fnTabs =
+            effectiveSelection.functions && effectiveSelection.functions.length > 0
+              ? effectiveSelection.functions
+              : [
+                  {
+                    id: 'fn-1',
+                    label: 'Main Function',
+                    date: effectiveSelection.context.eventDate,
+                    mealSlot: effectiveSelection.context.mealSlot,
+                    guestCount: effectiveSelection.context.guestCount,
+                    diet: effectiveSelection.context.diet,
+                    packageId: effectiveSelection.packageId,
+                    orderMode: effectiveSelection.orderMode,
+                    selectedDishIds: effectiveSelection.selectedDishIds,
+                    bulkQuantities: effectiveSelection.bulkQuantities,
+                    selectedAddOnIds: effectiveSelection.selectedAddOnIds,
+                  },
+                ];
+          const activeId = effectiveSelection.activeFunctionId ?? fnTabs[0].id;
+          return (
+            <div className="mx-3.5 mt-3 rounded-[8px] border border-[var(--slip-border)] bg-[var(--slip-surface)] p-2.5 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11.5px] font-semibold uppercase tracking-[0.04em] text-[var(--ink-secondary)]">
+                  Multi-Function Menus ({fnTabs.length}/6)
+                </span>
+                {fnTabs.length < 6 && (
+                  <button
+                    type="button"
+                    onClick={() => handleAddFunctionTab()}
+                    className="text-[12px] font-semibold text-[var(--accent)] hover:underline cursor-pointer"
+                  >
+                    + Add Function
+                  </button>
+                )}
+              </div>
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+                {fnTabs.map((fn) => {
+                  const active = fn.id === activeId;
+                  return (
+                    <div
+                      key={fn.id}
+                      className={`inline-flex items-center gap-1 rounded-[6px] border px-2.5 py-1.5 text-[12.5px] whitespace-nowrap shrink-0 transition-colors ${
+                        active
+                          ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-ink)] font-semibold'
+                          : 'border-[var(--slip-border)] bg-[var(--slip-highlight)] text-[var(--ink-primary)]'
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!effectiveSelection.functions) {
+                            handleAddFunctionTab('Function 2');
+                            return;
+                          }
+                          handleSelectFunctionTab(fn.id);
+                        }}
+                        className="cursor-pointer"
+                      >
+                        {fn.label}
+                      </button>
+                      {fnTabs.length > 1 && (
+                        <button
+                          type="button"
+                          aria-label={`Remove ${fn.label}`}
+                          onClick={() => handleRemoveFunctionTab(fn.id)}
+                          className="ml-0.5 opacity-75 hover:opacity-100 cursor-pointer"
+                        >
+                          <X className="h-3 w-3" aria-hidden="true" />
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })()}
+
         <main className={!showAnyTopSection ? 'pt-3.5' : undefined}>
           {bulkModeActive ? (
             <BulkItemSelector
@@ -818,6 +1051,7 @@ export function CustomerSlipView({
           config={effectiveConfig}
           activePackage={activePackage}
           estimate={estimate}
+          multiFunctionSummary={multiFunctionSummary}
           sections={sections}
           onOpenReceipt={() => {
             setReceiptFocusDetails(false);
@@ -834,6 +1068,8 @@ export function CustomerSlipView({
         activePackage={activePackage}
         context={effectiveSelection.context}
         estimate={estimate}
+        selection={effectiveSelection}
+        multiFunctionSummary={multiFunctionSummary}
         sections={sections}
         catererWhatsAppHref={catererWhatsAppHref}
         groupShareHref={groupShareWhatsAppHref}

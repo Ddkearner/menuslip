@@ -2,6 +2,7 @@ import type {
   CatererConfig,
   DietPreference,
   EventSession,
+  FunctionPlanTab,
   MealSlot,
   OrderMode,
   SelectionState,
@@ -32,6 +33,11 @@ interface EncodedCompactState {
   a?: string[]; // addOnIds
   u?: Record<string, number>; // unit quantities
   es?: EventSession[]; // extraSessions
+  ed?: number; // eventDays
+  ts?: string; // selectedThemeSwatch
+  cfv?: Record<string, string>; // customFieldValues
+  fn?: FunctionPlanTab[]; // multi-function planner tabs
+  afn?: string; // activeFunctionId
 }
 
 function normalizeMealSlot(raw: unknown): MealSlot {
@@ -111,6 +117,7 @@ export function getDefaultSelection(config: CatererConfig): SelectionState {
       customDishRequest: '',
       guestCount: defaultGuestCount,
       diet: getDefaultDietForConfig(config),
+      eventDays: 1,
       extraSessions: [],
     },
     packageId: defaultPkg?.id ?? '',
@@ -262,6 +269,31 @@ function decodeTokenToSelection(
             }))
         : [];
 
+    const eventDays =
+      config.enableEventDaysMultiplier &&
+      typeof parsed.ed === 'number' &&
+      Number.isFinite(parsed.ed) &&
+      parsed.ed >= 1
+        ? Math.min(30, Math.round(parsed.ed))
+        : 1;
+
+    const functions: FunctionPlanTab[] | undefined =
+      config.enableMultiFunctionMenus && Array.isArray(parsed.fn) && parsed.fn.length > 0
+        ? parsed.fn.slice(0, 6).map((fn, idx) => ({
+            id: typeof fn.id === 'string' && fn.id ? fn.id.slice(0, 32) : `fn-${idx + 1}`,
+            label: typeof fn.label === 'string' && fn.label.trim() ? fn.label.trim().slice(0, 40) : `Function ${idx + 1}`,
+            date: typeof fn.date === 'string' ? fn.date.slice(0, 20) : '',
+            mealSlot: normalizeMealSlot(fn.mealSlot),
+            guestCount: typeof fn.guestCount === 'number' && fn.guestCount >= 1 ? Math.min(2000, Math.round(fn.guestCount)) : guestCount,
+            diet: fn.diet === 'veg' || fn.diet === 'jain' || fn.diet === 'veg-nonveg' ? fn.diet : diet,
+            packageId: typeof fn.packageId === 'string' && config.packages.some((p) => p.id === fn.packageId) ? fn.packageId : validPkg,
+            orderMode: fn.orderMode === 'bulk' ? 'bulk' : 'packages',
+            selectedDishIds: Array.isArray(fn.selectedDishIds) ? fn.selectedDishIds.filter((id) => dishMap.has(id)) : [],
+            bulkQuantities: fn.bulkQuantities && typeof fn.bulkQuantities === 'object' ? fn.bulkQuantities : {},
+            selectedAddOnIds: Array.isArray(fn.selectedAddOnIds) ? fn.selectedAddOnIds.filter((id) => validAddOnSet.has(id)) : [],
+          }))
+        : undefined;
+
     return {
       context: {
         eventType: typeof parsed.e === 'string' ? parsed.e.slice(0, 80) : '',
@@ -275,6 +307,19 @@ function decodeTokenToSelection(
             : '',
         guestCount,
         diet,
+        eventDays,
+        ...(typeof parsed.ts === 'string' && parsed.ts.trim()
+          ? { selectedThemeSwatch: parsed.ts.trim().slice(0, 48) }
+          : {}),
+        ...(parsed.cfv && typeof parsed.cfv === 'object'
+          ? {
+              customFieldValues: Object.fromEntries(
+                Object.entries(parsed.cfv)
+                  .filter(([, val]) => typeof val === 'string' && val.trim().length > 0)
+                  .map(([k, val]) => [k, String(val).slice(0, 240)])
+              ),
+            }
+          : {}),
         ...(validSplit ? { vegGuests, nonVegGuests } : {}),
         ...(extraSessions.length > 0 ? { extraSessions } : {}),
       },
@@ -294,6 +339,8 @@ function decodeTokenToSelection(
               )
             )
           : {},
+      ...(functions ? { functions } : {}),
+      ...(typeof parsed.afn === 'string' && parsed.afn ? { activeFunctionId: parsed.afn } : {}),
     };
   } catch {
     return null;
@@ -335,6 +382,21 @@ export function encodeSelectionToken(selection: SelectionState): string {
   if (Object.keys(activeUnits).length > 0) payload.u = activeUnits;
   if (selection.context.extraSessions && selection.context.extraSessions.length > 0) {
     payload.es = selection.context.extraSessions.slice(0, 5);
+  }
+  if (selection.context.eventDays && selection.context.eventDays > 1) {
+    payload.ed = selection.context.eventDays;
+  }
+  if (selection.context.selectedThemeSwatch) {
+    payload.ts = selection.context.selectedThemeSwatch;
+  }
+  if (selection.context.customFieldValues && Object.keys(selection.context.customFieldValues).length > 0) {
+    payload.cfv = selection.context.customFieldValues;
+  }
+  if (selection.functions && selection.functions.length > 0) {
+    payload.fn = selection.functions.slice(0, 6);
+  }
+  if (selection.activeFunctionId) {
+    payload.afn = selection.activeFunctionId;
   }
 
   return toBase64Url(JSON.stringify(payload));

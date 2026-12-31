@@ -18,8 +18,10 @@ import {
 } from 'firebase/firestore';
 import { DEFAULT_CATERER_CONFIG } from '../data/catererConfig';
 import type {
+  BookingTermsConfig,
   BusinessType,
   CatererBusiness,
+  ClientReview,
   CustomerFormConfig,
   CustomerFormFieldConfig,
   CustomerInfoField,
@@ -28,6 +30,8 @@ import type {
   ManagePermissions,
   OnboardingRequest,
   PackageDefinition,
+  ThemeSwatchOption,
+  TrustStat,
 } from '../types/menuslip';
 import {
   db,
@@ -618,6 +622,8 @@ function normalizePackagesForSave(
       Number.isFinite(parsedNonVegAddOn) && parsedNonVegAddOn > 0
         ? Math.min(5000, Math.round(parsedNonVegAddOn))
         : 0;
+    const capacityHint =
+      typeof pkg.capacityHint === 'string' ? pkg.capacityHint.trim().slice(0, 60) : '';
 
     return {
       ...pkg,
@@ -658,6 +664,7 @@ function normalizePackagesForSave(
       exclusions: (pkg.exclusions ?? []).map((l) => l.trim()).filter(Boolean),
       ...(cleanFixed.length > 0 ? { fixedItems: cleanFixed } : {}),
       ...(safeNonVegAddOn > 0 ? { nonVegRateAddOn: safeNonVegAddOn } : {}),
+      ...(capacityHint ? { capacityHint } : {}),
     };
   });
 
@@ -695,6 +702,7 @@ function normalizeBulkItemsForSave(
           : '';
       const customInputLabel = (item.customInputLabel ?? '').trim().slice(0, 60);
       const customInputPlaceholder = (item.customInputPlaceholder ?? '').trim().slice(0, 80);
+      const capacityHint = (item.capacityHint ?? '').trim().slice(0, 60);
       const variants = Array.isArray(item.variants)
         ? item.variants
             .filter((v) => v && typeof v.label === 'string' && v.label.trim())
@@ -731,6 +739,7 @@ function normalizeBulkItemsForSave(
         ...(imageUrl ? { imageUrl } : {}),
         ...(customInputLabel ? { customInputLabel } : {}),
         ...(customInputPlaceholder ? { customInputPlaceholder } : {}),
+        ...(capacityHint ? { capacityHint } : {}),
       };
     });
 }
@@ -845,6 +854,83 @@ function sanitizeManagePermissions(raw: unknown): ManagePermissions | undefined 
     allowTheme: obj.allowTheme !== false,
     allowGallery: obj.allowGallery !== false,
     allowStaffShare: obj.allowStaffShare !== false,
+    allowMultiFunctionMenus: Boolean(obj.allowMultiFunctionMenus),
+    allowTrustProof: Boolean(obj.allowTrustProof),
+    allowPackageCompare: Boolean(obj.allowPackageCompare),
+    allowEventDays: Boolean(obj.allowEventDays),
+    allowThemeSwatches: Boolean(obj.allowThemeSwatches),
+    allowBookingTerms: Boolean(obj.allowBookingTerms),
+    allowAdvanceUpi: Boolean(obj.allowAdvanceUpi),
+  };
+}
+
+function sanitizeSafeExternalUrl(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  const trimmed = raw.trim().slice(0, 500);
+  if (!trimmed) return '';
+  return /^https?:\/\/.+/i.test(trimmed) ? trimmed : '';
+}
+
+function sanitizeTrustStats(raw: unknown): TrustStat[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((s): s is Record<string, unknown> => Boolean(s) && typeof s === 'object')
+    .slice(0, 6)
+    .map((s) => ({
+      value: typeof s.value === 'string' ? s.value.trim().slice(0, 24) : '',
+      label: typeof s.label === 'string' ? s.label.trim().slice(0, 40) : '',
+    }))
+    .filter((s) => s.value && s.label);
+}
+
+function sanitizeClientReviews(raw: unknown): ClientReview[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((r): r is Record<string, unknown> => Boolean(r) && typeof r === 'object')
+    .slice(0, 10)
+    .map((r, idx) => ({
+      id: typeof r.id === 'string' && r.id.trim() ? r.id.trim().slice(0, 32) : `rev-${idx + 1}`,
+      author: typeof r.author === 'string' ? r.author.trim().slice(0, 50) : '',
+      eventTag: typeof r.eventTag === 'string' ? r.eventTag.trim().slice(0, 50) : '',
+      rating: Math.max(1, Math.min(5, Math.round(Number(r.rating) || 5))),
+      quote: typeof r.quote === 'string' ? r.quote.trim().slice(0, 240) : '',
+    }))
+    .filter((r) => r.author && r.quote);
+}
+
+function sanitizeThemeSwatches(raw: unknown): ThemeSwatchOption[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((s): s is Record<string, unknown> => Boolean(s) && typeof s === 'object')
+    .slice(0, 16)
+    .map((s, idx) => {
+      const pHex = typeof s.primaryHex === 'string' && /^#[0-9A-Fa-f]{6}$/.test(s.primaryHex.trim())
+        ? s.primaryHex.trim()
+        : '#D4AF37';
+      const secHex = typeof s.secondaryHex === 'string' && /^#[0-9A-Fa-f]{6}$/.test(s.secondaryHex.trim())
+        ? s.secondaryHex.trim()
+        : '';
+      const photoUrl = typeof s.photoUrl === 'string' && isSafeImageSrc(s.photoUrl) ? s.photoUrl.trim().slice(0, 2048) : '';
+      return {
+        id: typeof s.id === 'string' && s.id.trim() ? s.id.trim().slice(0, 32) : `sw-${idx + 1}`,
+        label: typeof s.label === 'string' ? s.label.trim().slice(0, 48) : '',
+        primaryHex: pHex,
+        ...(secHex ? { secondaryHex: secHex } : {}),
+        ...(photoUrl ? { photoUrl } : {}),
+      };
+    })
+    .filter((s) => s.label);
+}
+
+function sanitizeBookingTerms(raw: unknown): BookingTermsConfig | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const obj = raw as Record<string, unknown>;
+  const included = typeof obj.included === 'string' ? obj.included.trim().slice(0, 240) : '';
+  const excluded = typeof obj.excluded === 'string' ? obj.excluded.trim().slice(0, 240) : '';
+  if (!included && !excluded) return undefined;
+  return {
+    ...(included ? { included } : {}),
+    ...(excluded ? { excluded } : {}),
   };
 }
 
@@ -1014,6 +1100,31 @@ function sanitizeBusinessForFirestore(biz: CatererBusiness) {
     ...(sanitizeManagePermissions(biz.managePermissions)
       ? { managePermissions: sanitizeManagePermissions(biz.managePermissions) }
       : {}),
+    enableMultiFunctionMenus: Boolean(biz.enableMultiFunctionMenus),
+    enableTrustProof: Boolean(biz.enableTrustProof),
+    googleMapsUrl: sanitizeSafeExternalUrl(biz.googleMapsUrl),
+    videoReelUrl: sanitizeSafeExternalUrl(biz.videoReelUrl),
+    videoReelLabel: (biz.videoReelLabel ?? '').trim().slice(0, 60),
+    trustStats: sanitizeTrustStats(biz.trustStats),
+    clientReviews: sanitizeClientReviews(biz.clientReviews),
+    showPackageInclusionsInline: Boolean(biz.showPackageInclusionsInline),
+    enablePackageCompare: Boolean(biz.enablePackageCompare),
+    enableHindiPdf: Boolean(biz.enableHindiPdf),
+    enableEventDaysMultiplier: Boolean(biz.enableEventDaysMultiplier),
+    enableThemeSwatches: Boolean(biz.enableThemeSwatches),
+    themeSwatches: sanitizeThemeSwatches(biz.themeSwatches),
+    showBookingTerms: Boolean(biz.showBookingTerms),
+    ...(sanitizeBookingTerms(biz.bookingTerms)
+      ? { bookingTerms: sanitizeBookingTerms(biz.bookingTerms) }
+      : {}),
+    enableBookingConfirmation: Boolean(biz.enableBookingConfirmation),
+    confirmationNote: (biz.confirmationNote ?? '').trim().slice(0, 300),
+    responseSlaLabel: (biz.responseSlaLabel ?? '').trim().slice(0, 80),
+    enableAdvanceUpi: Boolean(biz.enableAdvanceUpi),
+    upiId: (biz.upiId ?? '').trim().slice(0, 100),
+    upiPayeeName: (biz.upiPayeeName ?? '').trim().slice(0, 80),
+    upiTokenLabel: (biz.upiTokenLabel ?? '').trim().slice(0, 80),
+    upiQrUrl: typeof biz.upiQrUrl === 'string' && isSafeImageSrc(biz.upiQrUrl) ? biz.upiQrUrl.trim().slice(0, 28_000) : '',
     isPureVeg: Boolean(biz.isPureVeg),
     dietOptionLabel: (biz.dietOptionLabel ?? '').trim().slice(0, 32),
     defaultGuestCount: sanitizeDefaultGuestCount(biz.defaultGuestCount),
@@ -1038,7 +1149,12 @@ const ALLOWED_CATERER_DOC_KEYS = new Set([
   'customAccent', 'isPublished', 'gallery', 'galleryCount', 'packages', 'dishes',
   'addOns', 'catalogType', 'allowSplitDietGuests', 'allowMultiSession', 'enablePdfSlip',
   'isPureVeg', 'dietOptionLabel', 'defaultGuestCount', 'lockMinGuests',
-  'slipLanguage', 'slipSections', 'bulkItems', 'sheetWebhookUrl', 'customInfoFields', 'customerFormConfig', 'managePermissions', 'enableDishImages', 'sectionImages', 'ownerId', 'createdAt', 'updatedAt',
+  'slipLanguage', 'slipSections', 'bulkItems', 'sheetWebhookUrl', 'customInfoFields', 'customerFormConfig', 'managePermissions',
+  'enableMultiFunctionMenus', 'enableTrustProof', 'googleMapsUrl', 'videoReelUrl', 'videoReelLabel', 'trustStats', 'clientReviews',
+  'showPackageInclusionsInline', 'enablePackageCompare', 'enableHindiPdf', 'enableEventDaysMultiplier', 'enableThemeSwatches',
+  'themeSwatches', 'showBookingTerms', 'bookingTerms', 'enableBookingConfirmation', 'confirmationNote', 'responseSlaLabel',
+  'enableAdvanceUpi', 'upiId', 'upiPayeeName', 'upiTokenLabel', 'upiQrUrl',
+  'enableDishImages', 'sectionImages', 'ownerId', 'createdAt', 'updatedAt',
 ]);
 
 async function diagnosePermissionDeniedOnSave(
@@ -1193,6 +1309,34 @@ function normalizeLoadedBusiness(id: string, raw: CatererBusiness): CatererBusin
     ...(sanitizeManagePermissions(raw.managePermissions)
       ? { managePermissions: sanitizeManagePermissions(raw.managePermissions) }
       : {}),
+    enableMultiFunctionMenus: Boolean(raw.enableMultiFunctionMenus),
+    enableTrustProof: Boolean(raw.enableTrustProof),
+    googleMapsUrl: sanitizeSafeExternalUrl(raw.googleMapsUrl),
+    videoReelUrl: sanitizeSafeExternalUrl(raw.videoReelUrl),
+    videoReelLabel:
+      typeof raw.videoReelLabel === 'string' ? raw.videoReelLabel.trim().slice(0, 60) : '',
+    trustStats: sanitizeTrustStats(raw.trustStats),
+    clientReviews: sanitizeClientReviews(raw.clientReviews),
+    showPackageInclusionsInline: Boolean(raw.showPackageInclusionsInline),
+    enablePackageCompare: Boolean(raw.enablePackageCompare),
+    enableHindiPdf: Boolean(raw.enableHindiPdf),
+    enableEventDaysMultiplier: Boolean(raw.enableEventDaysMultiplier),
+    enableThemeSwatches: Boolean(raw.enableThemeSwatches),
+    themeSwatches: sanitizeThemeSwatches(raw.themeSwatches),
+    showBookingTerms: Boolean(raw.showBookingTerms),
+    ...(sanitizeBookingTerms(raw.bookingTerms)
+      ? { bookingTerms: sanitizeBookingTerms(raw.bookingTerms) }
+      : {}),
+    enableBookingConfirmation: Boolean(raw.enableBookingConfirmation),
+    confirmationNote:
+      typeof raw.confirmationNote === 'string' ? raw.confirmationNote.trim().slice(0, 300) : '',
+    responseSlaLabel:
+      typeof raw.responseSlaLabel === 'string' ? raw.responseSlaLabel.trim().slice(0, 80) : '',
+    enableAdvanceUpi: Boolean(raw.enableAdvanceUpi),
+    upiId: typeof raw.upiId === 'string' ? raw.upiId.trim().slice(0, 100) : '',
+    upiPayeeName: typeof raw.upiPayeeName === 'string' ? raw.upiPayeeName.trim().slice(0, 80) : '',
+    upiTokenLabel: typeof raw.upiTokenLabel === 'string' ? raw.upiTokenLabel.trim().slice(0, 80) : '',
+    upiQrUrl: typeof raw.upiQrUrl === 'string' && isSafeImageSrc(raw.upiQrUrl) ? raw.upiQrUrl.trim().slice(0, 28_000) : '',
     isPureVeg: Boolean(raw.isPureVeg),
     dietOptionLabel:
       typeof raw.dietOptionLabel === 'string'
@@ -1419,6 +1563,87 @@ export async function listBusinessesPageForAdmin(
   }
 }
 
+function buildEditableMenuFields(
+  menuPayload: ReturnType<typeof sanitizeBusinessForFirestore>,
+  galleryCount: number
+) {
+  return {
+    brandName: menuPayload.brandName,
+    city: menuPayload.city,
+    brandLogoUrl: menuPayload.brandLogoUrl,
+    headerBrandDisplay: menuPayload.headerBrandDisplay,
+    headerLogoSize: menuPayload.headerLogoSize,
+    headerTagline: menuPayload.headerTagline,
+    headerLinksStyle: menuPayload.headerLinksStyle,
+    headerCustomButtons: menuPayload.headerCustomButtons,
+    headerCredentials: menuPayload.headerCredentials,
+    serviceWindowNote: menuPayload.serviceWindowNote,
+    whatsappNumber: menuPayload.whatsappNumber,
+    displayPhone: menuPayload.displayPhone,
+    sheetWebhookUrl: menuPayload.sheetWebhookUrl,
+    operatingMode: menuPayload.operatingMode,
+    rangeVariance: menuPayload.rangeVariance,
+    taxInclusive: menuPayload.taxInclusive,
+    taxRate: menuPayload.taxRate,
+    dishBoundaryMode: menuPayload.dishBoundaryMode,
+    disclaimer: menuPayload.disclaimer,
+    themePreset: menuPayload.themePreset,
+    customAccent: menuPayload.customAccent,
+    businessType: menuPayload.businessType,
+    headerBannerUrl: menuPayload.headerBannerUrl,
+    catalogType: menuPayload.catalogType,
+    allowSplitDietGuests: menuPayload.allowSplitDietGuests,
+    allowMultiSession: menuPayload.allowMultiSession,
+    enablePdfSlip: menuPayload.enablePdfSlip,
+    enableDishImages: menuPayload.enableDishImages,
+    sectionImages: menuPayload.sectionImages,
+    customInfoFields: menuPayload.customInfoFields,
+    ...(menuPayload.customerFormConfig
+      ? { customerFormConfig: menuPayload.customerFormConfig }
+      : {}),
+    ...(menuPayload.managePermissions
+      ? { managePermissions: menuPayload.managePermissions }
+      : {}),
+    enableMultiFunctionMenus: Boolean(menuPayload.enableMultiFunctionMenus),
+    enableTrustProof: Boolean(menuPayload.enableTrustProof),
+    googleMapsUrl: menuPayload.googleMapsUrl ?? '',
+    videoReelUrl: menuPayload.videoReelUrl ?? '',
+    videoReelLabel: menuPayload.videoReelLabel ?? '',
+    trustStats: menuPayload.trustStats ?? [],
+    clientReviews: menuPayload.clientReviews ?? [],
+    showPackageInclusionsInline: Boolean(menuPayload.showPackageInclusionsInline),
+    enablePackageCompare: Boolean(menuPayload.enablePackageCompare),
+    enableHindiPdf: Boolean(menuPayload.enableHindiPdf),
+    enableEventDaysMultiplier: Boolean(menuPayload.enableEventDaysMultiplier),
+    enableThemeSwatches: Boolean(menuPayload.enableThemeSwatches),
+    themeSwatches: menuPayload.themeSwatches ?? [],
+    showBookingTerms: Boolean(menuPayload.showBookingTerms),
+    ...(menuPayload.bookingTerms ? { bookingTerms: menuPayload.bookingTerms } : {}),
+    enableBookingConfirmation: Boolean(menuPayload.enableBookingConfirmation),
+    confirmationNote: menuPayload.confirmationNote ?? '',
+    responseSlaLabel: menuPayload.responseSlaLabel ?? '',
+    enableAdvanceUpi: Boolean(menuPayload.enableAdvanceUpi),
+    upiId: menuPayload.upiId ?? '',
+    upiPayeeName: menuPayload.upiPayeeName ?? '',
+    upiTokenLabel: menuPayload.upiTokenLabel ?? '',
+    upiQrUrl: menuPayload.upiQrUrl ?? '',
+    isPureVeg: menuPayload.isPureVeg,
+    dietOptionLabel: menuPayload.dietOptionLabel,
+    defaultGuestCount: menuPayload.defaultGuestCount,
+    lockMinGuests: menuPayload.lockMinGuests,
+    slipLanguage: menuPayload.slipLanguage,
+    slipSections: menuPayload.slipSections,
+    bulkItems: menuPayload.bulkItems,
+    isPublished: menuPayload.isPublished,
+    gallery: [],
+    galleryCount,
+    packages: menuPayload.packages,
+    dishes: menuPayload.dishes,
+    addOns: menuPayload.addOns,
+    updatedAt: serverTimestamp(),
+  };
+}
+
 export async function saveBusinessForAdmin(
   biz: CatererBusiness,
   user: User
@@ -1469,58 +1694,7 @@ export async function saveBusinessForAdmin(
     activePath = docPath;
     if (existingSnap.exists()) {
       activeOp = OperationType.UPDATE;
-      await updateDoc(docRef, {
-        brandName: menuPayload.brandName,
-        city: menuPayload.city,
-        brandLogoUrl: menuPayload.brandLogoUrl,
-        headerBrandDisplay: menuPayload.headerBrandDisplay,
-        headerLogoSize: menuPayload.headerLogoSize,
-        headerTagline: menuPayload.headerTagline,
-        headerLinksStyle: menuPayload.headerLinksStyle,
-        headerCustomButtons: menuPayload.headerCustomButtons,
-        headerCredentials: menuPayload.headerCredentials,
-        serviceWindowNote: menuPayload.serviceWindowNote,
-        whatsappNumber: menuPayload.whatsappNumber,
-        displayPhone: menuPayload.displayPhone,
-        sheetWebhookUrl: menuPayload.sheetWebhookUrl,
-        operatingMode: menuPayload.operatingMode,
-        rangeVariance: menuPayload.rangeVariance,
-        taxInclusive: menuPayload.taxInclusive,
-        taxRate: menuPayload.taxRate,
-        dishBoundaryMode: menuPayload.dishBoundaryMode,
-        disclaimer: menuPayload.disclaimer,
-        themePreset: menuPayload.themePreset,
-        customAccent: menuPayload.customAccent,
-        businessType: menuPayload.businessType,
-        headerBannerUrl: menuPayload.headerBannerUrl,
-        catalogType: menuPayload.catalogType,
-        allowSplitDietGuests: menuPayload.allowSplitDietGuests,
-        allowMultiSession: menuPayload.allowMultiSession,
-        enablePdfSlip: menuPayload.enablePdfSlip,
-        enableDishImages: menuPayload.enableDishImages,
-        sectionImages: menuPayload.sectionImages,
-        customInfoFields: menuPayload.customInfoFields,
-        ...(menuPayload.customerFormConfig
-          ? { customerFormConfig: menuPayload.customerFormConfig }
-          : {}),
-        ...(menuPayload.managePermissions
-          ? { managePermissions: menuPayload.managePermissions }
-          : {}),
-        isPureVeg: menuPayload.isPureVeg,
-        dietOptionLabel: menuPayload.dietOptionLabel,
-        defaultGuestCount: menuPayload.defaultGuestCount,
-        lockMinGuests: menuPayload.lockMinGuests,
-        slipLanguage: menuPayload.slipLanguage,
-        slipSections: menuPayload.slipSections,
-        bulkItems: menuPayload.bulkItems,
-        isPublished: menuPayload.isPublished,
-        gallery: [],
-        galleryCount: photos.length,
-        packages: menuPayload.packages,
-        dishes: menuPayload.dishes,
-        addOns: menuPayload.addOns,
-        updatedAt: serverTimestamp(),
-      });
+      await updateDoc(docRef, buildEditableMenuFields(menuPayload, photos.length));
     } else {
       activeOp = OperationType.CREATE;
       await setDoc(docRef, {
@@ -2006,58 +2180,7 @@ export async function saveBusinessForManager(
   try {
     activePath = docPath;
     activeOp = OperationType.UPDATE;
-    await updateDoc(docRef, {
-      brandName: menuPayload.brandName,
-      city: menuPayload.city,
-      brandLogoUrl: menuPayload.brandLogoUrl,
-      headerBrandDisplay: menuPayload.headerBrandDisplay,
-      headerLogoSize: menuPayload.headerLogoSize,
-      headerTagline: menuPayload.headerTagline,
-      headerLinksStyle: menuPayload.headerLinksStyle,
-      headerCustomButtons: menuPayload.headerCustomButtons,
-      headerCredentials: menuPayload.headerCredentials,
-      serviceWindowNote: menuPayload.serviceWindowNote,
-      whatsappNumber: menuPayload.whatsappNumber,
-      displayPhone: menuPayload.displayPhone,
-      sheetWebhookUrl: menuPayload.sheetWebhookUrl,
-      operatingMode: menuPayload.operatingMode,
-      rangeVariance: menuPayload.rangeVariance,
-      taxInclusive: menuPayload.taxInclusive,
-      taxRate: menuPayload.taxRate,
-      dishBoundaryMode: menuPayload.dishBoundaryMode,
-      disclaimer: menuPayload.disclaimer,
-      themePreset: menuPayload.themePreset,
-      customAccent: menuPayload.customAccent,
-      businessType: menuPayload.businessType,
-      headerBannerUrl: menuPayload.headerBannerUrl,
-      catalogType: menuPayload.catalogType,
-      allowSplitDietGuests: menuPayload.allowSplitDietGuests,
-      allowMultiSession: menuPayload.allowMultiSession,
-      enablePdfSlip: menuPayload.enablePdfSlip,
-      enableDishImages: menuPayload.enableDishImages,
-      sectionImages: menuPayload.sectionImages,
-      customInfoFields: menuPayload.customInfoFields,
-      ...(menuPayload.customerFormConfig
-        ? { customerFormConfig: menuPayload.customerFormConfig }
-        : {}),
-      ...(menuPayload.managePermissions
-        ? { managePermissions: menuPayload.managePermissions }
-        : {}),
-      isPureVeg: menuPayload.isPureVeg,
-      dietOptionLabel: menuPayload.dietOptionLabel,
-      defaultGuestCount: menuPayload.defaultGuestCount,
-      lockMinGuests: menuPayload.lockMinGuests,
-      slipLanguage: menuPayload.slipLanguage,
-      slipSections: menuPayload.slipSections,
-      bulkItems: menuPayload.bulkItems,
-      isPublished: menuPayload.isPublished,
-      gallery: [],
-      galleryCount: photos.length,
-      packages: menuPayload.packages,
-      dishes: menuPayload.dishes,
-      addOns: menuPayload.addOns,
-      updatedAt: serverTimestamp(),
-    });
+    await updateDoc(docRef, buildEditableMenuFields(menuPayload, photos.length));
 
     if (logoSplit.mediaLogoSrc !== null && logoSplit.mediaLogoSrc !== '') {
       activePath = logoMediaPath;

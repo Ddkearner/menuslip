@@ -5,7 +5,11 @@ import type {
   MenuSlipSubmission,
   SelectionState,
 } from '../types/menuslip';
-import { formatINR, formatQty } from './calculator';
+import {
+  computeMultiFunctionGrandTotal,
+  formatINR,
+  formatQty,
+} from './calculator';
 import { extractLegacyCustomFields, resolveCustomerFormConfig } from './customerForm';
 import { isUnlimitedSlotLimit, resolveDietOptionLabel } from './slipSections';
 import { configHasNonVegOrEgg } from './urlState';
@@ -122,6 +126,16 @@ export function buildStructuredSummary(
   if (selection.context.notes?.trim()) {
     detailLines.push(`${isHindi ? 'नोट' : 'Note'}: ${selection.context.notes.trim()}`);
   }
+  if (config.enableEventDaysMultiplier && (selection.context.eventDays ?? 1) > 1) {
+    detailLines.push(
+      `${isHindi ? 'दिन' : 'Duration'}: ${selection.context.eventDays} ${isHindi ? 'दिन' : 'Days'}`
+    );
+  }
+  if (selection.context.selectedThemeSwatch) {
+    detailLines.push(
+      `${isHindi ? 'थीम / रंग' : 'Colour Theme'}: ${selection.context.selectedThemeSwatch}`
+    );
+  }
   const customFields = extractLegacyCustomFields(resolveCustomerFormConfig(config).fields);
   const customValues = selection.context.customFieldValues ?? {};
   for (const field of customFields) {
@@ -152,8 +166,45 @@ export function buildStructuredSummary(
     }
   }
 
-  // 2. Selected items (bulk/direct) OR package + chosen dishes (skip empty slots)
-  if (estimate.bulkOrderMode) {
+  // 2. Selected items (multi-function OR bulk/direct OR single package)
+  const multi = computeMultiFunctionGrandTotal(config, selection);
+  if (multi.entries.length > 1) {
+    for (const { fn, estimate: fnEst } of multi.entries) {
+      lines.push('');
+      const metaParts = [
+        fn.date ? formatEventDate(fn.date) : '',
+        fn.mealSlot || '',
+        showGuests ? `${fnEst.enteredGuests} ${isHindi ? 'मेहमान' : 'guests'}` : '',
+      ].filter(Boolean);
+      lines.push(
+        `*=== ${fn.label}${metaParts.length > 0 ? ` (${metaParts.join(' · ')})` : ''} ===*`
+      );
+      if (fnEst.bulkOrderMode) {
+        for (const entry of fnEst.selectedBulkItems ?? []) {
+          const customSpec = (selection.context.customFieldValues?.[`item:${entry.item.id}`] ?? '').trim();
+          lines.push(
+            `- ${entry.item.name}${entry.variantLabel ? ` (${entry.variantLabel})` : ''}${customSpec ? ` [${customSpec}]` : ''} × ${formatQty(entry.quantity)}`
+          );
+        }
+      } else {
+        for (const slot of fnEst.slotBreakdowns.filter((s) => s.selectedDishes.length > 0)) {
+          lines.push(`*${slot.label}:* ${slot.selectedDishes.map((d) => d.name).join(', ')}`);
+        }
+      }
+      if (config.operatingMode === 'A' && fnEst.exactTotal > 0) {
+        lines.push(`Subtotal: ${formatINR(fnEst.exactTotal)}`);
+      }
+    }
+    if (config.operatingMode === 'A' && multi.grandExactTotal > 0) {
+      lines.push('');
+      lines.push(`*Grand Total (${multi.entries.length} functions):* ${formatINR(multi.grandExactTotal)}`);
+    } else if (config.operatingMode === 'C' && multi.grandRangeHigh > 0) {
+      lines.push('');
+      lines.push(
+        `*Combined Estimate:* ${formatINR(multi.grandRangeLow)} – ${formatINR(multi.grandRangeHigh)}`
+      );
+    }
+  } else if (estimate.bulkOrderMode) {
     const items = estimate.selectedBulkItems ?? [];
     lines.push('');
     if (items.length === 0) {

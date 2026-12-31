@@ -45,6 +45,7 @@ import { SectionCustomizerCard } from './SectionCustomizerCard';
 import { CustomInfoFieldsEditor } from './CustomInfoFieldsEditor';
 import { DishImporterModal } from './DishImporterModal';
 import { ImageImporterModal } from './ImageImporterModal';
+import { OptionalModulesEditor } from './OptionalModulesEditor';
 import { TentCatalogImporterModal } from './TentCatalogImporterModal';
 import { UnifiedImageInput } from '../UnifiedImageInput';
 
@@ -1589,6 +1590,13 @@ export function BusinessEditor({
                       { key: 'allowTheme', label: 'Theme & Colors' },
                       { key: 'allowGallery', label: 'Photos / Gallery' },
                       { key: 'allowStaffShare', label: 'Share Pre-filled Link' },
+                      { key: 'allowMultiFunctionMenus', label: 'Multi-Function Menus' },
+                      { key: 'allowTrustProof', label: 'Trust Proof, Maps & Reviews' },
+                      { key: 'allowPackageCompare', label: 'Compare & Inline Inclusions' },
+                      { key: 'allowEventDays', label: 'Event Days Multiplier' },
+                      { key: 'allowThemeSwatches', label: 'Colour / Decor Swatches' },
+                      { key: 'allowBookingTerms', label: 'Booking Terms Banner' },
+                      { key: 'allowAdvanceUpi', label: 'Advance UPI Token / QR' },
                     ] as const
                   ).map((item) => {
                     const resolvedPerms = resolveManagePermissions(business.managePermissions);
@@ -1618,6 +1626,14 @@ export function BusinessEditor({
                   })}
                 </div>
               </div>
+            )}
+
+            {!portalMode && (
+              <OptionalModulesEditor
+                business={business}
+                onChange={onChange}
+                isAdmin
+              />
             )}
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -1892,6 +1908,24 @@ export function BusinessEditor({
                           updatePackage(activePkgIndex, (p) => ({
                             ...p,
                             serviceDuration: e.target.value,
+                          }))
+                        }
+                        className="mt-1 h-[38px] w-full rounded-[9px] border border-[#e0e0e0] px-3 text-[14px]"
+                      />
+                    </div>
+                    <div className="col-span-2">
+                      <label className="block text-[12px] text-[#7a7a7a]">
+                        Capacity / Ideal Guest Fit Hint (optional)
+                      </label>
+                      <input
+                        type="text"
+                        maxLength={60}
+                        placeholder="e.g. Ideal for 100–300 guests"
+                        value={activePkg.capacityHint ?? ''}
+                        onChange={(e) =>
+                          updatePackage(activePkgIndex, (p) => ({
+                            ...p,
+                            capacityHint: e.target.value || undefined,
                           }))
                         }
                         className="mt-1 h-[38px] w-full rounded-[9px] border border-[#e0e0e0] px-3 text-[14px]"
@@ -2722,7 +2756,19 @@ export function BusinessEditor({
                                         servesHint: e.target.value || undefined,
                                       })
                                     }
-                                    className="h-[34px] w-[160px] rounded-[8px] border border-[#e0e0e0] bg-white px-2.5 text-[13px]"
+                                    className="h-[34px] w-[140px] rounded-[8px] border border-[#e0e0e0] bg-white px-2.5 text-[13px]"
+                                  />
+                                  <input
+                                    type="text"
+                                    maxLength={60}
+                                    placeholder="Capacity fit (e.g. 200 guests)"
+                                    value={item.capacityHint ?? ''}
+                                    onChange={(e) =>
+                                      updateThisBulk({
+                                        capacityHint: e.target.value || undefined,
+                                      })
+                                    }
+                                    className="h-[34px] w-[180px] rounded-[8px] border border-[#e0e0e0] bg-white px-2.5 text-[13px]"
                                   />
                                 </div>
                                 <button

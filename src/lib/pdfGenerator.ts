@@ -1,6 +1,83 @@
 import { jsPDF } from 'jspdf';
 import type { MenuSlipSubmission } from '../types/menuslip';
 
+const DEVANAGARI_RE = /[\u0900-\u097F]/;
+
+async function ensureDevanagariFont(): Promise<void> {
+  if (typeof document === 'undefined') return;
+  if (!document.head.querySelector('link[data-menuslip-devanagari="1"]')) {
+    const link = document.createElement('link');
+    link.rel = 'stylesheet';
+    link.href = 'https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;600;700&display=swap';
+    link.setAttribute('data-menuslip-devanagari', '1');
+    document.head.appendChild(link);
+  }
+  try {
+    await Promise.race([
+      document.fonts?.load('600 16px "Noto Sans Devanagari"'),
+      new Promise((r) => setTimeout(r, 1500)),
+    ]);
+  } catch {
+    // Fallback cleanly to OS Devanagari font
+  }
+}
+
+function drawSmartText(
+  doc: jsPDF,
+  text: string,
+  x: number,
+  y: number,
+  opts: {
+    fontSize?: number;
+    bold?: boolean;
+    color?: string;
+    align?: 'left' | 'center' | 'right';
+    maxWidthMm?: number;
+    allowUnicode?: boolean;
+  } = {}
+): void {
+  const clean = (text ?? '').toString();
+  if (!clean) return;
+  const fontSizePt = opts.fontSize ?? 10;
+  const needsCanvasUnicode = Boolean(opts.allowUnicode && DEVANAGARI_RE.test(clean));
+
+  if (!needsCanvasUnicode) {
+    doc.text(clean, x, y, opts.align ? { align: opts.align } : undefined);
+    return;
+  }
+
+  try {
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      doc.text(clean, x, y);
+      return;
+    }
+    const pxPerPt = 3.2;
+    const fontPx = Math.round(fontSizePt * pxPerPt);
+    const weight = opts.bold ? '700' : '400';
+    const fontStr = `${weight} ${fontPx}px "Noto Sans Devanagari", "Nirmala UI", "Mangal", sans-serif`;
+    ctx.font = fontStr;
+    const measured = Math.ceil(ctx.measureText(clean).width);
+    const maxPx = opts.maxWidthMm ? Math.round(opts.maxWidthMm * 9) : measured + 20;
+    canvas.width = Math.max(20, Math.min(measured + 16, maxPx + 16));
+    canvas.height = Math.round(fontPx * 1.45);
+    ctx.font = fontStr;
+    ctx.fillStyle = opts.color || '#1E293B';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(clean, 2, canvas.height / 2, canvas.width - 4);
+    const dataUrl = canvas.toDataURL('image/png');
+    const widthMm = canvas.width / 9;
+    const heightMm = canvas.height / 9;
+    let drawX = x;
+    if (opts.align === 'center') drawX = x - widthMm / 2;
+    else if (opts.align === 'right') drawX = x - widthMm;
+    doc.addImage(dataUrl, 'PNG', drawX, y - heightMm * 0.72, widthMm, heightMm);
+  } catch {
+    doc.text(clean, x, y);
+  }
+}
+
 async function loadImageAsDataUrl(
   src: string,
   timeoutMs = 3500
@@ -87,6 +164,13 @@ function drawPageFrame(doc: jsPDF) {
 export async function generateBrandedMenuPdf(
   submission: MenuSlipSubmission
 ): Promise<void> {
+  const hasHindiText =
+    Boolean(submission.enableHindiPdf) ||
+    DEVANAGARI_RE.test(JSON.stringify(submission));
+  if (hasHindiText) {
+    await ensureDevanagariFont();
+  }
+
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();
@@ -165,10 +249,18 @@ export async function generateBrandedMenuPdf(
       `${submission.eventDate}${submission.mealSlot ? ` (${submission.mealSlot})` : ''}`,
     ],
     ['Guests', submission.guestsText],
-    ['Diet Preference', submission.dietLabel],
+    ...(submission.businessType !== 'tent-decor'
+      ? [['Diet Preference', submission.dietLabel] as [string, string]]
+      : []),
     ['Package / Mode', submission.packageName],
     ['Estimate', submission.estimateText],
   ];
+  if (submission.eventDays && submission.eventDays > 1) {
+    summaryRows.push(['Duration', `${submission.eventDays} Days`]);
+  }
+  if (submission.selectedThemeSwatch) {
+    summaryRows.push(['Colour / Theme', submission.selectedThemeSwatch]);
+  }
   if (submission.locality) {
     summaryRows.splice(2, 0, ['Venue / Location', submission.locality]);
   }
@@ -195,7 +287,13 @@ export async function generateBrandedMenuPdf(
     doc.setFontSize(9.5);
     doc.setTextColor(15, 23, 42);
     const clippedVal = doc.splitTextToSize(val || '-', colWidth)[0] || '-';
-    doc.text(clippedVal, cellX, cellY + 4);
+    drawSmartText(doc, clippedVal, cellX, cellY + 4, {
+      fontSize: 9.5,
+      bold: true,
+      color: '#0F172A',
+      maxWidthMm: colWidth,
+      allowUnicode: hasHindiText,
+    });
   });
 
   y += boxHeight + 7;
@@ -248,6 +346,30 @@ export async function generateBrandedMenuPdf(
       }
     }
   }
+  for (const fn of submission.functionPlans ?? []) {
+    for (const cat of fn.categories) {
+      for (const dish of cat.dishes) {
+        if (dish.imageUrl && !dishImagesMap.has(dish.imageUrl)) {
+          const url = dish.imageUrl;
+          imageJobs.push(
+            loadImageAsDataUrl(url, 2500).then((res) => {
+              if (res) dishImagesMap.set(url, res.dataUrl);
+            })
+          );
+        }
+      }
+    }
+    for (const bItem of fn.bulkItems) {
+      if (bItem.imageUrl && !dishImagesMap.has(bItem.imageUrl)) {
+        const url = bItem.imageUrl;
+        imageJobs.push(
+          loadImageAsDataUrl(url, 2500).then((res) => {
+            if (res) dishImagesMap.set(url, res.dataUrl);
+          })
+        );
+      }
+    }
+  }
   for (const bItem of submission.bulkItems) {
     if (bItem.imageUrl && !dishImagesMap.has(bItem.imageUrl)) {
       const url = bItem.imageUrl;
@@ -262,48 +384,97 @@ export async function generateBrandedMenuPdf(
     await Promise.all(imageJobs);
   }
 
-  // Menu Categories & Dishes (English)
-  for (const cat of submission.categories) {
-    ensureSpace(14);
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(12);
-    doc.setTextColor(15, 23, 42);
-    doc.text(cat.label, marginX, y);
-    const titleWidth = doc.getTextWidth(cat.label);
-    doc.setDrawColor(15, 23, 42);
-    doc.setLineWidth(0.35);
-    doc.line(marginX, y + 1.2, marginX + titleWidth, y + 1.2);
-    y += 6.5;
+  const renderCategoryList = (cats: MenuSlipSubmission['categories']) => {
+    for (const cat of cats) {
+      ensureSpace(14);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(12);
+      doc.setTextColor(15, 23, 42);
+      drawSmartText(doc, cat.label, marginX, y, {
+        fontSize: 12,
+        bold: true,
+        color: '#0F172A',
+        maxWidthMm: contentWidth,
+        allowUnicode: hasHindiText,
+      });
+      const titleWidth = Math.min(contentWidth, Math.max(24, doc.getTextWidth(cat.label)));
+      doc.setDrawColor(15, 23, 42);
+      doc.setLineWidth(0.35);
+      doc.line(marginX, y + 1.2, marginX + titleWidth, y + 1.2);
+      y += 6.5;
 
-    for (const dish of cat.dishes) {
-      const thumbData = dish.imageUrl ? dishImagesMap.get(dish.imageUrl) : undefined;
-      const rowHeight = thumbData ? 12 : 5.6;
-      ensureSpace(rowHeight + 1);
+      for (const dish of cat.dishes) {
+        const thumbData = dish.imageUrl ? dishImagesMap.get(dish.imageUrl) : undefined;
+        const rowHeight = thumbData ? 12 : 5.6;
+        ensureSpace(rowHeight + 1);
 
-      let textX = marginX + 3;
-      if (thumbData) {
-        try {
-          doc.addImage(thumbData, 'JPEG', marginX + 2, y - 3.5, 9.5, 9.5);
-          textX = marginX + 14;
-        } catch {
-          // Ignore broken image
+        let textX = marginX + 3;
+        if (thumbData) {
+          try {
+            doc.addImage(thumbData, 'JPEG', marginX + 2, y - 3.5, 9.5, 9.5);
+            textX = marginX + 14;
+          } catch {
+            // Ignore broken image
+          }
         }
+
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(10);
+        doc.setTextColor(30, 41, 59);
+        const dietTag =
+          dish.diet === 'non-veg' ? ' [Non-Veg]' : dish.diet === 'egg' ? ' [Egg]' : '';
+        drawSmartText(doc, `• ${dish.name}${dietTag}`, textX, y + (thumbData ? 2 : 0), {
+          fontSize: 10,
+          color: '#1E293B',
+          maxWidthMm: contentWidth - (textX - marginX),
+          allowUnicode: hasHindiText,
+        });
+        y += rowHeight;
       }
 
-      doc.setFont('helvetica', 'normal');
-      doc.setFontSize(10);
-      doc.setTextColor(30, 41, 59);
-      const dietTag =
-        dish.diet === 'non-veg' ? ' [Non-Veg]' : dish.diet === 'egg' ? ' [Egg]' : '';
-      doc.text(`• ${dish.name}${dietTag}`, textX, y + (thumbData ? 2 : 0));
-      y += rowHeight;
+      y += 3.5;
     }
+  };
 
-    y += 3.5;
+  if (submission.functionPlans && submission.functionPlans.length > 1) {
+    for (const fn of submission.functionPlans) {
+      ensureSpace(16);
+      doc.setFillColor(241, 245, 249);
+      doc.roundedRect(marginX, y - 4, contentWidth, 8, 1.5, 1.5, 'F');
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(11);
+      doc.setTextColor(15, 23, 42);
+      const headerLine = `${fn.label}${fn.date ? ` · ${fn.date}` : ''}${fn.mealSlot ? ` (${fn.mealSlot})` : ''} · ${fn.guests} Guests${fn.estimateText ? ` — ${fn.estimateText}` : ''}`;
+      drawSmartText(doc, headerLine, marginX + 2.5, y + 1.2, {
+        fontSize: 10.5,
+        bold: true,
+        color: '#0F172A',
+        maxWidthMm: contentWidth - 5,
+        allowUnicode: hasHindiText,
+      });
+      y += 9;
+      renderCategoryList(fn.categories);
+      for (const bItem of fn.bulkItems) {
+        ensureSpace(6);
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(9.5);
+        doc.setTextColor(30, 41, 59);
+        drawSmartText(doc, `• ${bItem.label} — ${bItem.quantityText}`, marginX + 3, y, {
+          fontSize: 9.5,
+          color: '#1E293B',
+          maxWidthMm: contentWidth - 4,
+          allowUnicode: hasHindiText,
+        });
+        y += 5.5;
+      }
+      y += 3;
+    }
+  } else {
+    renderCategoryList(submission.categories);
   }
 
-  // Bulk Items
-  if (submission.bulkItems.length > 0) {
+  // Bulk Items (when not already rendered inside functionPlans)
+  if (submission.bulkItems.length > 0 && !(submission.functionPlans && submission.functionPlans.length > 1)) {
     ensureSpace(14);
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(12);
@@ -328,7 +499,12 @@ export async function generateBrandedMenuPdf(
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(10);
       doc.setTextColor(30, 41, 59);
-      doc.text(`• ${item.label} — ${item.quantityText}`, textX, y + (thumbData ? 2 : 0));
+      drawSmartText(doc, `• ${item.label} — ${item.quantityText}`, textX, y + (thumbData ? 2 : 0), {
+        fontSize: 10,
+        color: '#1E293B',
+        maxWidthMm: contentWidth - (textX - marginX),
+        allowUnicode: hasHindiText,
+      });
       y += rowHeight;
     }
     y += 3.5;
@@ -353,6 +529,38 @@ export async function generateBrandedMenuPdf(
       y += 5.6;
     }
     y += 3.5;
+  }
+
+  // Booking Terms (Included vs Extra)
+  if (submission.bookingTerms && (submission.bookingTerms.included || submission.bookingTerms.excluded)) {
+    ensureSpace(14);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(10.5);
+    doc.setTextColor(15, 23, 42);
+    doc.text('Booking Terms', marginX, y);
+    y += 5;
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(9.5);
+    doc.setTextColor(51, 65, 85);
+    if (submission.bookingTerms.included) {
+      drawSmartText(doc, `Included: ${submission.bookingTerms.included}`, marginX + 2, y, {
+        fontSize: 9.5,
+        color: '#334155',
+        maxWidthMm: contentWidth - 4,
+        allowUnicode: hasHindiText,
+      });
+      y += 5;
+    }
+    if (submission.bookingTerms.excluded) {
+      drawSmartText(doc, `Extra / Excluded: ${submission.bookingTerms.excluded}`, marginX + 2, y, {
+        fontSize: 9.5,
+        color: '#334155',
+        maxWidthMm: contentWidth - 4,
+        allowUnicode: hasHindiText,
+      });
+      y += 5;
+    }
+    y += 2;
   }
 
   // Notes / Custom Dish

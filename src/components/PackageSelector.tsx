@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Pencil, Plus } from 'lucide-react';
+import { Pencil, Plus, Scale, X } from 'lucide-react';
 import { formatINR, resolveGuestSlab } from '../lib/calculator';
 import { getSlipStrings } from '../lib/slipI18n';
 import { isDishAllowedInPackage, isUnlimitedSlotLimit } from '../lib/slipSections';
@@ -28,6 +28,7 @@ export function PackageSelector({
 }: PackageSelectorProps) {
   const strings = getSlipStrings(config.slipLanguage);
   const [showDetails, setShowDetails] = useState(false);
+  const [compareOpen, setCompareOpen] = useState(false);
 
   const activePackage =
     config.packages.find((p) => p.id === selectedPackageId) ?? config.packages[0];
@@ -67,6 +68,16 @@ export function PackageSelector({
             >
               <Plus className="h-3 w-3" aria-hidden="true" />
               <span>Manage packages</span>
+            </button>
+          )}
+          {config.enablePackageCompare && config.packages.length >= 2 && !editHooks && (
+            <button
+              type="button"
+              onClick={() => setCompareOpen(true)}
+              className="inline-flex items-center gap-1 text-[12px] font-medium text-[var(--accent)] hover:underline cursor-pointer"
+            >
+              <Scale className="h-3 w-3" aria-hidden="true" />
+              <span>Compare</span>
             </button>
           )}
           {hasDetailsContent && !editHooks && (
@@ -215,6 +226,12 @@ export function PackageSelector({
                   : ''}
               </p>
 
+              {pkg.capacityHint && (
+                <p className="mt-0.5 text-[11px] text-[var(--accent)] font-medium">
+                  {pkg.capacityHint}
+                </p>
+              )}
+
               {config.operatingMode === 'A' &&
                 config.allowSplitDietGuests &&
                 contextDiet === 'veg-nonveg' &&
@@ -228,6 +245,25 @@ export function PackageSelector({
           );
         })}
       </div>
+
+      {/* Inline Package Inclusions / Exclusions Preview (opt-in) */}
+      {config.showPackageInclusionsInline &&
+        (activePackage.inclusions.length > 0 || activePackage.exclusions.length > 0) && (
+          <div className="mt-2 rounded-[8px] border border-[var(--slip-border)] bg-[var(--slip-highlight)]/70 px-3.5 py-2.5 text-[12px] leading-[1.45] space-y-1">
+            {activePackage.inclusions.length > 0 && (
+              <p className="text-[var(--ink-secondary)]">
+                <span className="font-semibold text-[var(--ink-primary)]">Included: </span>
+                {activePackage.inclusions.join(' · ')}
+              </p>
+            )}
+            {activePackage.exclusions.length > 0 && (
+              <p className="text-[var(--ink-secondary)]">
+                <span className="font-semibold text-[var(--ink-primary)]">Extra: </span>
+                {activePackage.exclusions.join(' · ')}
+              </p>
+            )}
+          </div>
+        )}
 
       {/* Expandable Details Only When Requested */}
       {showDetails && hasDetailsContent && (
@@ -267,6 +303,105 @@ export function PackageSelector({
               ))}
             </div>
           )}
+        </div>
+      )}
+
+      {/* Side-by-Side Package Comparison Modal (opt-in) */}
+      {compareOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Compare Packages"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 p-3"
+          onClick={() => setCompareOpen(false)}
+        >
+          <div
+            className="w-full max-w-[540px] max-h-[85vh] flex flex-col overflow-hidden rounded-t-[14px] sm:rounded-[14px] border border-[var(--slip-border)] bg-[var(--slip-surface)] shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-[var(--slip-border)] px-4 py-3">
+              <h3 className="text-[15px] font-semibold text-[var(--ink-primary)]">
+                Compare Packages ({config.packages.length})
+              </h3>
+              <button
+                type="button"
+                onClick={() => setCompareOpen(false)}
+                aria-label="Close comparison"
+                className="flex h-8 w-8 items-center justify-center rounded-full border border-[var(--slip-border)] text-[var(--ink-secondary)] cursor-pointer"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+            <div className="flex-1 overflow-x-auto overflow-y-auto p-3.5">
+              <div className="grid gap-2.5" style={{ gridTemplateColumns: `repeat(${Math.min(config.packages.length, 4)}, minmax(155px, 1fr))` }}>
+                {config.packages.map((pkg) => {
+                  const selected = pkg.id === selectedPackageId;
+                  const showGuestCount = config.slipSections?.showGuestCount !== false;
+                  const effG = showGuestCount ? Math.max(guestCount, pkg.minGuests) : Math.max(1, pkg.minGuests || 1);
+                  const { rate } = resolveGuestSlab(pkg, effG);
+                  return (
+                    <div
+                      key={pkg.id}
+                      className={`rounded-[10px] border p-3 space-y-2 text-[12px] ${
+                        selected
+                          ? 'border-2 border-[var(--accent)] bg-[var(--accent-soft)]/35'
+                          : 'border-[var(--slip-border)] bg-[var(--slip-surface)]'
+                      }`}
+                    >
+                      <div>
+                        <p className="text-[14px] font-semibold text-[var(--ink-primary)]">
+                          {pkg.name}
+                        </p>
+                        {config.operatingMode !== 'B' && (
+                          <p className="mt-0.5 font-semibold text-[var(--accent)] tabular-nums">
+                            {rate > 0 ? `${formatINR(rate)}/pax` : 'Custom quote'}
+                          </p>
+                        )}
+                        <p className="text-[11px] text-[var(--ink-secondary)]">
+                          Min {pkg.minGuests} guests · {pkg.serviceDuration}
+                        </p>
+                      </div>
+
+                      <div className="border-t border-[var(--slip-divider)] pt-2 space-y-1 text-[11.5px] text-[var(--ink-secondary)]">
+                        {pkg.slots.map((s) => (
+                          <div key={s.categoryId} className="flex justify-between gap-1">
+                            <span className="truncate">{s.shortLabel || s.label}</span>
+                            <span className="shrink-0 font-semibold text-[var(--ink-primary)]">
+                              {isUnlimitedSlotLimit(s.limit) ? 'All' : s.limit}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+
+                      {pkg.inclusions.length > 0 && (
+                        <div className="border-t border-[var(--slip-divider)] pt-2">
+                          <p className="font-semibold text-[var(--ink-primary)]">Included</p>
+                          <p className="mt-0.5 text-[11px] text-[var(--ink-secondary)]">
+                            {pkg.inclusions.join(', ')}
+                          </p>
+                        </div>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onSelectPackage(pkg.id);
+                          setCompareOpen(false);
+                        }}
+                        className={`w-full h-[34px] rounded-[7px] text-[12px] font-semibold cursor-pointer ${
+                          selected
+                            ? 'bg-[var(--accent)] text-[var(--accent-ink)]'
+                            : 'border border-[var(--slip-border)] bg-[var(--slip-surface)] text-[var(--ink-primary)]'
+                        }`}
+                      >
+                        {selected ? 'Selected' : `Choose ${pkg.name}`}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
         </div>
       )}
     </section>

@@ -581,6 +581,11 @@ export function BulkItemSelector({
                                     </span>
                                   )}
                                   {item.servesHint && <span>· {item.servesHint}</span>}
+                                  {item.capacityHint && (
+                                    <span className="text-[var(--accent)] font-medium">
+                                      · {item.capacityHint}
+                                    </span>
+                                  )}
                                 </div>
                               )}
 

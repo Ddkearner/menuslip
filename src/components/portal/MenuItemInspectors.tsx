@@ -1647,6 +1647,20 @@ export function BulkInspector({
         />
       </div>
 
+      <div>
+        <label className={labelCls}>Capacity / Guest Fit Hint (optional)</label>
+        <input
+          type="text"
+          maxLength={60}
+          placeholder="e.g. Fits 250–300 guests"
+          value={existing.capacityHint ?? ''}
+          onChange={(e) =>
+            updateItem({ capacityHint: e.target.value || undefined })
+          }
+          className={inputCls}
+        />
+      </div>
+
       {canEditDishImages && (
         <UnifiedImageInput
           label="Item Photo (optional · menu & PDF)"

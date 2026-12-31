@@ -80,7 +80,11 @@ service cloud.firestore {
         'customAccent', 'isPublished', 'gallery', 'galleryCount', 'packages', 'dishes',
         'addOns', 'catalogType', 'allowSplitDietGuests', 'allowMultiSession', 'enablePdfSlip', 'enableDishImages', 'sectionImages',
         'isPureVeg', 'dietOptionLabel', 'defaultGuestCount', 'lockMinGuests',
-        'slipLanguage', 'slipSections', 'bulkItems', 'sheetWebhookUrl', 'customInfoFields', 'customerFormConfig', 'managePermissions', 'updatedAt'
+        'slipLanguage', 'slipSections', 'bulkItems', 'sheetWebhookUrl', 'customInfoFields', 'customerFormConfig', 'managePermissions',
+        'enableMultiFunctionMenus', 'enableTrustProof', 'googleMapsUrl', 'videoReelUrl', 'videoReelLabel', 'trustStats', 'clientReviews',
+        'showPackageInclusionsInline', 'enablePackageCompare', 'enableHindiPdf', 'enableEventDaysMultiplier', 'enableThemeSwatches',
+        'themeSwatches', 'showBookingTerms', 'bookingTerms', 'enableBookingConfirmation', 'confirmationNote', 'responseSlaLabel',
+        'enableAdvanceUpi', 'upiId', 'upiPayeeName', 'upiTokenLabel', 'upiQrUrl', 'updatedAt'
       ];
     }
 
@@ -94,7 +98,11 @@ service cloud.firestore {
         'customAccent', 'isPublished', 'gallery', 'galleryCount', 'packages', 'dishes',
         'addOns', 'catalogType', 'allowSplitDietGuests', 'allowMultiSession', 'enablePdfSlip', 'enableDishImages', 'sectionImages',
         'isPureVeg', 'dietOptionLabel', 'defaultGuestCount', 'lockMinGuests',
-        'slipLanguage', 'slipSections', 'bulkItems', 'sheetWebhookUrl', 'customInfoFields', 'customerFormConfig', 'managePermissions', 'ownerId', 'createdAt', 'updatedAt'
+        'slipLanguage', 'slipSections', 'bulkItems', 'sheetWebhookUrl', 'customInfoFields', 'customerFormConfig', 'managePermissions',
+        'enableMultiFunctionMenus', 'enableTrustProof', 'googleMapsUrl', 'videoReelUrl', 'videoReelLabel', 'trustStats', 'clientReviews',
+        'showPackageInclusionsInline', 'enablePackageCompare', 'enableHindiPdf', 'enableEventDaysMultiplier', 'enableThemeSwatches',
+        'themeSwatches', 'showBookingTerms', 'bookingTerms', 'enableBookingConfirmation', 'confirmationNote', 'responseSlaLabel',
+        'enableAdvanceUpi', 'upiId', 'upiPayeeName', 'upiTokenLabel', 'upiQrUrl', 'ownerId', 'createdAt', 'updatedAt'
       ];
     }
 
@@ -123,6 +131,29 @@ service cloud.firestore {
         (!('customInfoFields' in data) || isBoundedMapList(data.customInfoFields, 15)) &&
         (!('customerFormConfig' in data) || data.customerFormConfig is map) &&
         (!('managePermissions' in data) || data.managePermissions is map) &&
+        (!('enableMultiFunctionMenus' in data) || data.enableMultiFunctionMenus is bool) &&
+        (!('enableTrustProof' in data) || data.enableTrustProof is bool) &&
+        (!('googleMapsUrl' in data) || (data.googleMapsUrl is string && data.googleMapsUrl.size() <= 500)) &&
+        (!('videoReelUrl' in data) || (data.videoReelUrl is string && data.videoReelUrl.size() <= 500)) &&
+        (!('videoReelLabel' in data) || (data.videoReelLabel is string && data.videoReelLabel.size() <= 60)) &&
+        (!('trustStats' in data) || isBoundedMapList(data.trustStats, 6)) &&
+        (!('clientReviews' in data) || isBoundedMapList(data.clientReviews, 10)) &&
+        (!('showPackageInclusionsInline' in data) || data.showPackageInclusionsInline is bool) &&
+        (!('enablePackageCompare' in data) || data.enablePackageCompare is bool) &&
+        (!('enableHindiPdf' in data) || data.enableHindiPdf is bool) &&
+        (!('enableEventDaysMultiplier' in data) || data.enableEventDaysMultiplier is bool) &&
+        (!('enableThemeSwatches' in data) || data.enableThemeSwatches is bool) &&
+        (!('themeSwatches' in data) || isBoundedMapList(data.themeSwatches, 16)) &&
+        (!('showBookingTerms' in data) || data.showBookingTerms is bool) &&
+        (!('bookingTerms' in data) || data.bookingTerms is map) &&
+        (!('enableBookingConfirmation' in data) || data.enableBookingConfirmation is bool) &&
+        (!('confirmationNote' in data) || (data.confirmationNote is string && data.confirmationNote.size() <= 300)) &&
+        (!('responseSlaLabel' in data) || (data.responseSlaLabel is string && data.responseSlaLabel.size() <= 80)) &&
+        (!('enableAdvanceUpi' in data) || data.enableAdvanceUpi is bool) &&
+        (!('upiId' in data) || (data.upiId is string && data.upiId.size() <= 100)) &&
+        (!('upiPayeeName' in data) || (data.upiPayeeName is string && data.upiPayeeName.size() <= 80)) &&
+        (!('upiTokenLabel' in data) || (data.upiTokenLabel is string && data.upiTokenLabel.size() <= 80)) &&
+        (!('upiQrUrl' in data) || (data.upiQrUrl is string && data.upiQrUrl.size() <= 28000)) &&
         data.serviceWindowNote is string && data.serviceWindowNote.size() <= 160 &&
         data.whatsappNumber is string && data.whatsappNumber.size() >= 6 && data.whatsappNumber.size() <= 20 &&
         data.displayPhone is string && data.displayPhone.size() >= 6 && data.displayPhone.size() <= 24 &&

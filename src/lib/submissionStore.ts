@@ -9,7 +9,11 @@ import {
   setDoc,
 } from 'firebase/firestore';
 import { db } from './firebase';
-import { formatINR, formatQty } from './calculator';
+import {
+  computeMultiFunctionGrandTotal,
+  formatINR,
+  formatQty,
+} from './calculator';
 import { extractLegacyCustomFields, resolveCustomerFormConfig } from './customerForm';
 import { formatDietLabel, formatEventDate } from './whatsapp';
 import type {
@@ -18,6 +22,7 @@ import type {
   EventContext,
   MenuSlipSubmission,
   PackageDefinition,
+  SelectionState,
 } from '../types/menuslip';
 
 export function generateMenuCode(): string {
@@ -34,18 +39,61 @@ export function buildSubmissionPayload(
   activePackage: PackageDefinition | undefined,
   context: EventContext,
   estimate: EstimateBreakdown,
-  code: string
+  code: string,
+  selection?: SelectionState
 ): MenuSlipSubmission {
+  const multi = selection ? computeMultiFunctionGrandTotal(config, selection) : null;
+  const hasMultiFunctions = Boolean(multi && multi.entries.length > 1);
   const guestsText = estimate.isSplitDiet
     ? `${estimate.enteredGuests} (${estimate.vegGuests ?? 0} Veg + ${estimate.nonVegGuests ?? 0} Non-Veg)`
     : `${estimate.enteredGuests} Guests`;
 
+  const effExact = hasMultiFunctions ? multi!.grandExactTotal : estimate.exactTotal;
+  const effLow = hasMultiFunctions ? multi!.grandRangeLow : estimate.rangeLow;
+  const effHigh = hasMultiFunctions ? multi!.grandRangeHigh : estimate.rangeHigh;
+
   const estimateText =
     config.operatingMode === 'C'
-      ? `${formatINR(estimate.rangeLow)} - ${formatINR(estimate.rangeHigh)}`
-      : config.operatingMode === 'A' && estimate.exactTotal > 0
-        ? formatINR(estimate.exactTotal)
+      ? `${formatINR(effLow)} - ${formatINR(effHigh)}`
+      : config.operatingMode === 'A' && effExact > 0
+        ? formatINR(effExact)
         : 'Rate on Request';
+
+  const functionPlans = hasMultiFunctions
+    ? multi!.entries.map(({ fn, estimate: fnEst }) => ({
+        label: fn.label,
+        ...(fn.date ? { date: formatEventDate(fn.date) } : {}),
+        ...(fn.mealSlot ? { mealSlot: fn.mealSlot } : {}),
+        guests: fnEst.enteredGuests,
+        ...(config.packages.find((p) => p.id === fn.packageId)?.name
+          ? { packageName: config.packages.find((p) => p.id === fn.packageId)!.name }
+          : {}),
+        estimateText:
+          config.operatingMode === 'C'
+            ? `${formatINR(fnEst.rangeLow)} - ${formatINR(fnEst.rangeHigh)}`
+            : config.operatingMode === 'A' && fnEst.exactTotal > 0
+              ? formatINR(fnEst.exactTotal)
+              : 'Custom quote',
+        categories: fnEst.slotBreakdowns
+          .filter((s) => s.selectedDishes.length > 0)
+          .map((s) => ({
+            label: s.label || s.shortLabel || 'Selected Items',
+            dishes: s.selectedDishes.map((d) => ({
+              name: d.name,
+              diet: d.diet,
+              ...(d.imageUrl ? { imageUrl: d.imageUrl } : {}),
+            })),
+          })),
+        bulkItems: (fnEst.selectedBulkItems ?? []).map((b) => {
+          const customSpec = (context.customFieldValues?.[`item:${b.item.id}`] ?? '').trim();
+          return {
+            label: `${b.item.name}${b.variantLabel ? ` (${b.variantLabel})` : ''}${customSpec ? ` [${customSpec}]` : ''}`,
+            quantityText: `${formatQty(b.quantity)} ${b.item.unitLabel}`,
+            ...(b.item.imageUrl ? { imageUrl: b.item.imageUrl } : {}),
+          };
+        }),
+      }))
+    : undefined;
 
   const categories = estimate.slotBreakdowns
     .filter((s) => s.selectedDishes.length > 0)
@@ -121,6 +169,16 @@ export function buildSubmissionPayload(
     customDishRequest: context.customDishRequest?.trim() || '',
     notes: context.notes?.trim() || '',
     disclaimer: config.disclaimer?.trim() || '',
+    ...(config.enableHindiPdf ? { enableHindiPdf: true } : {}),
+    ...(config.businessType ? { businessType: config.businessType } : {}),
+    ...(config.enableEventDaysMultiplier && (context.eventDays ?? 1) > 1
+      ? { eventDays: context.eventDays }
+      : {}),
+    ...(context.selectedThemeSwatch ? { selectedThemeSwatch: context.selectedThemeSwatch } : {}),
+    ...(functionPlans && functionPlans.length > 0 ? { functionPlans } : {}),
+    ...(config.showBookingTerms && config.bookingTerms
+      ? { bookingTerms: config.bookingTerms }
+      : {}),
     createdAtMs: Date.now(),
   };
 }
