@@ -488,61 +488,101 @@
   background-color: #FBF3EB;
 }
 
-/* 4 Seasonal Themes (38% Color Wheel + 38% Saturation + 38% Brightness, clean modern sans fonts) */
-.slip-theme-spring {
-  font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+/* 6 Proven Low-Cognitive-Load UI Styles (from style.md) */
+.slip-theme-material {
+  font-family: "Roboto", system-ui, sans-serif;
 }
-.slip-theme-spring .font-serif-brand {
-  font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-}
-.slip-theme-spring .rounded-\[8px\] {
-  border-radius: 14px;
-}
-.slip-theme-spring button.rounded-\[6px\],
-.slip-theme-spring a.rounded-\[6px\] {
-  border-radius: 10px;
-}
-
-.slip-theme-summer {
-  font-family: "DM Sans", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
-}
-.slip-theme-summer .font-serif-brand {
-  font-family: "DM Sans", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+.slip-theme-material .font-serif-brand {
+  font-family: "Roboto", system-ui, sans-serif;
   font-weight: 700;
   letter-spacing: -0.015em;
 }
-.slip-theme-summer .rounded-\[8px\] {
-  border-radius: 14px;
+.slip-theme-material .rounded-\[8px\] {
+  border-radius: 16px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
 }
-.slip-theme-summer button.rounded-\[6px\],
-.slip-theme-summer a.rounded-\[6px\] {
+.slip-theme-material button.rounded-\[6px\],
+.slip-theme-material a.rounded-\[6px\] {
   border-radius: 9999px;
 }
 
-.slip-theme-autumn {
-  font-family: "Outfit", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+.slip-theme-bento {
+  font-family: "Plus Jakarta Sans", system-ui, sans-serif;
 }
-.slip-theme-autumn .font-serif-brand {
-  font-family: "Outfit", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
-  font-weight: 600;
-  letter-spacing: -0.01em;
+.slip-theme-bento .font-serif-brand {
+  font-family: "Plus Jakarta Sans", system-ui, sans-serif;
+  font-weight: 700;
+  letter-spacing: -0.02em;
 }
-.slip-theme-autumn .rounded-\[8px\] {
-  border-radius: 12px;
+.slip-theme-bento .rounded-\[8px\] {
+  border-radius: 16px;
+}
+.slip-theme-bento button.rounded-\[6px\],
+.slip-theme-bento a.rounded-\[6px\] {
+  border-radius: 10px;
 }
 
-.slip-theme-winter {
-  font-family: "Nunito Sans", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+.slip-theme-swiss {
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  letter-spacing: -0.01em;
 }
-.slip-theme-winter .font-serif-brand {
-  font-family: "Nunito Sans", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+.slip-theme-swiss .font-serif-brand {
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   font-weight: 700;
+  letter-spacing: -0.03em;
+}
+.slip-theme-swiss .rounded-\[8px\] {
+  border-radius: 6px;
+}
+.slip-theme-swiss button.rounded-\[6px\],
+.slip-theme-swiss a.rounded-\[6px\] {
+  border-radius: 5px;
+}
+
+.slip-theme-utility {
+  font-family: "DM Sans", system-ui, sans-serif;
+}
+.slip-theme-utility .font-serif-brand {
+  font-family: "DM Sans", system-ui, sans-serif;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.slip-theme-utility .rounded-\[8px\] {
+  border-radius: 6px;
+  border-width: 1.5px;
+}
+.slip-theme-utility button.rounded-\[6px\],
+.slip-theme-utility a.rounded-\[6px\] {
+  border-radius: 6px;
+  font-weight: 600;
+}
+
+.slip-theme-editorial {
+  font-family: "Inter", system-ui, sans-serif;
+}
+.slip-theme-editorial .font-serif-brand {
+  font-family: "Newsreader", Georgia, serif;
+  font-weight: 600;
   letter-spacing: -0.015em;
 }
-.slip-theme-winter .rounded-\[8px\] {
-  border-radius: 14px;
+.slip-theme-editorial .rounded-\[8px\] {
+  border-radius: 10px;
+}
+
+.slip-theme-fluent {
+  font-family: "Inter", "Segoe UI", system-ui, sans-serif;
+}
+.slip-theme-fluent .font-serif-brand {
+  font-family: "Inter", "Segoe UI", system-ui, sans-serif;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+.slip-theme-fluent .rounded-\[8px\] {
+  border-radius: 10px;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+}
+.slip-theme-fluent .fixed.bottom-0 > div {
+  backdrop-filter: blur(14px);
 }
 
 

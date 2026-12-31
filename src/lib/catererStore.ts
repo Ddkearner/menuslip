@@ -578,8 +578,14 @@ export function createBlankBusinessTemplate(
 }
 
 const VALID_THEME_PRESETS = new Set([
-  'forest',
   'apple',
+  'material',
+  'bento',
+  'swiss',
+  'utility',
+  'editorial',
+  'fluent',
+  'forest',
   'doodle',
   'noir',
   'royal',

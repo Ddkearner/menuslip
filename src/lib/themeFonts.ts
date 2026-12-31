@@ -1,49 +1,33 @@
 import type { SlipStyleVariant } from './themes';
 
 const THEME_FONT_URLS: Partial<Record<SlipStyleVariant, { id: string; href: string }>> = {
-  paper: {
-    id: 'lora',
-    href: 'https://fonts.googleapis.com/css2?family=Lora:wght@500;600&display=swap',
-  },
-  pastel: {
-    id: 'lora',
-    href: 'https://fonts.googleapis.com/css2?family=Lora:wght@500;600&display=swap',
-  },
-  noir: {
-    id: 'playfair',
-    href: 'https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,500;0,600;1,500;1,600&display=swap',
-  },
-  royal: {
-    id: 'playfair',
-    href: 'https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,500;0,600;1,500;1,600&display=swap',
-  },
-  olive: {
-    id: 'playfair',
-    href: 'https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,500;0,600;1,500;1,600&display=swap',
-  },
-  doodle: {
-    id: 'fredoka',
-    href: 'https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&display=swap',
-  },
-  receipt: {
-    id: 'ibm-plex-mono',
-    href: 'https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&display=swap',
-  },
-  spring: {
+  apple: {
     id: 'plus-jakarta',
     href: 'https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap',
   },
-  summer: {
+  bento: {
+    id: 'plus-jakarta',
+    href: 'https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap',
+  },
+  material: {
+    id: 'roboto',
+    href: 'https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap',
+  },
+  swiss: {
+    id: 'inter',
+    href: 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap',
+  },
+  fluent: {
+    id: 'inter',
+    href: 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap',
+  },
+  utility: {
     id: 'dm-sans',
-    href: 'https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap',
+    href: 'https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&display=swap',
   },
-  autumn: {
-    id: 'outfit',
-    href: 'https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&display=swap',
-  },
-  winter: {
-    id: 'nunito-sans',
-    href: 'https://fonts.googleapis.com/css2?family=Nunito+Sans:wght@400;500;600;700&display=swap',
+  editorial: {
+    id: 'newsreader',
+    href: 'https://fonts.googleapis.com/css2?family=Newsreader:wght@500;600&family=Inter:wght@400;500;600&display=swap',
   },
 };
 

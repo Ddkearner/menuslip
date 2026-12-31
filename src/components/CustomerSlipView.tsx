@@ -629,10 +629,7 @@ export function CustomerSlipView({
     }
   };
 
-  const variantClass =
-    resolvedTheme.styleVariant === 'paper'
-      ? ''
-      : `slip-theme-${resolvedTheme.styleVariant}`;
+  const variantClass = `slip-theme-${resolvedTheme.styleVariant}`;
 
   if (photosPageOpen) {
     return (
@@ -713,58 +710,6 @@ export function CustomerSlipView({
             : 'pb-8'
         }`}
       >
-        {resolvedTheme.styleVariant === 'doodle' && (
-          <div
-            aria-hidden="true"
-            className="flex h-[22px] items-center justify-between overflow-hidden border-b-2 border-[#232020] bg-[#FFD84D] px-4"
-          >
-            <svg width="88" height="14" viewBox="0 0 88 14" fill="none">
-              <path
-                d="M2 9C8 3 14 3 20 9C26 15 32 3 38 9C44 15 50 3 56 9C62 15 68 3 74 9C78 13 82 9 86 6"
-                stroke="#232020"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-              />
-            </svg>
-            <svg width="72" height="14" viewBox="0 0 72 14" fill="none">
-              <circle cx="8" cy="7" r="4" fill="#FF5A36" stroke="#232020" strokeWidth="1.8" />
-              <path
-                d="M28 2L30 5.5L34 6L31 8.5L31.8 12.2L28 10.2L24.2 12.2L25 8.5L22 6L26 5.5L28 2Z"
-                fill="#4CC9F0"
-                stroke="#232020"
-                strokeWidth="1.6"
-                strokeLinejoin="round"
-              />
-              <rect
-                x="46"
-                y="3"
-                width="8"
-                height="8"
-                rx="2.5"
-                transform="rotate(14 50 7)"
-                fill="#7AE582"
-                stroke="#232020"
-                strokeWidth="1.8"
-              />
-              <circle cx="65" cy="7" r="3" fill="#FFFFFF" stroke="#232020" strokeWidth="1.8" />
-            </svg>
-          </div>
-        )}
-
-        {resolvedTheme.styleVariant === 'royal' && (
-          <div
-            aria-hidden="true"
-            className="h-[5px] w-full bg-gradient-to-r from-[#6E1B2A] via-[#D4AF37] to-[#6E1B2A]"
-          />
-        )}
-
-        {resolvedTheme.styleVariant === 'brutal' && (
-          <div
-            aria-hidden="true"
-            className="h-[8px] w-full border-b-2 border-[#111111] bg-[#E9FF70]"
-          />
-        )}
-
         {showAnyTopSection && (
           <SlipHeaderAndEvent
             config={effectiveConfig}

@@ -286,10 +286,7 @@ export function LiveSlipCanvas({
   const strings = getSlipStrings(business.slipLanguage);
   const bulkModeActive = isBulkOrderActive(business, effectiveSelection);
   const currentOrderMode: OrderMode = bulkModeActive ? 'bulk' : 'packages';
-  const variantClass =
-    resolvedTheme.styleVariant === 'paper'
-      ? ''
-      : `slip-theme-${resolvedTheme.styleVariant}`;
+  const variantClass = `slip-theme-${resolvedTheme.styleVariant}`;
 
   const showAnyTopSection =
     sections.showHeader ||
@@ -319,35 +316,6 @@ export function LiveSlipCanvas({
         style={themeVars}
         className={`relative w-full ${widthClass} overflow-hidden rounded-[18px] border border-[#d2d2d7] bg-[var(--desk-bg)] text-[var(--ink-primary)] shadow-[0_8px_32px_rgba(0,0,0,0.08)] transition-all duration-200 ${variantClass}`}
       >
-        {/* Decorative theme top bars matching real CustomerSlipView */}
-        {resolvedTheme.styleVariant === 'doodle' && (
-          <div
-            aria-hidden="true"
-            className="flex h-[22px] items-center justify-between overflow-hidden border-b-2 border-[#232020] bg-[#FFD84D] px-4"
-          >
-            <svg width="88" height="14" viewBox="0 0 88 14" fill="none">
-              <path
-                d="M2 9C8 3 14 3 20 9C26 15 32 3 38 9C44 15 50 3 56 9C62 15 68 3 74 9C78 13 82 9 86 6"
-                stroke="#232020"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-              />
-            </svg>
-          </div>
-        )}
-        {resolvedTheme.styleVariant === 'royal' && (
-          <div
-            aria-hidden="true"
-            className="h-[5px] w-full bg-gradient-to-r from-[#6E1B2A] via-[#D4AF37] to-[#6E1B2A]"
-          />
-        )}
-        {resolvedTheme.styleVariant === 'brutal' && (
-          <div
-            aria-hidden="true"
-            className="h-[8px] w-full border-b-2 border-[#111111] bg-[#E9FF70]"
-          />
-        )}
-
         {/* Quiet hint inside Edit mode */}
         {editMode && (
           <div className="flex items-center justify-between gap-2 border-b border-[#0071e3]/15 bg-[#0071e3]/[0.06] px-3.5 py-2 text-[11.5px] font-medium text-[#005bb5]">

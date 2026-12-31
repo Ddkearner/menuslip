@@ -120,8 +120,14 @@ export interface AddOnItem {
 }
 
 export type ThemePresetId =
-  | 'forest'
   | 'apple'
+  | 'material'
+  | 'bento'
+  | 'swiss'
+  | 'utility'
+  | 'editorial'
+  | 'fluent'
+  | 'forest'
   | 'doodle'
   | 'noir'
   | 'royal'

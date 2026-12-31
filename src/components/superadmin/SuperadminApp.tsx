@@ -1508,101 +1508,38 @@ export function SuperadminApp({
                 const btnInk = getContrastInkForHex(t.accent);
 
                 const outerBorder =
-                  v === 'doodle'
-                    ? '2px solid #232020'
-                    : v === 'brutal'
-                      ? '2px solid #111111'
-                      : v === 'receipt'
-                        ? `1px dashed ${t.slipBorder}`
-                        : `1px solid ${t.slipBorder}`;
-
+                  v === 'utility'
+                    ? `1.5px solid ${t.slipBorder}`
+                    : `1px solid ${t.slipBorder}`;
                 const outerRadius =
-                  v === 'doodle' || v === 'apple'
+                  v === 'apple' || v === 'material' || v === 'bento'
                     ? 13
-                    : v === 'pastel'
-                      ? 16
-                      : v === 'brutal' || v === 'receipt'
-                        ? 0
-                        : v === 'zen'
-                          ? 2
-                          : v === 'olive'
-                            ? 11
-                            : 8;
-
+                    : v === 'swiss' || v === 'utility'
+                      ? 5
+                      : 9;
                 const outerShadow =
-                  v === 'doodle'
-                    ? '0 3px 0 #232020'
-                    : v === 'brutal'
-                      ? '3px 3px 0 #111111'
-                      : v === 'pastel'
-                        ? '0 4px 10px rgba(199, 73, 120, 0.12)'
-                        : undefined;
-
-                const cardBorder =
-                  v === 'doodle'
-                    ? '1.5px solid #232020'
-                    : v === 'brutal'
-                      ? '1.5px solid #111111'
-                      : v === 'receipt'
-                        ? `1px dashed ${t.slipBorder}`
-                        : `1px solid ${t.slipBorder}`;
-
+                  v === 'material'
+                    ? '0 2px 6px rgba(0, 0, 0, 0.06)'
+                    : v === 'fluent'
+                      ? '0 2px 8px rgba(15, 23, 42, 0.06)'
+                      : undefined;
+                const cardBorder = `1px solid ${t.slipBorder}`;
                 const cardRadius =
-                  v === 'doodle' || v === 'apple'
+                  v === 'apple' || v === 'material' || v === 'bento'
                     ? 9
-                    : v === 'pastel'
-                      ? 12
-                      : v === 'brutal' || v === 'receipt'
-                        ? 0
-                        : v === 'zen'
-                          ? 2
-                          : v === 'olive'
-                            ? 8
-                            : 5;
-
-                const cardShadow =
-                  v === 'doodle'
-                    ? '0 2px 0 #232020'
-                    : v === 'brutal'
-                      ? '2px 2px 0 #111111'
-                      : v === 'royal'
-                        ? 'inset 0 0 0 1.5px #FFFDF9, inset 0 0 0 2.5px #E6CE9E'
-                        : undefined;
-
+                    : v === 'swiss' || v === 'utility'
+                      ? 4
+                      : 7;
+                const cardShadow = undefined;
                 const btnRadius =
-                  v === 'apple' || v === 'pastel'
-                    ? 9999
-                    : v === 'doodle'
-                      ? 6
-                      : v === 'brutal' || v === 'receipt'
-                        ? 0
-                        : v === 'zen'
-                          ? 2
-                          : 4;
+                  v === 'apple' || v === 'material' ? 9999 : 5;
 
                 const titleStyle: CSSProperties = {
                   color: t.inkPrimary,
                   fontFamily:
-                    v === 'noir' || v === 'royal' || v === 'olive'
-                      ? "'Playfair Display', Georgia, serif"
-                      : v === 'receipt'
-                        ? "'IBM Plex Mono', monospace"
-                        : v === 'doodle'
-                          ? "'Fredoka', sans-serif"
-                          : v === 'paper'
-                            ? "'Lora', Georgia, serif"
-                            : undefined,
-                  fontStyle: v === 'olive' ? 'italic' : undefined,
-                  textTransform:
-                    v === 'zen' || v === 'receipt' || v === 'brutal'
-                      ? 'uppercase'
+                    v === 'editorial'
+                      ? "'Newsreader', Georgia, serif"
                       : undefined,
-                  letterSpacing:
-                    v === 'zen'
-                      ? '0.07em'
-                      : v === 'receipt'
-                        ? '0.04em'
-                        : undefined,
                 };
 
                 return (
@@ -1628,24 +1565,6 @@ export function SuperadminApp({
                         boxShadow: outerShadow,
                       }}
                     >
-                      {(v === 'royal' || v === 'brutal' || v === 'doodle') && (
-                        <div
-                          aria-hidden="true"
-                          className="-mx-2 -mt-2 mb-1.5 h-[4px]"
-                          style={{
-                            background:
-                              v === 'royal'
-                                ? 'linear-gradient(90deg, #6E1B2A, #CFAF72, #6E1B2A)'
-                                : v === 'brutal'
-                                  ? '#E9FF70'
-                                  : '#FFD84D',
-                            borderBottom:
-                              v === 'brutal' || v === 'doodle'
-                                ? '1px solid #111111'
-                                : undefined,
-                          }}
-                        />
-                      )}
                       <div
                         className="px-2 py-1.5"
                         style={{
@@ -1667,18 +1586,6 @@ export function SuperadminApp({
                             style={{
                               backgroundColor: t.accent,
                               color: btnInk,
-                              border:
-                                v === 'doodle'
-                                  ? '1.5px solid #232020'
-                                  : v === 'brutal'
-                                    ? '1.5px solid #111111'
-                                    : undefined,
-                              boxShadow:
-                                v === 'doodle'
-                                  ? '0 1.5px 0 #232020'
-                                  : v === 'brutal'
-                                    ? '1.5px 1.5px 0 #111111'
-                                    : undefined,
                               borderRadius: btnRadius,
                             }}
                           >
@@ -1687,34 +1594,15 @@ export function SuperadminApp({
                         </div>
                         <div className="mt-1.5 flex items-center gap-1">
                           <span
-                            className="h-[5px] flex-1"
+                            className="h-[5px] flex-1 rounded-full"
                             style={{
-                              backgroundColor:
-                                v === 'doodle'
-                                  ? '#FFD84D'
-                                  : v === 'brutal'
-                                    ? '#E9FF70'
-                                    : t.slipDivider,
-                              borderRadius:
-                                v === 'brutal' || v === 'receipt' || v === 'zen'
-                                  ? 0
-                                  : 9999,
-                              border:
-                                v === 'receipt'
-                                  ? `1px dotted ${t.slipBorder}`
-                                  : undefined,
+                              backgroundColor: t.slipDivider,
                             }}
                           />
                           <span
                             className="h-[10px] w-[22px]"
                             style={{
                               backgroundColor: t.accent,
-                              border:
-                                v === 'doodle'
-                                  ? '1.5px solid #232020'
-                                  : v === 'brutal'
-                                    ? '1.5px solid #111111'
-                                    : undefined,
                               borderRadius: btnRadius,
                             }}
                           />

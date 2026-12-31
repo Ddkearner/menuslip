@@ -132,7 +132,7 @@ service cloud.firestore {
         data.taxRate is number && data.taxRate >= 0 && data.taxRate <= 0.30 &&
         data.dishBoundaryMode in ['strict', 'paid-upgrade'] &&
         data.disclaimer is string && data.disclaimer.size() <= 300 &&
-        (!('themePreset' in data) || data.themePreset in ['forest', 'apple', 'doodle', 'noir', 'royal', 'zen', 'receipt', 'pastel', 'brutal', 'olive', 'spring', 'summer', 'autumn', 'winter', 'terracotta', 'slate', 'saffron', 'obsidian']) &&
+        (!('themePreset' in data) || data.themePreset in ['apple', 'material', 'bento', 'swiss', 'utility', 'editorial', 'fluent', 'forest', 'doodle', 'noir', 'royal', 'zen', 'receipt', 'pastel', 'brutal', 'olive', 'spring', 'summer', 'autumn', 'winter', 'terracotta', 'slate', 'saffron', 'obsidian']) &&
         (!('customAccent' in data) || (data.customAccent is string && (data.customAccent == '' || data.customAccent.matches('^#[0-9A-Fa-f]{6}$')))) &&
         data.isPublished is bool &&
         isBoundedMapList(data.gallery, 30) &&

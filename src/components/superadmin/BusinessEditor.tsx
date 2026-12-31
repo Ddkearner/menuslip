@@ -1191,44 +1191,30 @@ export function BusinessEditor({
 
               <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
                 {SLIP_THEMES.map((preset) => {
-                  const active = (business.themePreset ?? 'forest') === preset.id;
+                  const active = (business.themePreset ?? 'apple') === preset.id;
                   const v = preset.styleVariant;
                   const swatchBorder =
-                    v === 'doodle'
-                      ? '2px solid #232020'
-                      : v === 'brutal'
-                        ? '2px solid #111111'
-                        : v === 'receipt'
-                          ? `1px dashed ${preset.slipBorder}`
-                          : `1px solid ${preset.slipBorder}`;
+                    v === 'utility'
+                      ? `1.5px solid ${preset.slipBorder}`
+                      : `1px solid ${preset.slipBorder}`;
                   const swatchRadius =
-                    v === 'doodle' || v === 'apple'
+                    v === 'apple' || v === 'material' || v === 'bento'
                       ? 10
-                      : v === 'pastel'
-                        ? 14
-                        : v === 'brutal' || v === 'receipt'
-                          ? 0
-                          : v === 'zen'
-                            ? 2
-                            : 6;
+                      : v === 'swiss' || v === 'utility'
+                        ? 4
+                        : 8;
                   const swatchShadow =
-                    v === 'doodle'
-                      ? '0 2px 0 #232020'
-                      : v === 'brutal'
-                        ? '2px 2px 0 #111111'
-                        : v === 'royal'
-                          ? 'inset 0 0 0 2px #FFFDF9, inset 0 0 0 3px #CFAF72'
-                          : v === 'pastel'
-                            ? '0 3px 8px rgba(199,73,120,0.16)'
-                            : undefined;
+                    v === 'material'
+                      ? '0 1px 3px rgba(0,0,0,0.08)'
+                      : v === 'fluent'
+                        ? '0 2px 6px rgba(15,23,42,0.06)'
+                        : undefined;
                   const innerRadius =
-                    v === 'apple' || v === 'pastel'
+                    v === 'apple' || v === 'material'
                       ? 9999
-                      : v === 'brutal' || v === 'receipt'
-                        ? 0
-                        : v === 'zen'
-                          ? 2
-                          : 4;
+                      : v === 'swiss' || v === 'utility'
+                        ? 3
+                        : 6;
                   return (
                     <button
                       key={preset.id}
@@ -1312,41 +1298,23 @@ export function BusinessEditor({
                     className="flex items-center gap-2.5 px-3 py-1.5"
                     style={{
                       backgroundColor: resolvedTheme.deskBg,
-                      border:
-                        resolvedTheme.styleVariant === 'doodle'
-                          ? '2px solid #232020'
-                          : resolvedTheme.styleVariant === 'brutal'
-                            ? '2px solid #111111'
-                            : resolvedTheme.styleVariant === 'receipt'
-                              ? `1px dashed ${resolvedTheme.slipBorder}`
-                              : `1px solid ${resolvedTheme.slipBorder}`,
+                      border: `1px solid ${resolvedTheme.slipBorder}`,
                       borderRadius:
                         resolvedTheme.styleVariant === 'apple' ||
-                        resolvedTheme.styleVariant === 'pastel'
+                        resolvedTheme.styleVariant === 'material' ||
+                        resolvedTheme.styleVariant === 'bento'
                           ? 14
-                          : resolvedTheme.styleVariant === 'doodle'
-                            ? 12
-                            : resolvedTheme.styleVariant === 'brutal' ||
-                                resolvedTheme.styleVariant === 'receipt'
-                              ? 0
-                              : resolvedTheme.styleVariant === 'zen'
-                                ? 2
-                                : 8,
-                      boxShadow:
-                        resolvedTheme.styleVariant === 'doodle'
-                          ? '0 2px 0 #232020'
-                          : resolvedTheme.styleVariant === 'brutal'
-                            ? '2px 2px 0 #111111'
-                            : undefined,
+                          : resolvedTheme.styleVariant === 'swiss' ||
+                              resolvedTheme.styleVariant === 'utility'
+                            ? 6
+                            : 10,
                     }}
                   >
                     <span
-                      className={`text-[13px] font-medium ${
-                        resolvedTheme.styleVariant === 'apple'
-                          ? 'sa-display font-semibold'
-                          : resolvedTheme.styleVariant === 'receipt'
-                            ? 'font-mono'
-                            : 'font-serif-brand'
+                      className={`text-[13px] font-semibold ${
+                        resolvedTheme.styleVariant === 'editorial'
+                          ? 'font-serif-brand'
+                          : ''
                       }`}
                       style={{ color: resolvedTheme.inkPrimary }}
                     >
@@ -1359,12 +1327,9 @@ export function BusinessEditor({
                         color: resolvedTheme.accentInk,
                         borderRadius:
                           resolvedTheme.styleVariant === 'apple' ||
-                          resolvedTheme.styleVariant === 'pastel'
+                          resolvedTheme.styleVariant === 'material'
                             ? 9999
-                            : resolvedTheme.styleVariant === 'brutal' ||
-                                resolvedTheme.styleVariant === 'receipt'
-                              ? 0
-                              : 4,
+                            : 6,
                       }}
                     >
                       Slip
