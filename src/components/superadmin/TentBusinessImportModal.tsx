@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Check, Copy, Loader2, Sparkles, X } from 'lucide-react';
-import { DEFAULT_CATERER_CONFIG } from '../../data/catererConfig';
 import {
   hydrateBusinessGallery,
   slugifyBrandName,
@@ -26,12 +25,13 @@ I will send you details of a Tent / Event Decoration business (Challan Book phot
 
 RULES:
 1. Return ONLY valid JSON — no prose, no markdown explanation.
-2. Do NOT include image URLs or placeholder images (images are added separately later if needed).
-3. Put all items into "items" grouped cleanly by "category" (e.g. Tent & Pandal, German Hanger, Furniture & Seating, Tables & Counters, Lighting & Sound, Gen Set & Power, Cooling, Stage & Backdrop, Mandap & Floral, Entry Gate, etc. — use whatever categories fit the business).
-4. If an item has multiple sizes/options (e.g. 40x40, 60x60, 90x90 or 2-Seater / 3-Seater), put them in "variants".
-5. If prices are not given, set "rate": 0 and "operatingMode": "C" (or "priceLabel": "On Request"). If prices are given, set "operatingMode": "A".
-6. In "customerFormConfig.fields", include ONLY the inquiry fields this business needs from customers (using "builtin" ids: date, location, mealSlot, occasion, notes; and "custom" ids like cf-name, cf-phone, plus any business-specific fields). For each custom field, pick the best "type": "text" (short), "textarea" (long box), "tel" (phone), "number", "date", "select" (dropdown with "options": [...]), "radio" (single-choice pills with "options": [...]), or "checkbox" (multi-choice pills with "options": [...]).
-7. OPTIONAL CUSTOM FEATURES (Include ONLY if explicitly requested in the business info I give you; otherwise omit):
+2. NEVER invent, guess, or fill in mock/sample data (no fake phone numbers, no placeholder city, no sample items, no fake reviews). If a detail is NOT provided in my input, set string fields to "" (or 0 for rate) or omit optional sections.
+3. Do NOT include image URLs or placeholder images (images are added separately later if needed).
+4. Put all items into "items" grouped cleanly by "category" (e.g. Tent & Pandal, German Hanger, Furniture & Seating, Tables & Counters, Lighting & Sound, Gen Set & Power, Cooling, Stage & Backdrop, Mandap & Floral, Entry Gate, etc. — use whatever categories fit the business).
+5. If an item has multiple sizes/options (e.g. 40x40, 60x60, 90x90 or 2-Seater / 3-Seater), put them in "variants".
+6. If prices are not given, set "rate": 0 and "operatingMode": "C" (or "priceLabel": "On Request"). If prices are given, set "operatingMode": "A".
+7. In "customerFormConfig.fields", include ONLY the inquiry fields this business needs from customers (using "builtin" ids: date, location, mealSlot, occasion, notes; and "custom" ids like cf-name, cf-phone, plus any business-specific fields). For each custom field, pick the best "type": "text" (short), "textarea" (long box), "tel" (phone), "number", "date", "select" (dropdown with "options": [...]), "radio" (single-choice pills with "options": [...]), or "checkbox" (multi-choice pills with "options": [...]).
+8. OPTIONAL CUSTOM FEATURES (Include ONLY if explicitly requested in the business info I give you; otherwise omit):
    - "slipLanguage": "en" | "hi" | "hinglish", "enableHindiPdf": boolean (for Hindi/Gujarati/Tamil/regional scripts)
    - "enableEventDaysMultiplier": boolean (true if daily rental / multi-day event pricing)
    - "enableThemeSwatches": boolean, "themeSwatches": [{ "id": "sw-1", "label": "Pista & Fawn", "primaryHex": "#93C572", "secondaryHex": "#E5AA70" }]
@@ -222,22 +222,30 @@ export function TentBusinessImportModal({
     }
 
     const data = preview.parsed;
-    const brandName =
-      typeof data.brandName === 'string' && data.brandName.trim()
-        ? data.brandName.trim().slice(0, 80)
-        : 'Tent & Decor Studio';
+    const existingTarget = resolvedTargetBusiness
+      ? await hydrateBusinessGallery(resolvedTargetBusiness)
+      : null;
+
+    const rawBrandName =
+      typeof data.brandName === 'string' ? data.brandName.trim().slice(0, 80) : '';
+    const brandName = rawBrandName || existingTarget?.brandName || '';
+    if (!brandName) {
+      setErrorMsg('JSON must include "brandName".');
+      return;
+    }
+
     const city =
       typeof data.city === 'string' && data.city.trim()
         ? data.city.trim().slice(0, 80)
-        : 'India';
+        : existingTarget?.city ?? '';
     const whatsappNumber =
       typeof data.whatsappNumber === 'string' && data.whatsappNumber.trim()
         ? data.whatsappNumber.trim().slice(0, 20)
-        : '+91 9876543210';
+        : existingTarget?.whatsappNumber ?? '';
     const displayPhone =
       typeof data.displayPhone === 'string' && data.displayPhone.trim()
         ? data.displayPhone.trim().slice(0, 24)
-        : whatsappNumber;
+        : whatsappNumber || existingTarget?.displayPhone || '';
 
     setVerifying(true);
     setErrorMsg(null);
@@ -276,10 +284,6 @@ export function TentBusinessImportModal({
         urlOk.set(u, await verifyImageUrlInBrowser(u));
       })
     );
-
-    const existingTarget = resolvedTargetBusiness
-      ? await hydrateBusinessGallery(resolvedTargetBusiness)
-      : null;
 
     const existingItemImgByKey = new Map<string, string>();
     const existingItemImgByName = new Map<string, string>();
@@ -418,41 +422,41 @@ export function TentBusinessImportModal({
             ...(f.options ? { options: f.options } : {}),
             required: Boolean(f.required),
           }))
-      : [
-          { id: 'cf-name', label: 'Customer Name', type: 'text', required: true },
-          { id: 'cf-phone', label: 'Mobile Number', type: 'tel', required: true },
-          { id: 'cf-tent-color', label: 'Tent Colour', type: 'text', placeholder: 'e.g. Pista / Fawn' },
-          { id: 'cf-carpet-color', label: 'Carpet Colour', type: 'text', placeholder: 'e.g. Red / Green' },
-        ];
+      : existingTarget?.customInfoFields ?? [];
 
-    const customerFormConfig: CustomerFormConfig = rawForm ?? {
-      defaultExpanded: true,
-      sectionTitle: 'Event & Tent Details',
-      fields: [
-        { id: 'cf-name', kind: 'custom', label: 'Customer Name', type: 'text', enabled: true, required: true },
-        { id: 'cf-phone', kind: 'custom', label: 'Mobile Number', type: 'tel', enabled: true, required: true },
-        { id: 'date', kind: 'builtin', label: 'Event Date', enabled: true, required: true },
-        { id: 'location', kind: 'builtin', label: 'Event Address / Venue', enabled: true, required: true },
-        { id: 'cf-tent-color', kind: 'custom', label: 'Tent Colour', type: 'text', placeholder: 'e.g. Pista / Fawn', enabled: true, required: false },
-        { id: 'cf-carpet-color', kind: 'custom', label: 'Carpet Colour', type: 'text', placeholder: 'e.g. Red / Green', enabled: true, required: false },
-        { id: 'notes', kind: 'builtin', label: 'Special Instructions / Notes', enabled: true, required: false },
-      ],
-    };
+    const customerFormConfig: CustomerFormConfig | undefined =
+      rawForm ?? existingTarget?.customerFormConfig;
 
     const slug = existingTarget
       ? existingTarget.slug
       : makeUniqueSlug(brandName, existingBusinesses);
-    const baseConfig = existingTarget ?? DEFAULT_CATERER_CONFIG;
     const business: CatererBusiness = {
-      ...baseConfig,
+      ...(existingTarget ?? {
+        brandName,
+        city,
+        serviceWindowNote: '',
+        whatsappNumber,
+        displayPhone,
+        operatingMode: 'C',
+        rangeVariance: 0.05,
+        taxInclusive: false,
+        taxRate: 0,
+        dishBoundaryMode: 'paid-upgrade',
+        disclaimer: '',
+        gallery: [],
+        packages: [],
+        dishes: [],
+        addOns: [],
+      }),
       slug,
       businessType: 'tent-decor',
       brandName,
       city,
       serviceWindowNote: existingTarget?.serviceWindowNote ?? '',
       disclaimer:
-        existingTarget?.disclaimer ||
-        'This is an inquiry selection. Final availability, setup details, and pricing are confirmed on call.',
+        typeof data.disclaimer === 'string' && data.disclaimer.trim()
+          ? data.disclaimer.trim().slice(0, 240)
+          : existingTarget?.disclaimer ?? '',
       whatsappNumber,
       displayPhone,
       headerTagline:
@@ -498,7 +502,7 @@ export function TentBusinessImportModal({
       bulkItems,
       dishes: existingTarget?.dishes ?? [],
       customInfoFields,
-      customerFormConfig,
+      ...(customerFormConfig ? { customerFormConfig } : {}),
       ...(typeof data.slipLanguage === 'string'
         ? { slipLanguage: data.slipLanguage as CatererBusiness['slipLanguage'] }
         : {}),
