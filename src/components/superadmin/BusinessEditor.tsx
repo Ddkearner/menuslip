@@ -6,6 +6,7 @@ import {
   Check,
   Copy,
   ExternalLink,
+  FileJson,
   Pencil,
   Plus,
   Search,
@@ -43,6 +44,7 @@ import { StaffPrefillBuilder } from '../portal/StaffPrefillBuilder';
 import { GalleryEditorSection } from './GalleryEditorSection';
 import { SectionCustomizerCard } from './SectionCustomizerCard';
 import { CustomInfoFieldsEditor } from './CustomInfoFieldsEditor';
+import { BusinessPatchModal } from './BusinessPatchModal';
 import { DishImporterModal } from './DishImporterModal';
 import { ImageImporterModal } from './ImageImporterModal';
 import { OptionalModulesEditor } from './OptionalModulesEditor';
@@ -110,6 +112,7 @@ export function BusinessEditor({
   const [dishImporterOpen, setDishImporterOpen] = useState(false);
   const [imageImporterOpen, setImageImporterOpen] = useState(false);
   const [tentImporterOpen, setTentImporterOpen] = useState(false);
+  const [patchModalOpen, setPatchModalOpen] = useState(false);
   const [dishImportSummary, setDishImportSummary] = useState<string | null>(null);
   const [visibleDishCount, setVisibleDishCount] = useState(DISH_PAGE_SIZE);
   const [editingBulkId, setEditingBulkId] = useState<string | null>(null);
@@ -656,6 +659,16 @@ export function BusinessEditor({
             </div>
 
             <div className="flex shrink-0 items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setPatchModalOpen(true)}
+                aria-label="Partial update JSON"
+                className="sa-press inline-flex h-[34px] items-center gap-1 rounded-full border border-[#d2d2d7] bg-white px-3 text-[12.5px] font-medium text-[#1d1d1f] hover:bg-[#f5f5f7] whitespace-nowrap cursor-pointer"
+              >
+                <FileJson className="h-3.5 w-3.5 text-[#0066cc]" aria-hidden="true" />
+                <span className="hidden sm:inline">Update JSON</span>
+                <span className="sm:hidden">Patch</span>
+              </button>
               <button
                 type="button"
                 onClick={() => onOpenCustomerPreview(originalSlug)}
@@ -3881,6 +3894,18 @@ export function BusinessEditor({
           window.setTimeout(() => setDishImportSummary(null), 5000);
         }}
       />
+      {!portalMode && (
+        <BusinessPatchModal
+          open={patchModalOpen}
+          business={business}
+          onClose={() => setPatchModalOpen(false)}
+          onApply={(updated, summary) => {
+            onChange(updated);
+            setDishImportSummary(summary.join(' · '));
+            window.setTimeout(() => setDishImportSummary(null), 5000);
+          }}
+        />
+      )}
     </div>
   );
 }
