@@ -348,6 +348,43 @@ export function CustomerSlipView({
     'Reception',
   ];
 
+  useEffect(() => {
+    const presets =
+      effectiveConfig.enableMultiFunctionMenus &&
+      Array.isArray(effectiveConfig.presetFunctionLabels)
+        ? effectiveConfig.presetFunctionLabels
+            .map((s) => s.trim())
+            .filter(Boolean)
+            .slice(0, 20)
+        : [];
+    if (presets.length === 0) return;
+    setSelection((prev) => {
+      if (prev.functions && prev.functions.length > 0) return prev;
+      const tabs: FunctionPlanTab[] = presets.map((label, idx) => ({
+        id: `fn-${idx + 1}`,
+        label,
+        date: idx === 0 ? prev.context.eventDate : '',
+        mealSlot: idx === 0 ? prev.context.mealSlot : '',
+        guestCount: prev.context.guestCount,
+        diet: prev.context.diet,
+        packageId: prev.packageId,
+        selectedPackageIds: prev.selectedPackageIds,
+        orderMode: prev.orderMode,
+        selectedDishIds: idx === 0 ? prev.selectedDishIds : [],
+        bulkQuantities: idx === 0 ? prev.bulkQuantities : {},
+        selectedAddOnIds: idx === 0 ? prev.selectedAddOnIds : [],
+      }));
+      return {
+        ...prev,
+        activeFunctionId: tabs[0].id,
+        functions: tabs,
+      };
+    });
+  }, [
+    effectiveConfig.enableMultiFunctionMenus,
+    effectiveConfig.presetFunctionLabels,
+  ]);
+
   const handleSelectFunctionTab = (targetFnId: string) => {
     setSelection((prev) => {
       const existing = prev.functions ?? [];
@@ -976,24 +1013,43 @@ export function CustomerSlipView({
 
         {/* Multi-Function Separate Menu Planner Tabs (opt-in) */}
         {effectiveConfig.enableMultiFunctionMenus && (() => {
+          const presetLabels = Array.isArray(effectiveConfig.presetFunctionLabels)
+            ? effectiveConfig.presetFunctionLabels.map((s) => s.trim()).filter(Boolean).slice(0, 20)
+            : [];
           const fnTabs =
             effectiveSelection.functions && effectiveSelection.functions.length > 0
               ? effectiveSelection.functions
-              : [
-                  {
-                    id: 'fn-1',
-                    label: 'Main Function',
-                    date: effectiveSelection.context.eventDate,
-                    mealSlot: effectiveSelection.context.mealSlot,
+              : presetLabels.length > 0
+                ? presetLabels.map((label, idx) => ({
+                    id: `fn-${idx + 1}`,
+                    label,
+                    date: idx === 0 ? effectiveSelection.context.eventDate : '',
+                    mealSlot: idx === 0 ? effectiveSelection.context.mealSlot : '',
                     guestCount: effectiveSelection.context.guestCount,
                     diet: effectiveSelection.context.diet,
                     packageId: effectiveSelection.packageId,
+                    selectedPackageIds: effectiveSelection.selectedPackageIds,
                     orderMode: effectiveSelection.orderMode,
-                    selectedDishIds: effectiveSelection.selectedDishIds,
-                    bulkQuantities: effectiveSelection.bulkQuantities,
-                    selectedAddOnIds: effectiveSelection.selectedAddOnIds,
-                  },
-                ];
+                    selectedDishIds: idx === 0 ? effectiveSelection.selectedDishIds : [],
+                    bulkQuantities: idx === 0 ? effectiveSelection.bulkQuantities : {},
+                    selectedAddOnIds: idx === 0 ? effectiveSelection.selectedAddOnIds : [],
+                  }))
+                : [
+                    {
+                      id: 'fn-1',
+                      label: 'Main Function',
+                      date: effectiveSelection.context.eventDate,
+                      mealSlot: effectiveSelection.context.mealSlot,
+                      guestCount: effectiveSelection.context.guestCount,
+                      diet: effectiveSelection.context.diet,
+                      packageId: effectiveSelection.packageId,
+                      selectedPackageIds: effectiveSelection.selectedPackageIds,
+                      orderMode: effectiveSelection.orderMode,
+                      selectedDishIds: effectiveSelection.selectedDishIds,
+                      bulkQuantities: effectiveSelection.bulkQuantities,
+                      selectedAddOnIds: effectiveSelection.selectedAddOnIds,
+                    },
+                  ];
           const activeId = effectiveSelection.activeFunctionId ?? fnTabs[0].id;
           return (
             <div className="mx-3.5 mt-3 rounded-[8px] border border-[var(--slip-border)] bg-[var(--slip-surface)] p-2.5 space-y-2">
