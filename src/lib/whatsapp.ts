@@ -196,6 +196,18 @@ export function buildStructuredSummary(
           }
         }
       } else {
+        const fnPkgs = resolveSelectedPackages(config, {
+          packageId: fn.packageId || selection.packageId,
+          selectedPackageIds:
+            fn.id === (selection.activeFunctionId ?? multi.entries[0]?.fn.id)
+              ? selection.selectedPackageIds
+              : fn.selectedPackageIds ?? selection.selectedPackageIds,
+        });
+        if (fnPkgs.length > 0) {
+          lines.push(
+            `*${isHindi ? 'पैकेज' : 'Package'}:* ${fnPkgs.map((p) => p.name).join(' + ')}`
+          );
+        }
         for (const slot of fnEst.slotBreakdowns.filter((s) => s.selectedDishes.length > 0)) {
           lines.push(`*${slot.label}:* ${slot.selectedDishes.map((d) => d.name).join(', ')}`);
         }

@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
-import { FileDown, X } from 'lucide-react';
+import { Check, FileDown, Pencil, X } from 'lucide-react';
 import { AddOnSelector } from './AddOnSelector';
 import { BulkItemSelector } from './BulkItemSelector';
 import { DishSelector } from './DishSelector';
@@ -99,6 +99,8 @@ export function CustomerSlipView({
   );
   const [receiptOpen, setReceiptOpen] = useState(false);
   const [receiptFocusDetails, setReceiptFocusDetails] = useState(false);
+  const [editingFnId, setEditingFnId] = useState<string | null>(null);
+  const [editingFnLabel, setEditingFnLabel] = useState('');
   const [copiedState, setCopiedState] = useState<'none' | 'link' | 'text'>('none');
   const [confirmReset, setConfirmReset] = useState(false);
   const [codeLookup, setCodeLookup] = useState<{
@@ -453,6 +455,41 @@ export function CustomerSlipView({
         selectedDishIds: [],
         bulkQuantities: {},
         selectedAddOnIds: [],
+      };
+    });
+  };
+
+  const handleRenameFunctionTab = (fnId: string, rawLabel: string) => {
+    const clean = rawLabel.trim().slice(0, 32);
+    setEditingFnId(null);
+    if (!clean) return;
+    setSelection((prev) => {
+      const existing = prev.functions;
+      if (!existing || existing.length === 0) {
+        return {
+          ...prev,
+          activeFunctionId: fnId,
+          functions: [
+            {
+              id: fnId,
+              label: clean,
+              date: prev.context.eventDate,
+              mealSlot: prev.context.mealSlot,
+              guestCount: prev.context.guestCount,
+              diet: prev.context.diet,
+              packageId: prev.packageId,
+              selectedPackageIds: prev.selectedPackageIds,
+              orderMode: prev.orderMode,
+              selectedDishIds: prev.selectedDishIds,
+              bulkQuantities: prev.bulkQuantities,
+              selectedAddOnIds: prev.selectedAddOnIds,
+            },
+          ],
+        };
+      }
+      return {
+        ...prev,
+        functions: existing.map((f) => (f.id === fnId ? { ...f, label: clean } : f)),
       };
     });
   };
@@ -977,6 +1014,37 @@ export function CustomerSlipView({
               <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
                 {fnTabs.map((fn) => {
                   const active = fn.id === activeId;
+                  const isRenaming = editingFnId === fn.id;
+                  if (isRenaming) {
+                    return (
+                      <form
+                        key={fn.id}
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          handleRenameFunctionTab(fn.id, editingFnLabel);
+                        }}
+                        className="inline-flex items-center gap-1 rounded-[6px] border border-[var(--accent)] bg-[var(--slip-surface)] px-2 py-1 shrink-0"
+                      >
+                        <input
+                          type="text"
+                          autoFocus
+                          maxLength={32}
+                          value={editingFnLabel}
+                          onChange={(e) => setEditingFnLabel(e.target.value)}
+                          onBlur={() => handleRenameFunctionTab(fn.id, editingFnLabel)}
+                          aria-label="Function name"
+                          className="w-[115px] bg-transparent text-[12.5px] font-medium text-[var(--ink-primary)] outline-none"
+                        />
+                        <button
+                          type="submit"
+                          aria-label="Save function name"
+                          className="text-[var(--accent)] cursor-pointer"
+                        >
+                          <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                        </button>
+                      </form>
+                    );
+                  }
                   return (
                     <div
                       key={fn.id}
@@ -998,6 +1066,19 @@ export function CustomerSlipView({
                         className="cursor-pointer"
                       >
                         {fn.label}
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Rename ${fn.label}`}
+                        title="Rename function"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setEditingFnId(fn.id);
+                          setEditingFnLabel(fn.label);
+                        }}
+                        className="ml-0.5 opacity-75 hover:opacity-100 cursor-pointer"
+                      >
+                        <Pencil className="h-2.5 w-2.5" aria-hidden="true" />
                       </button>
                       {fnTabs.length > 1 && (
                         <button
@@ -1098,7 +1179,16 @@ export function CustomerSlipView({
       {sections.showBottomBar && (
         <StickySlipBar
           config={effectiveConfig}
-          activePackage={activePackage}
+          activePackage={
+            activePackage
+              ? {
+                  ...activePackage,
+                  name: resolveSelectedPackages(effectiveConfig, effectiveSelection)
+                    .map((p) => p.name)
+                    .join(' + '),
+                }
+              : activePackage
+          }
           estimate={estimate}
           multiFunctionSummary={multiFunctionSummary}
           sections={sections}
