@@ -152,7 +152,7 @@ export function ReceiptDrawer({
       Boolean(
         defaultExpandDetails ||
           resolvedFormConfig.defaultExpanded ||
-          (config.allowMultiSession && extraSessions.length > 0)
+          (config.allowMultiSession && !config.enableMultiFunctionMenus && extraSessions.length > 0)
       )
     );
   }, [
@@ -160,6 +160,7 @@ export function ReceiptDrawer({
     defaultExpandDetails,
     resolvedFormConfig.defaultExpanded,
     config.allowMultiSession,
+    config.enableMultiFunctionMenus,
     extraSessions.length,
   ]);
 
@@ -338,7 +339,7 @@ export function ReceiptDrawer({
             {/* Scrollable Body */}
             <div className="flex-1 overflow-y-auto overscroll-contain px-4 py-3 space-y-3">
               {/* Configurable Customer & Event Details */}
-              {(enabledFormFields.length > 0 || config.allowMultiSession) && (
+              {(enabledFormFields.length > 0 || (config.allowMultiSession && !config.enableMultiFunctionMenus)) && (
               <div className="rounded-[6px] border border-[var(--slip-border)] bg-[var(--slip-highlight)]/65">
                 <button
                   type="button"
@@ -654,7 +655,7 @@ export function ReceiptDrawer({
                       </div>
                     )}
 
-                    {config.allowMultiSession && (
+                    {config.allowMultiSession && !config.enableMultiFunctionMenus && (
                       <div className="rounded-[6px] border border-[var(--slip-border)] bg-[var(--slip-highlight)]/60 p-2.5 space-y-2">
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-[12px] font-medium text-[var(--ink-primary)]">
