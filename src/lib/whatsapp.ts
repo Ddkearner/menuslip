@@ -171,7 +171,8 @@ export function buildStructuredSummary(
   // 2. Selected items (multi-function OR bulk/direct OR single package)
   const multi = computeMultiFunctionGrandTotal(config, selection);
   if (multi.entries.length > 1) {
-    for (const { fn, estimate: fnEst } of multi.entries) {
+    for (const { fn, estimate: fnEst, hasItems } of multi.entries) {
+      if (!hasItems) continue;
       lines.push('');
       const metaParts = [
         fn.date ? formatEventDate(fn.date) : '',
@@ -217,8 +218,9 @@ export function buildStructuredSummary(
       }
     }
     if (config.operatingMode === 'A' && multi.grandExactTotal > 0) {
+      const fnCount = multi.activeFunctionCount || multi.entries.length;
       lines.push('');
-      lines.push(`*Grand Total (${multi.entries.length} functions):* ${formatINR(multi.grandExactTotal)}`);
+      lines.push(`*Grand Total (${fnCount} functions):* ${formatINR(multi.grandExactTotal)}`);
     } else if (config.operatingMode === 'C' && multi.grandRangeHigh > 0) {
       lines.push('');
       lines.push(
@@ -379,8 +381,13 @@ export function buildStructuredSummary(
     );
     const mrpNote = hasMrpLines ? ` + ${isHindi ? 'MRP' : 'MRP items'}` : '';
     if (estimate.exactTotal > 0) {
+      const unpricedPkgSuffix = estimate.hasUnpricedPackage
+        ? isHindi
+          ? ' + कस्टम रेट'
+          : ' + custom quote'
+        : '';
       lines.push(
-        `*${isHindi ? 'अनुमानित कुल' : 'Est. Total'}:* ${formatINR(estimate.exactTotal)}${taxLabel}${mrpNote}${unpricedSuffix}`
+        `*${isHindi ? 'अनुमानित कुल' : 'Est. Total'}:* ${formatINR(estimate.exactTotal)}${taxLabel}${mrpNote}${unpricedPkgSuffix}${unpricedSuffix}`
       );
     } else if (hasMrpLines) {
       lines.push(

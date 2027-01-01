@@ -348,6 +348,7 @@ export function calculateEstimate(
 
   const slotBreakdowns: SlotBreakdown[] = [];
   let baseRatePerGuest = 0;
+  let hasUnpricedPackage = false;
   let activeSlabLabel = '';
   let extraDishPerGuest = 0;
   let premiumDishPerGuest = 0;
@@ -361,6 +362,7 @@ export function calculateEstimate(
   for (let pIdx = 0; pIdx < selectedPackages.length; pIdx++) {
     const curPkg = selectedPackages[pIdx];
     const slabRes = resolveGuestSlab(curPkg, effectiveGuests);
+    if (slabRes.rate <= 0) hasUnpricedPackage = true;
     baseRatePerGuest += slabRes.rate;
     if (pIdx === 0) activeSlabLabel = slabRes.label;
 
@@ -481,6 +483,7 @@ export function calculateEstimate(
       : {}),
     bulkOrderMode: false,
     baseRatePerGuest,
+    hasUnpricedPackage,
     activeSlabLabel,
     extraDishPerGuest,
     premiumDishPerGuest,
@@ -513,7 +516,8 @@ export function computeMultiFunctionGrandTotal(
   config: CatererConfig,
   selection: SelectionState
 ): {
-  entries: Array<{ fn: FunctionPlanTab; estimate: EstimateBreakdown }>;
+  entries: Array<{ fn: FunctionPlanTab; estimate: EstimateBreakdown; hasItems: boolean }>;
+  activeFunctionCount: number;
   grandExactTotal: number;
   grandRangeLow: number;
   grandRangeHigh: number;
@@ -523,6 +527,7 @@ export function computeMultiFunctionGrandTotal(
     const single = calculateEstimate(config, selection);
     return {
       entries: [],
+      activeFunctionCount: 1,
       grandExactTotal: single.exactTotal,
       grandRangeLow: single.rangeLow,
       grandRangeHigh: single.rangeHigh,
@@ -536,7 +541,7 @@ export function computeMultiFunctionGrandTotal(
         : {
             ...selection,
             packageId: fn.packageId || selection.packageId,
-            selectedPackageIds: fn.selectedPackageIds ?? selection.selectedPackageIds,
+            selectedPackageIds: fn.selectedPackageIds,
             orderMode: fn.orderMode ?? selection.orderMode,
             selectedDishIds: fn.selectedDishIds,
             bulkQuantities: fn.bulkQuantities ?? {},
@@ -549,15 +554,26 @@ export function computeMultiFunctionGrandTotal(
               diet: fn.diet || selection.context.diet,
             },
           };
+    const estimate = calculateEstimate(config, mergedSelection);
+    const hasItems =
+      estimate.totalSelectedDishes > 0 ||
+      (estimate.totalBulkCount ?? 0) > 0 ||
+      estimate.selectedFlatAddOns.length > 0 ||
+      estimate.selectedPerGuestAddOns.length > 0 ||
+      estimate.selectedUnitAddOns.length > 0 ||
+      estimate.quoteRequiredAddOns.length > 0;
     return {
       fn,
-      estimate: calculateEstimate(config, mergedSelection),
+      estimate,
+      hasItems,
     };
   });
+  const activeEntries = entries.filter((e) => e.hasItems);
   return {
     entries,
-    grandExactTotal: entries.reduce((sum, e) => sum + e.estimate.exactTotal, 0),
-    grandRangeLow: entries.reduce((sum, e) => sum + e.estimate.rangeLow, 0),
-    grandRangeHigh: entries.reduce((sum, e) => sum + e.estimate.rangeHigh, 0),
+    activeFunctionCount: activeEntries.length,
+    grandExactTotal: activeEntries.reduce((sum, e) => sum + e.estimate.exactTotal, 0),
+    grandRangeLow: activeEntries.reduce((sum, e) => sum + e.estimate.rangeLow, 0),
+    grandRangeHigh: activeEntries.reduce((sum, e) => sum + e.estimate.rangeHigh, 0),
   };
 }

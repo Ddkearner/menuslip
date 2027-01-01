@@ -93,8 +93,9 @@ export function StickySlipBar({
                     {formatINR(effExactTotal)}{' '}
                     <span className="text-[12px] font-normal text-[var(--ink-secondary)]">
                       {hasMultiFn
-                        ? `total · ${multiFunctionSummary!.entries.length} functions`
+                        ? `total · ${multiFunctionSummary!.activeFunctionCount || 0} functions`
                         : strings.estShort}
+                      {estimate.hasUnpricedPackage ? ' + custom quote' : ''}
                       {!hasMultiFn && hasMrpOnlyItems ? ` + ${mrpSampleLabel}` : ''}
                       {!hasMultiFn && perGuestEffective > 0
                         ? ` · ${formatINR(perGuestEffective)}/${strings.guestSingular}`

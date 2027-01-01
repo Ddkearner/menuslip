@@ -501,6 +501,7 @@ export interface EstimateBreakdown {
   selectedBulkItems?: SelectedBulkLine[];
   totalBulkCount?: number;
   baseRatePerGuest: number;
+  hasUnpricedPackage?: boolean;
   activeSlabLabel: string;
   extraDishPerGuest: number;
   premiumDishPerGuest: number;
