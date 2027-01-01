@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 
 interface ShimmerImageProps {
   src: string;
@@ -17,10 +17,16 @@ export function ShimmerImage({
   loading = 'lazy',
   onError,
 }: ShimmerImageProps) {
+  const imgRef = useRef<HTMLImageElement | null>(null);
   const [loaded, setLoaded] = useState(false);
 
-  useEffect(() => {
-    setLoaded(false);
+  useLayoutEffect(() => {
+    const img = imgRef.current;
+    if (img && img.complete && img.naturalWidth > 0) {
+      setLoaded(true);
+    } else {
+      setLoaded(false);
+    }
   }, [src]);
 
   return (
@@ -32,17 +38,19 @@ export function ShimmerImage({
         />
       )}
       <img
+        ref={imgRef}
         src={src}
         alt={alt}
         loading={loading}
-        decoding="async"
+        decoding={loading === 'eager' ? 'sync' : 'async'}
+        fetchPriority={loading === 'eager' ? 'high' : undefined}
         referrerPolicy="no-referrer"
         onLoad={() => setLoaded(true)}
         onError={() => {
           setLoaded(true);
           onError?.();
         }}
-        className={`${className} transition-opacity duration-200 ${
+        className={`${className} transition-opacity duration-150 ${
           loaded ? 'opacity-100' : 'opacity-0'
         }`}
       />
