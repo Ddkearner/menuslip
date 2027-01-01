@@ -1101,6 +1101,13 @@ function sanitizeBusinessForFirestore(biz: CatererBusiness) {
       ? { managePermissions: sanitizeManagePermissions(biz.managePermissions) }
       : {}),
     enableMultiFunctionMenus: Boolean(biz.enableMultiFunctionMenus),
+    presetFunctionLabels: Array.isArray(biz.presetFunctionLabels)
+      ? biz.presetFunctionLabels
+          .filter((s): s is string => typeof s === 'string')
+          .map((s) => s.trim().slice(0, 32))
+          .filter(Boolean)
+          .slice(0, 20)
+      : [],
     allowMultiPackageSelect: Boolean(biz.allowMultiPackageSelect),
     enableTrustProof: Boolean(biz.enableTrustProof),
     googleMapsUrl: sanitizeSafeExternalUrl(biz.googleMapsUrl),
@@ -1151,7 +1158,7 @@ const ALLOWED_CATERER_DOC_KEYS = new Set([
   'addOns', 'catalogType', 'allowSplitDietGuests', 'allowMultiSession', 'enablePdfSlip',
   'isPureVeg', 'dietOptionLabel', 'defaultGuestCount', 'lockMinGuests',
   'slipLanguage', 'slipSections', 'bulkItems', 'sheetWebhookUrl', 'customInfoFields', 'customerFormConfig', 'managePermissions',
-  'enableMultiFunctionMenus', 'allowMultiPackageSelect', 'enableTrustProof', 'googleMapsUrl', 'videoReelUrl', 'videoReelLabel', 'trustStats', 'clientReviews',
+  'enableMultiFunctionMenus', 'presetFunctionLabels', 'allowMultiPackageSelect', 'enableTrustProof', 'googleMapsUrl', 'videoReelUrl', 'videoReelLabel', 'trustStats', 'clientReviews',
   'showPackageInclusionsInline', 'enablePackageCompare', 'enableHindiPdf', 'enableEventDaysMultiplier', 'enableThemeSwatches',
   'themeSwatches', 'showBookingTerms', 'bookingTerms', 'enableBookingConfirmation', 'confirmationNote', 'responseSlaLabel',
   'enableAdvanceUpi', 'upiId', 'upiPayeeName', 'upiTokenLabel', 'upiQrUrl',
@@ -1311,6 +1318,13 @@ function normalizeLoadedBusiness(id: string, raw: CatererBusiness): CatererBusin
       ? { managePermissions: sanitizeManagePermissions(raw.managePermissions) }
       : {}),
     enableMultiFunctionMenus: Boolean(raw.enableMultiFunctionMenus),
+    presetFunctionLabels: Array.isArray(raw.presetFunctionLabels)
+      ? raw.presetFunctionLabels
+          .filter((s): s is string => typeof s === 'string')
+          .map((s) => s.trim().slice(0, 32))
+          .filter(Boolean)
+          .slice(0, 20)
+      : [],
     allowMultiPackageSelect: Boolean(raw.allowMultiPackageSelect),
     enableTrustProof: Boolean(raw.enableTrustProof),
     googleMapsUrl: sanitizeSafeExternalUrl(raw.googleMapsUrl),
@@ -1607,6 +1621,7 @@ function buildEditableMenuFields(
       ? { managePermissions: menuPayload.managePermissions }
       : {}),
     enableMultiFunctionMenus: Boolean(menuPayload.enableMultiFunctionMenus),
+    presetFunctionLabels: menuPayload.presetFunctionLabels ?? [],
     allowMultiPackageSelect: Boolean(menuPayload.allowMultiPackageSelect),
     enableTrustProof: Boolean(menuPayload.enableTrustProof),
     googleMapsUrl: menuPayload.googleMapsUrl ?? '',

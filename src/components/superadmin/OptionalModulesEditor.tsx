@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { resolveManagePermissions } from '../../lib/managePermissions';
 import { UnifiedImageInput } from '../UnifiedImageInput';
@@ -30,6 +31,13 @@ export function OptionalModulesEditor({
   const canSwatches = isAdmin || perms.allowThemeSwatches;
   const canTerms = isAdmin || perms.allowBookingTerms;
   const canUpi = isAdmin || perms.allowAdvanceUpi;
+  const [presetDraft, setPresetDraft] = useState(() =>
+    (business.presetFunctionLabels ?? []).join(', ')
+  );
+
+  useEffect(() => {
+    setPresetDraft((business.presetFunctionLabels ?? []).join(', '));
+  }, [business.slug]);
 
   if (
     !canTrust &&
@@ -74,24 +82,81 @@ export function OptionalModulesEditor({
 
       <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
         {canMultiFn && (
-          <label className="flex items-start gap-2.5 rounded-[12px] border border-[#ececef] bg-[#fafafc] p-3 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={Boolean(business.enableMultiFunctionMenus)}
-              onChange={(e) =>
-                onChange({ ...business, enableMultiFunctionMenus: e.target.checked })
-              }
-              className="mt-0.5 h-4 w-4 shrink-0 accent-[#0066cc]"
-            />
-            <span>
-              <span className="block text-[13px] font-semibold text-[#1d1d1f]">
-                Separate Menus per Event / Day
+          <div className="rounded-[12px] border border-[#ececef] bg-[#fafafc] p-3 space-y-2.5 sm:col-span-2">
+            <label className="flex items-start gap-2.5 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={Boolean(business.enableMultiFunctionMenus)}
+                onChange={(e) =>
+                  onChange({ ...business, enableMultiFunctionMenus: e.target.checked })
+                }
+                className="mt-0.5 h-4 w-4 shrink-0 accent-[#0066cc]"
+              />
+              <span>
+                <span className="block text-[13px] font-semibold text-[#1d1d1f]">
+                  Separate Menus per Event / Day
+                </span>
+                <span className="block text-[11.5px] text-[#6e6e73]">
+                  Add tabs for multiple events or meals (Haldi, Sangeet, Day 1 Lunch, Dinner).
+                </span>
               </span>
-              <span className="block text-[11.5px] text-[#6e6e73]">
-                Add tabs for multiple events or meals (Haldi, Sangeet, Day 1 Lunch, Dinner).
-              </span>
-            </span>
-          </label>
+            </label>
+
+            {business.enableMultiFunctionMenus && (
+              <div className="pl-6 space-y-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="text-[11.5px] font-medium text-[#555559]">
+                    Pre-defined Function Tabs (optional · leave empty for default)
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const preset = [
+                        'Breakfast',
+                        'Menu',
+                        'Lunch',
+                        'Hi-Tea',
+                        'Dinner',
+                        'Haldi',
+                        'Mehndi',
+                        'Ladies Sangeet',
+                      ];
+                      setPresetDraft(preset.join(', '));
+                      onChange({
+                        ...business,
+                        presetFunctionLabels: preset,
+                      });
+                    }}
+                    className="text-[11px] font-medium text-[#0066cc] hover:underline cursor-pointer"
+                  >
+                    + Fill Meal &amp; Wedding Preset
+                  </button>
+                </div>
+                <input
+                  type="text"
+                  value={presetDraft}
+                  onChange={(e) => {
+                    const raw = e.target.value;
+                    setPresetDraft(raw);
+                    const labels = raw
+                      .split(',')
+                      .map((s) => s.trim().slice(0, 32))
+                      .filter(Boolean)
+                      .slice(0, 20);
+                    onChange({ ...business, presetFunctionLabels: labels });
+                  }}
+                  onBlur={() =>
+                    setPresetDraft((business.presetFunctionLabels ?? []).join(', '))
+                  }
+                  placeholder="e.g. Breakfast, Menu, Lunch, Hi-Tea, Dinner, Haldi, Mehndi, Ladies Sangeet"
+                  className="h-[36px] w-full rounded-[8px] border border-[#d2d2d7] bg-white px-3 text-[12.5px] text-[#1d1d1f] placeholder:text-[#86868b]"
+                />
+                <p className="text-[11px] text-[#86868b]">
+                  Comma-separated. When set, these tabs show permanently as soon as the customer opens the link (they can still rename, remove, or add up to 20).
+                </p>
+              </div>
+            )}
+          </div>
         )}
 
         <label className="flex items-start gap-2.5 rounded-[12px] border border-[#ececef] bg-[#fafafc] p-3 cursor-pointer">

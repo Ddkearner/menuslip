@@ -315,6 +315,7 @@ export interface CatererConfig {
   customerFormConfig?: CustomerFormConfig;
   managePermissions?: ManagePermissions;
   enableMultiFunctionMenus?: boolean;
+  presetFunctionLabels?: string[];
   allowMultiPackageSelect?: boolean;
   enableTrustProof?: boolean;
   googleMapsUrl?: string;

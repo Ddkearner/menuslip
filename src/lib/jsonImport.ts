@@ -507,6 +507,7 @@ OPTIONAL CUSTOMIZATIONS & CONVERSION FEATURES (Include ONLY if explicitly reques
 - "enablePdfSlip": boolean (true if client wants Branded PDF download + short Menu Code WhatsApp flow)
 - "enableDishImages": boolean (true ONLY if client explicitly wants Swiggy-style dish/section photos)
 - "enableMultiFunctionMenus": boolean (true if client wants separate menu tabs per wedding function/day/meal like Haldi, Sangeet, Day 1 Lunch, Dinner)
+- "presetFunctionLabels": string[] (optional, e.g. ["Breakfast", "Lunch", "Hi-Tea", "Dinner", "Haldi", "Mehndi", "Ladies Sangeet"] if client wants these tabs pre-opened on load)
 - "allowMultiPackageSelect": boolean (true if client wants customers to combine 2+ packages together inside the same event, e.g. Breakfast + Lunch + High-Tea)
 - "showPackageInclusionsInline": boolean (true if inclusions/exclusions should show directly on package cards)
 - "enablePackageCompare": boolean (true if client wants a side-by-side Compare Packages modal)
@@ -1185,6 +1186,15 @@ export function parseBusinessJson(
           : false,
     ...(typeof root.enableMultiFunctionMenus === 'boolean'
       ? { enableMultiFunctionMenus: root.enableMultiFunctionMenus }
+      : {}),
+    ...(Array.isArray(root.presetFunctionLabels)
+      ? {
+          presetFunctionLabels: root.presetFunctionLabels
+            .filter((s): s is string => typeof s === 'string')
+            .map((s) => s.trim().slice(0, 32))
+            .filter(Boolean)
+            .slice(0, 20),
+        }
       : {}),
     ...(typeof root.allowMultiPackageSelect === 'boolean'
       ? { allowMultiPackageSelect: root.allowMultiPackageSelect }

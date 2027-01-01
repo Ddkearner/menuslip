@@ -107,6 +107,28 @@ export function getDefaultSelection(config: CatererConfig): SelectionState {
         ? Math.max(configuredDefault, defaultPkg?.minGuests ?? 1)
         : configuredDefault;
 
+  const defaultDiet = getDefaultDietForConfig(config);
+  const presetLabels =
+    config.enableMultiFunctionMenus && Array.isArray(config.presetFunctionLabels)
+      ? config.presetFunctionLabels.map((s) => s.trim()).filter(Boolean).slice(0, 20)
+      : [];
+  const defaultFunctions: FunctionPlanTab[] | undefined =
+    presetLabels.length > 0
+      ? presetLabels.map((label, idx) => ({
+          id: `fn-${idx + 1}`,
+          label,
+          date: '',
+          mealSlot: '',
+          guestCount: defaultGuestCount,
+          diet: defaultDiet,
+          packageId: defaultPkg?.id ?? '',
+          orderMode: defaultOrderMode,
+          selectedDishIds: [],
+          bulkQuantities: {},
+          selectedAddOnIds: [],
+        }))
+      : undefined;
+
   return {
     context: {
       eventType: '',
@@ -116,7 +138,7 @@ export function getDefaultSelection(config: CatererConfig): SelectionState {
       notes: '',
       customDishRequest: '',
       guestCount: defaultGuestCount,
-      diet: getDefaultDietForConfig(config),
+      diet: defaultDiet,
       eventDays: 1,
       extraSessions: [],
     },
@@ -126,6 +148,12 @@ export function getDefaultSelection(config: CatererConfig): SelectionState {
     bulkQuantities: {},
     selectedAddOnIds: [],
     unitAddOnQuantities: {},
+    ...(defaultFunctions
+      ? {
+          functions: defaultFunctions,
+          activeFunctionId: defaultFunctions[0].id,
+        }
+      : {}),
   };
 }
 
@@ -279,7 +307,7 @@ function decodeTokenToSelection(
 
     const functions: FunctionPlanTab[] | undefined =
       config.enableMultiFunctionMenus && Array.isArray(parsed.fn) && parsed.fn.length > 0
-        ? parsed.fn.slice(0, 6).map((fn, idx) => ({
+        ? parsed.fn.slice(0, 20).map((fn, idx) => ({
             id: typeof fn.id === 'string' && fn.id ? fn.id.slice(0, 32) : `fn-${idx + 1}`,
             label: typeof fn.label === 'string' && fn.label.trim() ? fn.label.trim().slice(0, 40) : `Function ${idx + 1}`,
             date: typeof fn.date === 'string' ? fn.date.slice(0, 20) : '',
