@@ -19,6 +19,7 @@ import {
   fetchBusinessGallery,
   normalizeHeaderButtonUrl,
 } from '../lib/catererStore';
+import { resolveCustomerFormConfig } from '../lib/customerForm';
 import { getSlipStrings } from '../lib/slipI18n';
 import { configHasNonVegOrEgg } from '../lib/urlState';
 import { formatEventDate, normalizeWhatsAppDigits } from '../lib/whatsapp';
@@ -1209,12 +1210,22 @@ export function SlipHeaderAndEvent({
           </div>
         )}
 
-        {/* Quiet Prefilled Event Summary (only shown when date, meal, area, or occasion is filled) */}
-        {onOpenEventDetails &&
-          (context.eventDate ||
-            context.mealSlot ||
-            context.locality.trim() ||
-            context.eventType.trim()) && (
+        {/* Quiet Prefilled Event Summary (only shown for enabled fields, and hidden when multi-function tabs are active) */}
+        {(() => {
+          if (!onOpenEventDetails || config.enableMultiFunctionMenus) return null;
+          const formCfg = resolveCustomerFormConfig(config);
+          const isEnabledBuiltin = (id: string) =>
+            formCfg.fields.some((f) => f.kind === 'builtin' && f.id === id && f.enabled);
+          const summaryBits = [
+            isEnabledBuiltin('date') && context.eventDate
+              ? formatEventDate(context.eventDate)
+              : '',
+            isEnabledBuiltin('mealSlot') ? context.mealSlot || '' : '',
+            isEnabledBuiltin('location') ? context.locality.trim() : '',
+            isEnabledBuiltin('occasion') ? context.eventType.trim() : '',
+          ].filter(Boolean);
+          if (summaryBits.length === 0) return null;
+          return (
             <button
               type="button"
               onClick={onOpenEventDetails}
@@ -1222,22 +1233,14 @@ export function SlipHeaderAndEvent({
             >
               <span className="flex min-w-0 items-center gap-1.5 truncate">
                 <Calendar className="h-3.5 w-3.5 shrink-0 opacity-75" aria-hidden="true" />
-                <span className="truncate">
-                  {[
-                    context.eventDate ? formatEventDate(context.eventDate) : '',
-                    context.mealSlot || '',
-                    context.locality.trim(),
-                    context.eventType.trim(),
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')}
-                </span>
+                <span className="truncate">{summaryBits.join(' · ')}</span>
               </span>
               <span className="shrink-0 font-medium text-[var(--accent)]">
                 {strings.editLabel}
               </span>
             </button>
-          )}
+          );
+        })()}
         </div>
         );
       })()}
