@@ -1607,6 +1607,7 @@ function buildEditableMenuFields(
       ? { managePermissions: menuPayload.managePermissions }
       : {}),
     enableMultiFunctionMenus: Boolean(menuPayload.enableMultiFunctionMenus),
+    allowMultiPackageSelect: Boolean(menuPayload.allowMultiPackageSelect),
     enableTrustProof: Boolean(menuPayload.enableTrustProof),
     googleMapsUrl: menuPayload.googleMapsUrl ?? '',
     videoReelUrl: menuPayload.videoReelUrl ?? '',
