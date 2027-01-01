@@ -39,7 +39,7 @@ RULES:
    - "enableTrustProof": boolean, "googleMapsUrl": "...", "videoReelUrl": "...", "trustStats": [{ "value": "...", "label": "..." }], "clientReviews": [{ "id": "rev-1", "author": "...", "eventTag": "...", "rating": 5, "quote": "..." }]
    - "enableBookingConfirmation": boolean, "confirmationNote": "...", "responseSlaLabel": "..."
    - "enableAdvanceUpi": boolean, "upiId": "...", "upiPayeeName": "...", "upiTokenLabel": "..."
-   - "enableMultiFunctionMenus": boolean, "enablePdfSlip": boolean
+   - "enableMultiFunctionMenus": boolean, "allowMultiPackageSelect": boolean, "enablePdfSlip": boolean
 
 EXACT JSON SCHEMA:
 {
@@ -513,6 +513,9 @@ export function TentBusinessImportModal({
         : {}),
       ...(typeof data.enableMultiFunctionMenus === 'boolean'
         ? { enableMultiFunctionMenus: data.enableMultiFunctionMenus }
+        : {}),
+      ...(typeof data.allowMultiPackageSelect === 'boolean'
+        ? { allowMultiPackageSelect: data.allowMultiPackageSelect }
         : {}),
       ...(typeof data.enableThemeSwatches === 'boolean'
         ? { enableThemeSwatches: data.enableThemeSwatches }

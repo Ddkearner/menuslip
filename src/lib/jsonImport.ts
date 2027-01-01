@@ -506,7 +506,8 @@ OPTIONAL CUSTOMIZATIONS & CONVERSION FEATURES (Include ONLY if explicitly reques
 - "enableHindiPdf": boolean (true if dishes/notes use Hindi, Gujarati, Marathi, Tamil, Telugu, Bengali, Punjabi, etc.)
 - "enablePdfSlip": boolean (true if client wants Branded PDF download + short Menu Code WhatsApp flow)
 - "enableDishImages": boolean (true ONLY if client explicitly wants Swiggy-style dish/section photos)
-- "enableMultiFunctionMenus": boolean (true if client wants separate menu tabs per wedding function like Haldi, Sangeet, Wedding)
+- "enableMultiFunctionMenus": boolean (true if client wants separate menu tabs per wedding function/day/meal like Haldi, Sangeet, Day 1 Lunch, Dinner)
+- "allowMultiPackageSelect": boolean (true if client wants customers to combine 2+ packages together inside the same event, e.g. Breakfast + Lunch + High-Tea)
 - "showPackageInclusionsInline": boolean (true if inclusions/exclusions should show directly on package cards)
 - "enablePackageCompare": boolean (true if client wants a side-by-side Compare Packages modal)
 - "enableTrustProof": boolean (true if googleMapsUrl, videoReelUrl, trustStats, or clientReviews are provided)
@@ -1184,6 +1185,9 @@ export function parseBusinessJson(
           : false,
     ...(typeof root.enableMultiFunctionMenus === 'boolean'
       ? { enableMultiFunctionMenus: root.enableMultiFunctionMenus }
+      : {}),
+    ...(typeof root.allowMultiPackageSelect === 'boolean'
+      ? { allowMultiPackageSelect: root.allowMultiPackageSelect }
       : {}),
     ...(typeof root.enableTrustProof === 'boolean'
       ? { enableTrustProof: root.enableTrustProof }
