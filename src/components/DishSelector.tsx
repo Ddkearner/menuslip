@@ -315,8 +315,8 @@ export function DishSelector({
         </div>
       )}
 
-      {/* Always Included Fixed Items (Banana Leaf / Sadhya / Thali staples) */}
-      {activePackage.fixedItems && activePackage.fixedItems.length > 0 && (
+      {/* Always Included Fixed Items (single package mode) */}
+      {!isMultiPkg && activePackage.fixedItems && activePackage.fixedItems.length > 0 && (
         <div className="mb-2.5 rounded-[8px] border border-[var(--slip-border)] bg-[var(--slip-highlight)] px-3.5 py-2.5">
           <p className="text-[11.5px] font-semibold text-[var(--accent)]">
             {strings.alwaysIncluded} ({activePackage.fixedItems.length})
@@ -327,33 +327,82 @@ export function DishSelector({
         </div>
       )}
 
-      {/* Calm Unified Accordion Menu */}
-      <div className="overflow-hidden rounded-[8px] border border-[var(--slip-border)] bg-[var(--slip-surface)] divide-y divide-[var(--slip-divider)]">
-        {visibleSlots.length === 0 ? (
-          <div className="px-4 py-8 text-center">
-            <p className="text-[14px] text-[var(--ink-secondary)]">
-              {contextDiet === 'jain'
-                ? `No ${dietOptionLabel}-tagged dishes are listed in this package yet.`
-                : contextDiet === 'veg'
-                  ? 'No Veg dishes are listed in this package yet.'
-                  : 'No dishes are listed in this package yet.'}
-            </p>
-          </div>
-        ) : slotsWithMatches.length === 0 ? (
-          <div className="px-4 py-8 text-center">
-            <p className="text-[14px] text-[var(--ink-secondary)]">
-              No dishes match &ldquo;{searchQuery.trim()}&rdquo;
-            </p>
-            <button
-              type="button"
-              onClick={() => setSearchQuery('')}
-              className="mt-2.5 text-[13px] font-medium text-[var(--accent)] hover:underline cursor-pointer"
-            >
-              Clear search
-            </button>
-          </div>
-        ) : (
-          slotsWithMatches.map(({ pkg, slot, slotKey, isFirstOfPkg, poolDishes, poolCount, filteredDishes }) => {
+      {/* Calm Unified Accordion Menu (or cleanly separated package cards when 2+ packages selected) */}
+      {visibleSlots.length === 0 ? (
+        <div className="overflow-hidden rounded-[8px] border border-[var(--slip-border)] bg-[var(--slip-surface)] px-4 py-8 text-center">
+          <p className="text-[14px] text-[var(--ink-secondary)]">
+            {contextDiet === 'jain'
+              ? `No ${dietOptionLabel}-tagged dishes are listed in this package yet.`
+              : contextDiet === 'veg'
+                ? 'No Veg dishes are listed in this package yet.'
+                : 'No dishes are listed in this package yet.'}
+          </p>
+        </div>
+      ) : slotsWithMatches.length === 0 ? (
+        <div className="overflow-hidden rounded-[8px] border border-[var(--slip-border)] bg-[var(--slip-surface)] px-4 py-8 text-center">
+          <p className="text-[14px] text-[var(--ink-secondary)]">
+            No dishes match &ldquo;{searchQuery.trim()}&rdquo;
+          </p>
+          <button
+            type="button"
+            onClick={() => setSearchQuery('')}
+            className="mt-2.5 text-[13px] font-medium text-[var(--accent)] hover:underline cursor-pointer"
+          >
+            Clear search
+          </button>
+        </div>
+      ) : (
+        <div className={isMultiPkg ? 'space-y-4' : ''}>
+          {(isMultiPkg
+            ? effectivePackages
+                .map((pkg) => ({
+                  pkg,
+                  entries: slotsWithMatches.filter((e) => e.pkg.id === pkg.id),
+                }))
+                .filter((g) => g.entries.length > 0 || (g.pkg.fixedItems && g.pkg.fixedItems.length > 0))
+            : [{ pkg: activePackage, entries: slotsWithMatches }]
+          ).map(({ pkg, entries }) => {
+            const pkgSelectedCount = entries.reduce((sum, e) => {
+              const bd = isMultiPkg
+                ? estimate.slotBreakdowns.find(
+                    (s) => s.categoryId === e.slot.categoryId && s.label === `${pkg.name} · ${e.slot.label}`
+                  ) ?? slotBreakdownMap.get(e.slot.categoryId)
+                : slotBreakdownMap.get(e.slot.categoryId);
+              return sum + (bd?.selectedDishes.length ?? 0);
+            }, 0);
+
+            return (
+              <div
+                key={pkg.id}
+                className="overflow-hidden rounded-[10px] border border-[var(--slip-border)] bg-[var(--slip-surface)]"
+              >
+                {isMultiPkg && (
+                  <div className="flex items-center justify-between gap-2 border-b border-[var(--slip-border)] bg-[var(--slip-highlight)] px-4 py-2.5">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="h-2 w-2 shrink-0 rounded-full bg-[var(--accent)]" aria-hidden="true" />
+                      <span className="truncate text-[13.5px] font-semibold text-[var(--ink-primary)]">
+                        {pkg.name}
+                      </span>
+                    </div>
+                    <span className="shrink-0 rounded-full bg-[var(--slip-surface)] border border-[var(--slip-border)] px-2.5 py-0.5 text-[11.5px] font-medium text-[var(--ink-secondary)] tabular-nums">
+                      {pkgSelectedCount} selected
+                    </span>
+                  </div>
+                )}
+
+                {isMultiPkg && pkg.fixedItems && pkg.fixedItems.length > 0 && (
+                  <div className="border-b border-[var(--slip-divider)] bg-[var(--slip-highlight)]/60 px-4 py-2">
+                    <p className="text-[11px] font-semibold text-[var(--accent)]">
+                      {strings.alwaysIncluded} ({pkg.fixedItems.length})
+                    </p>
+                    <p className="mt-0.5 text-[12.5px] leading-[1.4] text-[var(--ink-primary)]">
+                      {pkg.fixedItems.join(' · ')}
+                    </p>
+                  </div>
+                )}
+
+                <div className="divide-y divide-[var(--slip-divider)]">
+                  {entries.map(({ slot, slotKey, poolDishes, poolCount, filteredDishes }) => {
             const breakdown = isMultiPkg
               ? estimate.slotBreakdowns.find(
                   (s) => s.categoryId === slot.categoryId && s.label === `${pkg.name} · ${slot.label}`
@@ -388,11 +437,6 @@ export function DishSelector({
 
             return (
               <div key={slotKey}>
-                {isFirstOfPkg && (
-                  <div className="bg-[var(--slip-highlight)] px-4 py-1.5 text-[11.5px] font-semibold uppercase tracking-wide text-[var(--accent)] border-b border-[var(--slip-divider)]">
-                    {pkg.name}
-                  </div>
-                )}
                 <button
                   type="button"
                   onClick={() => {
@@ -840,7 +884,7 @@ export function DishSelector({
                             <button
                               type="button"
                               onClick={() =>
-                                setOpenSlotId(nextIncomplete.slot.categoryId)
+                                setOpenSlotId(nextIncomplete.slotKey)
                               }
                               className="slip-tap inline-flex items-center gap-1.5 text-[13px] font-medium text-[var(--accent)] hover:underline cursor-pointer"
                             >
@@ -856,9 +900,13 @@ export function DishSelector({
                 )}
               </div>
             );
-          })
-        )}
-      </div>
+                  })}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
     </section>
   );
 }
