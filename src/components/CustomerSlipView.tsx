@@ -425,7 +425,7 @@ export function CustomerSlipView({
                 selectedAddOnIds: prev.selectedAddOnIds,
               },
             ];
-      if (currentFns.length >= 6) return prev;
+      if (currentFns.length >= 20) return prev;
       const newId = `fn-${Date.now().toString(36)}`;
       const usedNames = new Set(currentFns.map((f) => f.label));
       const fallbackLabel =
@@ -962,9 +962,9 @@ export function CustomerSlipView({
             <div className="mx-3.5 mt-3 rounded-[8px] border border-[var(--slip-border)] bg-[var(--slip-surface)] p-2.5 space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[11.5px] font-semibold uppercase tracking-[0.04em] text-[var(--ink-secondary)]">
-                  Multi-Function Menus ({fnTabs.length}/6)
+                  Multi-Function Menus ({fnTabs.length}/20)
                 </span>
-                {fnTabs.length < 6 && (
+                {fnTabs.length < 20 && (
                   <button
                     type="button"
                     onClick={() => handleAddFunctionTab()}
