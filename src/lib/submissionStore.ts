@@ -13,6 +13,7 @@ import {
   computeMultiFunctionGrandTotal,
   formatINR,
   formatQty,
+  resolveSelectedPackages,
 } from './calculator';
 import { extractLegacyCustomFields, resolveCustomerFormConfig } from './customerForm';
 import { formatDietLabel, formatEventDate } from './whatsapp';
@@ -60,39 +61,49 @@ export function buildSubmissionPayload(
         : 'Rate on Request';
 
   const functionPlans = hasMultiFunctions
-    ? multi!.entries.map(({ fn, estimate: fnEst }) => ({
-        label: fn.label,
-        ...(fn.date ? { date: formatEventDate(fn.date) } : {}),
-        ...(fn.mealSlot ? { mealSlot: fn.mealSlot } : {}),
-        guests: fnEst.enteredGuests,
-        ...(config.packages.find((p) => p.id === fn.packageId)?.name
-          ? { packageName: config.packages.find((p) => p.id === fn.packageId)!.name }
-          : {}),
-        estimateText:
-          config.operatingMode === 'C'
-            ? `${formatINR(fnEst.rangeLow)} - ${formatINR(fnEst.rangeHigh)}`
-            : config.operatingMode === 'A' && fnEst.exactTotal > 0
-              ? formatINR(fnEst.exactTotal)
-              : 'Custom quote',
-        categories: fnEst.slotBreakdowns
-          .filter((s) => s.selectedDishes.length > 0)
-          .map((s) => ({
-            label: s.label || s.shortLabel || 'Selected Items',
-            dishes: s.selectedDishes.map((d) => ({
-              name: d.name,
-              diet: d.diet,
-              ...(d.imageUrl ? { imageUrl: d.imageUrl } : {}),
-            })),
-          })),
-        bulkItems: (fnEst.selectedBulkItems ?? []).map((b) => {
-          const customSpec = (context.customFieldValues?.[`item:${b.item.id}`] ?? '').trim();
+    ? multi!.entries
+        .filter((e) => e.hasItems)
+        .map(({ fn, estimate: fnEst }) => {
+          const fnPkgs = resolveSelectedPackages(config, {
+            packageId: fn.packageId || selection?.packageId || '',
+            selectedPackageIds:
+              fn.id === (selection?.activeFunctionId ?? multi!.entries[0]?.fn.id)
+                ? selection?.selectedPackageIds
+                : fn.selectedPackageIds,
+          });
+          const fnPkgName = fnPkgs.map((p) => p.name).join(' + ');
           return {
-            label: `${b.item.name}${b.variantLabel ? ` (${b.variantLabel})` : ''}${customSpec ? ` [${customSpec}]` : ''}`,
-            quantityText: `${formatQty(b.quantity)} ${b.item.unitLabel}`,
-            ...(b.item.imageUrl ? { imageUrl: b.item.imageUrl } : {}),
+            label: fn.label,
+            ...(fn.date ? { date: formatEventDate(fn.date) } : {}),
+            ...(fn.mealSlot ? { mealSlot: fn.mealSlot } : {}),
+            guests: fnEst.enteredGuests,
+            ...(fnPkgName ? { packageName: fnPkgName } : {}),
+            estimateText:
+              config.operatingMode === 'C'
+                ? `${formatINR(fnEst.rangeLow)} - ${formatINR(fnEst.rangeHigh)}`
+                : config.operatingMode === 'A' && fnEst.exactTotal > 0
+                  ? `${formatINR(fnEst.exactTotal)}${fnEst.hasUnpricedPackage ? ' + custom quote' : ''}`
+                  : 'Custom quote',
+            categories: fnEst.slotBreakdowns
+              .filter((s) => s.selectedDishes.length > 0)
+              .map((s) => ({
+                label: s.label || s.shortLabel || 'Selected Items',
+                dishes: s.selectedDishes.map((d) => ({
+                  name: d.name,
+                  diet: d.diet,
+                  ...(d.imageUrl ? { imageUrl: d.imageUrl } : {}),
+                })),
+              })),
+            bulkItems: (fnEst.selectedBulkItems ?? []).map((b) => {
+              const customSpec = (context.customFieldValues?.[`item:${b.item.id}`] ?? '').trim();
+              return {
+                label: `${b.item.name}${b.variantLabel ? ` (${b.variantLabel})` : ''}${customSpec ? ` [${customSpec}]` : ''}`,
+                quantityText: `${formatQty(b.quantity)} ${b.item.unitLabel}`,
+                ...(b.item.imageUrl ? { imageUrl: b.item.imageUrl } : {}),
+              };
+            }),
           };
-        }),
-      }))
+        })
     : undefined;
 
   const categories = estimate.slotBreakdowns

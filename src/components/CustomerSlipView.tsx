@@ -399,6 +399,7 @@ export function CustomerSlipView({
               guestCount: prev.context.guestCount,
               diet: prev.context.diet,
               packageId: prev.packageId,
+              selectedPackageIds: prev.selectedPackageIds,
               orderMode: prev.orderMode,
               selectedDishIds: prev.selectedDishIds,
               bulkQuantities: prev.bulkQuantities ?? {},
@@ -414,13 +415,14 @@ export function CustomerSlipView({
         activeFunctionId: nextFn.id,
         functions: syncedList,
         packageId: nextFn.packageId || prev.packageId,
+        selectedPackageIds: nextFn.selectedPackageIds,
         orderMode: nextFn.orderMode ?? prev.orderMode,
         selectedDishIds: nextFn.selectedDishIds,
         bulkQuantities: nextFn.bulkQuantities ?? {},
         selectedAddOnIds: nextFn.selectedAddOnIds,
         context: {
           ...prev.context,
-          eventDate: nextFn.date || prev.context.eventDate,
+          eventDate: nextFn.date ?? '',
           mealSlot: nextFn.mealSlot ?? '',
           guestCount: nextFn.guestCount || prev.context.guestCount,
           diet: nextFn.diet || prev.context.diet,
@@ -1150,6 +1152,41 @@ export function CustomerSlipView({
                   );
                 })}
               </div>
+              {(() => {
+                const activeTabObj = fnTabs.find((f) => f.id === activeId) ?? fnTabs[0];
+                return (
+                  <div className="flex items-center justify-between gap-2 border-t border-[var(--slip-divider)] pt-2">
+                    <span className="truncate text-[12px] font-medium text-[var(--ink-secondary)]">
+                      {activeTabObj.label} Date
+                    </span>
+                    <input
+                      type="date"
+                      value={effectiveSelection.context.eventDate}
+                      onChange={(e) => {
+                        const nextDate = e.target.value;
+                        setSelection((prev) => ({
+                          ...prev,
+                          context: {
+                            ...prev.context,
+                            eventDate: nextDate,
+                          },
+                          ...(prev.functions
+                            ? {
+                                functions: prev.functions.map((f) =>
+                                  f.id === (prev.activeFunctionId ?? prev.functions![0]?.id)
+                                    ? { ...f, date: nextDate }
+                                    : f
+                                ),
+                              }
+                            : {}),
+                        }));
+                      }}
+                      aria-label={`${activeTabObj.label} date`}
+                      className="h-[30px] rounded-[6px] border border-[var(--slip-border)] bg-[var(--slip-highlight)] px-2 text-[12.5px] font-medium text-[var(--ink-primary)]"
+                    />
+                  </div>
+                );
+              })()}
             </div>
           );
         })()}
