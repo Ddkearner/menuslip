@@ -125,6 +125,7 @@ export function DishSelector({
     () => activePackage.slots[0]?.categoryId ?? null
   );
   const [collapsedSlots, setCollapsedSlots] = useState<Set<string>>(() => new Set());
+  const [collapsedPkgIds, setCollapsedPkgIds] = useState<Set<string>>(() => new Set());
   const [showSearch, setShowSearch] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [strictNoticeSlotId, setStrictNoticeSlotId] = useState<string | null>(null);
@@ -377,19 +378,41 @@ export function DishSelector({
                 className="overflow-hidden rounded-[10px] border border-[var(--slip-border)] bg-[var(--slip-surface)]"
               >
                 {isMultiPkg && (
-                  <div className="flex items-center justify-between gap-2 border-b border-[var(--slip-border)] bg-[var(--slip-highlight)] px-4 py-2.5">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setCollapsedPkgIds((prev) => {
+                        const next = new Set(prev);
+                        if (next.has(pkg.id)) next.delete(pkg.id);
+                        else next.add(pkg.id);
+                        return next;
+                      })
+                    }
+                    aria-expanded={!collapsedPkgIds.has(pkg.id)}
+                    className="flex w-full items-center justify-between gap-2 border-b border-[var(--slip-border)] bg-[var(--slip-highlight)] px-4 py-2.5 text-left cursor-pointer hover:bg-[var(--slip-highlight)]/80"
+                  >
                     <div className="flex items-center gap-2 min-w-0">
                       <span className="h-2 w-2 shrink-0 rounded-full bg-[var(--accent)]" aria-hidden="true" />
                       <span className="truncate text-[13.5px] font-semibold text-[var(--ink-primary)]">
                         {pkg.name}
                       </span>
                     </div>
-                    <span className="shrink-0 rounded-full bg-[var(--slip-surface)] border border-[var(--slip-border)] px-2.5 py-0.5 text-[11.5px] font-medium text-[var(--ink-secondary)] tabular-nums">
-                      {pkgSelectedCount} selected
-                    </span>
-                  </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <span className="rounded-full bg-[var(--slip-surface)] border border-[var(--slip-border)] px-2.5 py-0.5 text-[11.5px] font-medium text-[var(--ink-secondary)] tabular-nums">
+                        {pkgSelectedCount} selected
+                      </span>
+                      <ChevronDown
+                        className={`h-4 w-4 text-[var(--ink-secondary)] transition-transform ${
+                          collapsedPkgIds.has(pkg.id) ? '' : 'rotate-180'
+                        }`}
+                        aria-hidden="true"
+                      />
+                    </div>
+                  </button>
                 )}
 
+                {(!isMultiPkg || !collapsedPkgIds.has(pkg.id)) && (
+                  <>
                 {isMultiPkg && pkg.fixedItems && pkg.fixedItems.length > 0 && (
                   <div className="border-b border-[var(--slip-divider)] bg-[var(--slip-highlight)]/60 px-4 py-2">
                     <p className="text-[11px] font-semibold text-[var(--accent)]">
@@ -902,6 +925,8 @@ export function DishSelector({
             );
                   })}
                 </div>
+                  </>
+                )}
               </div>
             );
           })}

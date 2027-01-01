@@ -687,7 +687,7 @@ export function CustomerSlipView({
           if (currentIds.length <= 1) return prev;
           nextIds = currentIds.filter((id) => id !== packageId);
         } else {
-          nextIds = [...currentIds, packageId];
+          nextIds = [packageId, ...currentIds];
         }
       } else {
         nextIds = [packageId];
