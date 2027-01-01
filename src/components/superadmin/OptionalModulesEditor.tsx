@@ -85,10 +85,10 @@ export function OptionalModulesEditor({
             />
             <span>
               <span className="block text-[13px] font-semibold text-[#1d1d1f]">
-                Multi-Function Menu Tabs
+                Separate Menus per Event / Day
               </span>
               <span className="block text-[11.5px] text-[#6e6e73]">
-                Separate menus &amp; totals per event (Haldi, Sangeet, Wedding, etc.).
+                Add tabs for multiple events or meals (Haldi, Sangeet, Day 1 Lunch, Dinner).
               </span>
             </span>
           </label>
@@ -105,10 +105,10 @@ export function OptionalModulesEditor({
           />
           <span>
             <span className="block text-[13px] font-semibold text-[#1d1d1f]">
-              Multiple Packages per Function
+              Combine 2+ Packages Together
             </span>
             <span className="block text-[11.5px] text-[#6e6e73]">
-              Let clients select 2 or more packages together in a single function.
+              Let clients tick &amp; combine multiple packages inside the same event (e.g. Buffet + Hi-Tea).
             </span>
           </span>
         </label>
