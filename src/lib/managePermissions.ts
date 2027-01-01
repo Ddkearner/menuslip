@@ -15,6 +15,7 @@ export function resolveManagePermissions(
     allowGallery: raw?.allowGallery !== false,
     allowStaffShare: raw?.allowStaffShare !== false,
     allowMultiFunctionMenus: Boolean(raw?.allowMultiFunctionMenus),
+    allowMultiPackageSelect: Boolean(raw?.allowMultiPackageSelect),
     allowTrustProof: Boolean(raw?.allowTrustProof),
     allowPackageCompare: Boolean(raw?.allowPackageCompare),
     allowEventDays: Boolean(raw?.allowEventDays),

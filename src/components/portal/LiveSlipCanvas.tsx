@@ -6,7 +6,12 @@ import { DishSelector } from '../DishSelector';
 import { PackageSelector } from '../PackageSelector';
 import { ReceiptDrawer } from '../ReceiptDrawer';
 import { SlipHeaderAndEvent } from '../SlipHeaderAndEvent';
-import { calculateEstimate, formatINR, isBulkOrderActive } from '../../lib/calculator';
+import {
+  calculateEstimate,
+  formatINR,
+  isBulkOrderActive,
+  resolveSelectedPackages,
+} from '../../lib/calculator';
 import { getSlipStrings } from '../../lib/slipI18n';
 import {
   isDishAllowedInPackage,
@@ -203,22 +208,49 @@ export function LiveSlipCanvas({
   const handleSelectPackage = (packageId: string) => {
     const targetPkg = business.packages.find((p) => p.id === packageId);
     if (!targetPkg) return;
-    setSelection((prev) => ({
-      ...prev,
-      packageId,
-      context:
-        business.lockMinGuests &&
-        sections.showGuestCount &&
-        (prev.orderMode ?? 'packages') !== 'bulk' &&
-        prev.context.guestCount < targetPkg.minGuests
-          ? { ...prev.context, guestCount: Math.max(1, targetPkg.minGuests) }
-          : prev.context,
-    }));
+    setSelection((prev) => {
+      const isMultiPkg = Boolean(business.allowMultiPackageSelect);
+      const currentIds =
+        isMultiPkg && Array.isArray(prev.selectedPackageIds) && prev.selectedPackageIds.length > 0
+          ? prev.selectedPackageIds
+          : [prev.packageId];
+      let nextIds: string[];
+      if (isMultiPkg) {
+        const exists = currentIds.includes(packageId);
+        if (exists) {
+          if (currentIds.length <= 1) return prev;
+          nextIds = currentIds.filter((id) => id !== packageId);
+        } else {
+          nextIds = [...currentIds, packageId];
+        }
+      } else {
+        nextIds = [packageId];
+      }
+      const primaryPkgId = nextIds[0];
+      return {
+        ...prev,
+        packageId: primaryPkgId,
+        selectedPackageIds: nextIds,
+        context:
+          business.lockMinGuests &&
+          sections.showGuestCount &&
+          (prev.orderMode ?? 'packages') !== 'bulk' &&
+          nextIds.includes(packageId) &&
+          prev.context.guestCount < targetPkg.minGuests
+            ? { ...prev.context, guestCount: Math.max(1, targetPkg.minGuests) }
+            : prev.context,
+      };
+    });
   };
 
-  const handleToggleDish = (dish: DishItem) => {
-    if (!activePackage) return;
-    if (!isDishAllowedInPackage(dish, activePackage.id)) return;
+  const handleToggleDish = (dish: DishItem, targetPkg?: typeof activePackage) => {
+    const selectedPkgs = resolveSelectedPackages(business, effectiveSelection);
+    const pkgToCheck =
+      targetPkg ??
+      selectedPkgs.find((p) => isDishAllowedInPackage(dish, p.id)) ??
+      activePackage;
+    if (!pkgToCheck) return;
+    if (!isDishAllowedInPackage(dish, pkgToCheck.id)) return;
     setSelection((prev) => {
       const exists = prev.selectedDishIds.includes(dish.id);
       if (exists) {
@@ -229,12 +261,12 @@ export function LiveSlipCanvas({
         };
       }
       if (business.dishBoundaryMode === 'strict') {
-        const slot = activePackage.slots.find((s) => s.categoryId === dish.categoryId);
+        const slot = pkgToCheck.slots.find((s) => s.categoryId === dish.categoryId);
         if (slot && !isUnlimitedSlotLimit(slot.limit)) {
           const dishMap = new Map(business.dishes.map((d) => [d.id, d]));
           const count = prev.selectedDishIds.filter((id) => {
             const d = dishMap.get(id);
-            return d && d.categoryId === dish.categoryId && isDishAllowedInPackage(d, activePackage.id);
+            return d && d.categoryId === dish.categoryId && isDishAllowedInPackage(d, pkgToCheck.id);
           }).length;
           if (count >= (slot.limit as number)) return prev;
         }
@@ -415,6 +447,7 @@ export function LiveSlipCanvas({
                   <PackageSelector
                     config={business}
                     selectedPackageId={effectiveSelection.packageId}
+                    selectedPackageIds={resolveSelectedPackages(business, effectiveSelection).map((p) => p.id)}
                     guestCount={effectiveSelection.context.guestCount}
                     contextDiet={effectiveSelection.context.diet}
                     onSelectPackage={handleSelectPackage}
@@ -449,6 +482,7 @@ export function LiveSlipCanvas({
                 <DishSelector
                   config={business}
                   activePackage={activePackage}
+                  selectedPackages={resolveSelectedPackages(business, effectiveSelection)}
                   contextDiet={effectiveSelection.context.diet}
                   selectedDishIds={effectiveSelection.selectedDishIds}
                   estimate={estimate}

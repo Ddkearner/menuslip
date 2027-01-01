@@ -21,11 +21,12 @@ import type {
 interface DishSelectorProps {
   config: CatererConfig;
   activePackage: PackageDefinition;
+  selectedPackages?: PackageDefinition[];
   contextDiet: DietPreference;
   selectedDishIds: string[];
   estimate: EstimateBreakdown;
   sections?: ResolvedSlipSections;
-  onToggleDish: (dish: DishItem) => void;
+  onToggleDish: (dish: DishItem, targetPkg?: PackageDefinition) => void;
   editHooks?: {
     activeCategoryId?: string | null;
     activeDishId?: string | null;
@@ -110,6 +111,7 @@ function FssaiMark({ diet }: { diet: DishItem['diet'] }) {
 export function DishSelector({
   config,
   activePackage,
+  selectedPackages,
   contextDiet,
   selectedDishIds,
   estimate,
@@ -170,39 +172,62 @@ export function DishSelector({
     setBrokenUrls((prev) => (prev[url] ? prev : { ...prev, [url]: true }));
   };
 
-  const visibleSlots = useMemo(
-    () =>
-      activePackage.slots.filter((slot) => {
-        if (editHooks) return true;
-        const slotDishes = config.dishes.filter(
-          (d) =>
-            d.categoryId === slot.categoryId &&
-            isDishAllowedInPackage(d, activePackage.id)
-        );
-        return slotDishes.some((d) => {
-          if (contextDiet === 'veg') return d.diet === 'veg';
-          if (contextDiet === 'jain') return d.diet === 'veg' && d.jainAvailable;
-          return true;
-        });
-      }),
-    [activePackage.id, activePackage.slots, config.dishes, contextDiet, editHooks]
+  const effectivePackages = useMemo(
+    () => (selectedPackages && selectedPackages.length > 0 ? selectedPackages : [activePackage]),
+    [selectedPackages, activePackage]
   );
+  const isMultiPkg = effectivePackages.length > 1;
+
+  const visibleSlots = useMemo(() => {
+    const out: Array<{
+      pkg: PackageDefinition;
+      slot: PackageDefinition['slots'][number];
+      slotKey: string;
+      isFirstOfPkg: boolean;
+    }> = [];
+    for (const pkg of effectivePackages) {
+      let first = true;
+      for (const slot of pkg.slots) {
+        if (!editHooks) {
+          const slotDishes = config.dishes.filter(
+            (d) =>
+              d.categoryId === slot.categoryId &&
+              isDishAllowedInPackage(d, pkg.id)
+          );
+          const hasMatch = slotDishes.some((d) => {
+            if (contextDiet === 'veg') return d.diet === 'veg';
+            if (contextDiet === 'jain') return d.diet === 'veg' && d.jainAvailable;
+            return true;
+          });
+          if (!hasMatch) continue;
+        }
+        out.push({
+          pkg,
+          slot,
+          slotKey: isMultiPkg ? `${pkg.id}::${slot.categoryId}` : slot.categoryId,
+          isFirstOfPkg: isMultiPkg && first,
+        });
+        first = false;
+      }
+    }
+    return out;
+  }, [effectivePackages, isMultiPkg, config.dishes, contextDiet, editHooks]);
 
   // If currently open slot disappears after switching package or diet, open the first visible course
   useEffect(() => {
     if (openSlotId === null) return;
-    if (!visibleSlots.some((s) => s.categoryId === openSlotId)) {
-      setOpenSlotId(visibleSlots[0]?.categoryId ?? null);
+    if (!visibleSlots.some((s) => s.slotKey === openSlotId)) {
+      setOpenSlotId(visibleSlots[0]?.slotKey ?? null);
     }
   }, [visibleSlots, openSlotId]);
 
   const isCompactMultiSlot = visibleSlots.length > 8;
 
   const slotsWithMatches = visibleSlots
-    .map((slot) => {
+    .map(({ pkg, slot, slotKey, isFirstOfPkg }) => {
       const poolDishes = config.dishes.filter((d) => {
         if (d.categoryId !== slot.categoryId) return false;
-        if (!isDishAllowedInPackage(d, activePackage.id)) return false;
+        if (!isDishAllowedInPackage(d, pkg.id)) return false;
         if (contextDiet === 'veg') return d.diet === 'veg';
         if (contextDiet === 'jain') return d.diet === 'veg' && d.jainAvailable;
         return true;
@@ -211,7 +236,10 @@ export function DishSelector({
         ? poolDishes.filter((d) => matchesFilters(d))
         : poolDishes;
       return {
+        pkg,
         slot,
+        slotKey,
+        isFirstOfPkg,
         poolDishes,
         poolCount: poolDishes.length,
         filteredDishes,
@@ -219,20 +247,26 @@ export function DishSelector({
     })
     .filter((entry) => !normalizedQuery || entry.filteredDishes.length > 0);
 
-  const handleRowTap = (dish: DishItem, isSelected: boolean, isSlotFull: boolean) => {
+  const handleRowTap = (
+    dish: DishItem,
+    isSelected: boolean,
+    isSlotFull: boolean,
+    slotKey: string,
+    pkg: PackageDefinition
+  ) => {
     if (editHooks) {
       editHooks.onEditDish(dish);
       return;
     }
     if (config.dishBoundaryMode === 'strict' && isSlotFull && !isSelected) {
-      setStrictNoticeSlotId(dish.categoryId);
+      setStrictNoticeSlotId(slotKey);
       window.setTimeout(() => {
-        setStrictNoticeSlotId((prev) => (prev === dish.categoryId ? null : prev));
+        setStrictNoticeSlotId((prev) => (prev === slotKey ? null : prev));
       }, 2400);
       return;
     }
     setStrictNoticeSlotId(null);
-    onToggleDish(dish);
+    onToggleDish(dish, pkg);
   };
 
   return (
@@ -319,8 +353,12 @@ export function DishSelector({
             </button>
           </div>
         ) : (
-          slotsWithMatches.map(({ slot, poolDishes, poolCount, filteredDishes }) => {
-            const breakdown = slotBreakdownMap.get(slot.categoryId);
+          slotsWithMatches.map(({ pkg, slot, slotKey, isFirstOfPkg, poolDishes, poolCount, filteredDishes }) => {
+            const breakdown = isMultiPkg
+              ? estimate.slotBreakdowns.find(
+                  (s) => s.categoryId === slot.categoryId && s.label === `${pkg.name} · ${slot.label}`
+                ) ?? slotBreakdownMap.get(slot.categoryId)
+              : slotBreakdownMap.get(slot.categoryId);
             const selectedCount = breakdown?.selectedDishes.length ?? 0;
             const isCompactMultiSlot = !config.enableDishImages && slotsWithMatches.length > 5;
             const rawSectionThumbUrl =
@@ -332,12 +370,12 @@ export function DishSelector({
             const unlimited = isUnlimitedSlotLimit(slot.limit);
             const numericLimit = unlimited ? 0 : Math.max(1, Math.round(slot.limit as number));
             const isSlotFull = !unlimited && selectedCount >= numericLimit;
-            const showStrictReminder = strictNoticeSlotId === slot.categoryId;
+            const showStrictReminder = strictNoticeSlotId === slotKey;
             const isExpanded =
               Boolean(normalizedQuery) ||
               (sections.menuExpandAll
-                ? !collapsedSlots.has(slot.categoryId)
-                : openSlotId === slot.categoryId);
+                ? !collapsedSlots.has(slotKey)
+                : openSlotId === slotKey);
             const collapsedPreview = poolDishes
               .slice(0, 5)
               .map((d) => d.name)
@@ -349,20 +387,25 @@ export function DishSelector({
                 : `${strings.chooseExact} ${numericLimit}`;
 
             return (
-              <div key={slot.categoryId}>
+              <div key={slotKey}>
+                {isFirstOfPkg && (
+                  <div className="bg-[var(--slip-highlight)] px-4 py-1.5 text-[11.5px] font-semibold uppercase tracking-wide text-[var(--accent)] border-b border-[var(--slip-divider)]">
+                    {pkg.name}
+                  </div>
+                )}
                 <button
                   type="button"
                   onClick={() => {
                     if (sections.menuExpandAll) {
                       setCollapsedSlots((prev) => {
                         const next = new Set(prev);
-                        if (next.has(slot.categoryId)) next.delete(slot.categoryId);
-                        else next.add(slot.categoryId);
+                        if (next.has(slotKey)) next.delete(slotKey);
+                        else next.add(slotKey);
                         return next;
                       });
                     } else {
                       setOpenSlotId((prev) =>
-                        prev === slot.categoryId ? null : slot.categoryId
+                        prev === slotKey ? null : slotKey
                       );
                     }
                   }}
@@ -533,12 +576,12 @@ export function DishSelector({
                                 role="button"
                                 tabIndex={0}
                                 onClick={() =>
-                                  handleRowTap(dish, isSelected, isSlotFull)
+                                  handleRowTap(dish, isSelected, isSlotFull, slotKey, pkg)
                                 }
                                 onKeyDown={(e) => {
                                   if (e.key === 'Enter' || e.key === ' ') {
                                     e.preventDefault();
-                                    handleRowTap(dish, isSelected, isSlotFull);
+                                    handleRowTap(dish, isSelected, isSlotFull, slotKey, pkg);
                                   }
                                 }}
                                 aria-pressed={editHooks ? undefined : isSelected}
@@ -671,7 +714,7 @@ export function DishSelector({
                             <button
                               type="button"
                               onClick={() =>
-                                handleRowTap(dish, isSelected, isSlotFull)
+                                handleRowTap(dish, isSelected, isSlotFull, slotKey, pkg)
                               }
                               aria-pressed={editHooks ? undefined : isSelected}
                               className={`slip-tap flex min-h-[48px] w-full items-start justify-between gap-3 px-4 py-3 text-left cursor-pointer ${

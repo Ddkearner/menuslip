@@ -1101,6 +1101,7 @@ function sanitizeBusinessForFirestore(biz: CatererBusiness) {
       ? { managePermissions: sanitizeManagePermissions(biz.managePermissions) }
       : {}),
     enableMultiFunctionMenus: Boolean(biz.enableMultiFunctionMenus),
+    allowMultiPackageSelect: Boolean(biz.allowMultiPackageSelect),
     enableTrustProof: Boolean(biz.enableTrustProof),
     googleMapsUrl: sanitizeSafeExternalUrl(biz.googleMapsUrl),
     videoReelUrl: sanitizeSafeExternalUrl(biz.videoReelUrl),
@@ -1150,7 +1151,7 @@ const ALLOWED_CATERER_DOC_KEYS = new Set([
   'addOns', 'catalogType', 'allowSplitDietGuests', 'allowMultiSession', 'enablePdfSlip',
   'isPureVeg', 'dietOptionLabel', 'defaultGuestCount', 'lockMinGuests',
   'slipLanguage', 'slipSections', 'bulkItems', 'sheetWebhookUrl', 'customInfoFields', 'customerFormConfig', 'managePermissions',
-  'enableMultiFunctionMenus', 'enableTrustProof', 'googleMapsUrl', 'videoReelUrl', 'videoReelLabel', 'trustStats', 'clientReviews',
+  'enableMultiFunctionMenus', 'allowMultiPackageSelect', 'enableTrustProof', 'googleMapsUrl', 'videoReelUrl', 'videoReelLabel', 'trustStats', 'clientReviews',
   'showPackageInclusionsInline', 'enablePackageCompare', 'enableHindiPdf', 'enableEventDaysMultiplier', 'enableThemeSwatches',
   'themeSwatches', 'showBookingTerms', 'bookingTerms', 'enableBookingConfirmation', 'confirmationNote', 'responseSlaLabel',
   'enableAdvanceUpi', 'upiId', 'upiPayeeName', 'upiTokenLabel', 'upiQrUrl',
@@ -1310,6 +1311,7 @@ function normalizeLoadedBusiness(id: string, raw: CatererBusiness): CatererBusin
       ? { managePermissions: sanitizeManagePermissions(raw.managePermissions) }
       : {}),
     enableMultiFunctionMenus: Boolean(raw.enableMultiFunctionMenus),
+    allowMultiPackageSelect: Boolean(raw.allowMultiPackageSelect),
     enableTrustProof: Boolean(raw.enableTrustProof),
     googleMapsUrl: sanitizeSafeExternalUrl(raw.googleMapsUrl),
     videoReelUrl: sanitizeSafeExternalUrl(raw.videoReelUrl),

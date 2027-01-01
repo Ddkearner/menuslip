@@ -94,6 +94,25 @@ export function OptionalModulesEditor({
           </label>
         )}
 
+        <label className="flex items-start gap-2.5 rounded-[12px] border border-[#ececef] bg-[#fafafc] p-3 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={Boolean(business.allowMultiPackageSelect)}
+            onChange={(e) =>
+              onChange({ ...business, allowMultiPackageSelect: e.target.checked })
+            }
+            className="mt-0.5 h-4 w-4 shrink-0 accent-[#0066cc]"
+          />
+          <span>
+            <span className="block text-[13px] font-semibold text-[#1d1d1f]">
+              Multiple Packages per Function
+            </span>
+            <span className="block text-[11.5px] text-[#6e6e73]">
+              Let clients select 2 or more packages together in a single function.
+            </span>
+          </span>
+        </label>
+
         {canCompare && (
           <>
             <label className="flex items-start gap-2.5 rounded-[12px] border border-[#ececef] bg-[#fafafc] p-3 cursor-pointer">

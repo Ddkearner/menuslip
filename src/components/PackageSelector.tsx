@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Pencil, Plus, Scale, X } from 'lucide-react';
+import { Check, Pencil, Plus, Scale, X } from 'lucide-react';
 import { formatINR, resolveGuestSlab } from '../lib/calculator';
 import { getSlipStrings } from '../lib/slipI18n';
 import { isDishAllowedInPackage, isUnlimitedSlotLimit } from '../lib/slipSections';
@@ -8,6 +8,7 @@ import type { CatererConfig, DietPreference } from '../types/menuslip';
 interface PackageSelectorProps {
   config: CatererConfig;
   selectedPackageId: string;
+  selectedPackageIds?: string[];
   guestCount: number;
   contextDiet: DietPreference;
   onSelectPackage: (packageId: string) => void;
@@ -21,6 +22,7 @@ interface PackageSelectorProps {
 export function PackageSelector({
   config,
   selectedPackageId,
+  selectedPackageIds,
   guestCount,
   contextDiet,
   onSelectPackage,
@@ -29,6 +31,13 @@ export function PackageSelector({
   const strings = getSlipStrings(config.slipLanguage);
   const [showDetails, setShowDetails] = useState(false);
   const [compareOpen, setCompareOpen] = useState(false);
+
+  const isMultiPackage = Boolean(config.allowMultiPackageSelect);
+  const selectedIdSet = new Set(
+    isMultiPackage && selectedPackageIds && selectedPackageIds.length > 0
+      ? selectedPackageIds
+      : [selectedPackageId]
+  );
 
   const activePackage =
     config.packages.find((p) => p.id === selectedPackageId) ?? config.packages[0];
@@ -54,6 +63,11 @@ export function PackageSelector({
           className="text-[13px] font-medium text-[var(--ink-secondary)]"
         >
           {strings.packageHeading}
+          {isMultiPackage && config.packages.length > 1 && (
+            <span className="ml-1.5 text-[11.5px] font-normal text-[var(--accent)]">
+              · {selectedIdSet.size} selected (pick 1+)
+            </span>
+          )}
         </h2>
         <div className="flex items-center gap-2">
           {editHooks && (
@@ -100,7 +114,7 @@ export function PackageSelector({
         }`}
       >
         {config.packages.map((pkg, idx) => {
-          const isSelected = pkg.id === selectedPackageId;
+          const isSelected = selectedIdSet.has(pkg.id);
           const isOrphanLast =
             config.packages.length > 1 &&
             config.packages.length % 2 === 1 &&
@@ -173,6 +187,17 @@ export function PackageSelector({
                     }`}
                   >
                     <Pencil className="h-2.5 w-2.5" />
+                  </span>
+                ) : isMultiPackage ? (
+                  <span
+                    aria-hidden="true"
+                    className={`mt-0.5 flex h-[17px] w-[17px] shrink-0 items-center justify-center rounded-[5px] border transition-colors ${
+                      isSelected
+                        ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-ink)]'
+                        : 'border-[var(--ink-secondary)]/35 bg-[var(--slip-surface)]'
+                    }`}
+                  >
+                    {isSelected && <Check className="h-3 w-3 stroke-[3]" />}
                   </span>
                 ) : (
                   <span

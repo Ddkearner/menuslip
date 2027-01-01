@@ -7,7 +7,12 @@ import { PackageSelector } from './PackageSelector';
 import { ReceiptDrawer } from './ReceiptDrawer';
 import { SlipHeaderAndEvent } from './SlipHeaderAndEvent';
 import { StickySlipBar } from './StickySlipBar';
-import { calculateEstimate, computeMultiFunctionGrandTotal, isBulkOrderActive } from '../lib/calculator';
+import {
+  calculateEstimate,
+  computeMultiFunctionGrandTotal,
+  isBulkOrderActive,
+  resolveSelectedPackages,
+} from '../lib/calculator';
 import { getSlipStrings } from '../lib/slipI18n';
 import {
   isDishAllowedInPackage,
@@ -434,6 +439,7 @@ export function CustomerSlipView({
         guestCount: prev.context.guestCount,
         diet: prev.context.diet,
         packageId: prev.packageId,
+        selectedPackageIds: prev.selectedPackageIds,
         orderMode: prev.orderMode,
         selectedDishIds: [],
         bulkQuantities: {},
@@ -464,6 +470,7 @@ export function CustomerSlipView({
         activeFunctionId: nextActive.id,
         functions: filtered.length === 1 ? undefined : filtered,
         packageId: nextActive.packageId || prev.packageId,
+        selectedPackageIds: nextActive.selectedPackageIds,
         orderMode: nextActive.orderMode ?? prev.orderMode,
         selectedDishIds: nextActive.selectedDishIds,
         bulkQuantities: nextActive.bulkQuantities ?? {},
@@ -631,20 +638,54 @@ export function CustomerSlipView({
     if (!targetPkg) return;
 
     setSelection((prev) => {
-      const nextDishIds = projectMemoryToPackageAndDiet(
-        dishMemoryRef.current,
-        packageId,
-        prev.context.diet
-      );
+      const isMultiPkg = Boolean(effectiveConfig.allowMultiPackageSelect);
+      const currentIds =
+        isMultiPkg && Array.isArray(prev.selectedPackageIds) && prev.selectedPackageIds.length > 0
+          ? prev.selectedPackageIds
+          : [prev.packageId];
+      let nextIds: string[];
+      if (isMultiPkg) {
+        const exists = currentIds.includes(packageId);
+        if (exists) {
+          if (currentIds.length <= 1) return prev;
+          nextIds = currentIds.filter((id) => id !== packageId);
+        } else {
+          nextIds = [...currentIds, packageId];
+        }
+      } else {
+        nextIds = [packageId];
+      }
+
+      const primaryPkgId = nextIds[0];
+      const nextDishIds = isMultiPkg
+        ? Array.from(
+            new Set(
+              nextIds.flatMap((pid) =>
+                projectMemoryToPackageAndDiet(
+                  dishMemoryRef.current,
+                  pid,
+                  prev.context.diet
+                )
+              )
+            )
+          )
+        : projectMemoryToPackageAndDiet(
+            dishMemoryRef.current,
+            primaryPkgId,
+            prev.context.diet
+          );
+
       const shouldBumpMin =
         Boolean(effectiveConfig.lockMinGuests) &&
         sections.showGuestCount &&
         (prev.orderMode ?? 'packages') !== 'bulk' &&
+        nextIds.includes(packageId) &&
         prev.context.guestCount < targetPkg.minGuests;
 
       return {
         ...prev,
-        packageId,
+        packageId: primaryPkgId,
+        selectedPackageIds: nextIds,
         context: shouldBumpMin
           ? {
               ...prev.context,
@@ -658,9 +699,14 @@ export function CustomerSlipView({
     });
   };
 
-  const handleToggleDish = (dish: DishItem) => {
-    if (!activePackage) return;
-    if (!isDishAllowedInPackage(dish, activePackage.id)) return;
+  const handleToggleDish = (dish: DishItem, targetPkg?: typeof activePackage) => {
+    const selectedPkgs = resolveSelectedPackages(effectiveConfig, effectiveSelection);
+    const pkgToCheck =
+      targetPkg ??
+      selectedPkgs.find((p) => isDishAllowedInPackage(dish, p.id)) ??
+      activePackage;
+    if (!pkgToCheck) return;
+    if (!isDishAllowedInPackage(dish, pkgToCheck.id)) return;
     setSelection((prev) => {
       const exists = prev.selectedDishIds.includes(dish.id);
       if (exists) {
@@ -674,7 +720,7 @@ export function CustomerSlipView({
       }
 
       if (effectiveConfig.dishBoundaryMode === 'strict') {
-        const slot = activePackage.slots.find((s) => s.categoryId === dish.categoryId);
+        const slot = pkgToCheck.slots.find((s) => s.categoryId === dish.categoryId);
         if (slot && !isUnlimitedSlotLimit(slot.limit)) {
           const dishMap = new Map(effectiveConfig.dishes.map((d) => [d.id, d]));
           const currentCount = prev.selectedDishIds.filter((id) => {
@@ -682,7 +728,7 @@ export function CustomerSlipView({
             return (
               d &&
               d.categoryId === dish.categoryId &&
-              isDishAllowedInPackage(d, activePackage.id)
+              isDishAllowedInPackage(d, pkgToCheck.id)
             );
           }).length;
           if (currentCount >= (slot.limit as number)) {
@@ -996,6 +1042,7 @@ export function CustomerSlipView({
                   <PackageSelector
                     config={effectiveConfig}
                     selectedPackageId={effectiveSelection.packageId}
+                    selectedPackageIds={resolveSelectedPackages(effectiveConfig, effectiveSelection).map((p) => p.id)}
                     guestCount={effectiveSelection.context.guestCount}
                     contextDiet={effectiveSelection.context.diet}
                     onSelectPackage={handleSelectPackage}
@@ -1005,6 +1052,7 @@ export function CustomerSlipView({
                 <DishSelector
                   config={effectiveConfig}
                   activePackage={activePackage}
+                  selectedPackages={resolveSelectedPackages(effectiveConfig, effectiveSelection)}
                   contextDiet={effectiveSelection.context.diet}
                   selectedDishIds={effectiveSelection.selectedDishIds}
                   estimate={estimate}

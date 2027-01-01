@@ -9,6 +9,7 @@ import {
   computeMultiFunctionGrandTotal,
   formatINR,
   formatQty,
+  resolveSelectedPackages,
 } from './calculator';
 import { extractLegacyCustomFields, resolveCustomerFormConfig } from './customerForm';
 import { isUnlimitedSlotLimit, resolveDietOptionLabel } from './slipSections';
@@ -53,8 +54,9 @@ export function buildStructuredSummary(
   shareUrl: string,
   forGroupShare = false
 ): string {
-  const pkg =
-    config.packages.find((p) => p.id === selection.packageId) ?? config.packages[0];
+  const selectedPackages = resolveSelectedPackages(config, selection);
+  const pkg = selectedPackages[0];
+  const pkgDisplayName = selectedPackages.map((p) => p.name).join(' + ');
   const isHindi = config.slipLanguage === 'hi';
   const showGuests = config.slipSections?.showGuestCount !== false;
   const showDiet =
@@ -258,7 +260,7 @@ export function buildStructuredSummary(
   } else {
     if (pkg) {
       lines.push('');
-      lines.push(`*${isHindi ? 'पैकेज' : 'Package'}:* ${pkg.name}`);
+      lines.push(`*${isHindi ? 'पैकेज' : 'Package'}:* ${pkgDisplayName}`);
     }
 
     const chosenSlots = estimate.slotBreakdowns.filter(

@@ -231,6 +231,7 @@ export interface ManagePermissions {
   allowGallery?: boolean;
   allowStaffShare?: boolean;
   allowMultiFunctionMenus?: boolean;
+  allowMultiPackageSelect?: boolean;
   allowTrustProof?: boolean;
   allowPackageCompare?: boolean;
   allowEventDays?: boolean;
@@ -273,6 +274,7 @@ export interface FunctionPlanTab {
   guestCount: number;
   diet: DietPreference;
   packageId: string;
+  selectedPackageIds?: string[];
   orderMode?: OrderMode;
   selectedDishIds: string[];
   bulkQuantities?: Record<string, number>;
@@ -313,6 +315,7 @@ export interface CatererConfig {
   customerFormConfig?: CustomerFormConfig;
   managePermissions?: ManagePermissions;
   enableMultiFunctionMenus?: boolean;
+  allowMultiPackageSelect?: boolean;
   enableTrustProof?: boolean;
   googleMapsUrl?: string;
   videoReelUrl?: string;
@@ -450,6 +453,7 @@ export interface EventContext {
 export interface SelectionState {
   context: EventContext;
   packageId: string;
+  selectedPackageIds?: string[];
   orderMode?: OrderMode;
   selectedDishIds: string[];
   bulkQuantities?: Record<string, number>;

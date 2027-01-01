@@ -81,7 +81,7 @@ service cloud.firestore {
         'addOns', 'catalogType', 'allowSplitDietGuests', 'allowMultiSession', 'enablePdfSlip', 'enableDishImages', 'sectionImages',
         'isPureVeg', 'dietOptionLabel', 'defaultGuestCount', 'lockMinGuests',
         'slipLanguage', 'slipSections', 'bulkItems', 'sheetWebhookUrl', 'customInfoFields', 'customerFormConfig', 'managePermissions',
-        'enableMultiFunctionMenus', 'enableTrustProof', 'googleMapsUrl', 'videoReelUrl', 'videoReelLabel', 'trustStats', 'clientReviews',
+        'enableMultiFunctionMenus', 'allowMultiPackageSelect', 'enableTrustProof', 'googleMapsUrl', 'videoReelUrl', 'videoReelLabel', 'trustStats', 'clientReviews',
         'showPackageInclusionsInline', 'enablePackageCompare', 'enableHindiPdf', 'enableEventDaysMultiplier', 'enableThemeSwatches',
         'themeSwatches', 'showBookingTerms', 'bookingTerms', 'enableBookingConfirmation', 'confirmationNote', 'responseSlaLabel',
         'enableAdvanceUpi', 'upiId', 'upiPayeeName', 'upiTokenLabel', 'upiQrUrl', 'updatedAt'
@@ -99,7 +99,7 @@ service cloud.firestore {
         'addOns', 'catalogType', 'allowSplitDietGuests', 'allowMultiSession', 'enablePdfSlip', 'enableDishImages', 'sectionImages',
         'isPureVeg', 'dietOptionLabel', 'defaultGuestCount', 'lockMinGuests',
         'slipLanguage', 'slipSections', 'bulkItems', 'sheetWebhookUrl', 'customInfoFields', 'customerFormConfig', 'managePermissions',
-        'enableMultiFunctionMenus', 'enableTrustProof', 'googleMapsUrl', 'videoReelUrl', 'videoReelLabel', 'trustStats', 'clientReviews',
+        'enableMultiFunctionMenus', 'allowMultiPackageSelect', 'enableTrustProof', 'googleMapsUrl', 'videoReelUrl', 'videoReelLabel', 'trustStats', 'clientReviews',
         'showPackageInclusionsInline', 'enablePackageCompare', 'enableHindiPdf', 'enableEventDaysMultiplier', 'enableThemeSwatches',
         'themeSwatches', 'showBookingTerms', 'bookingTerms', 'enableBookingConfirmation', 'confirmationNote', 'responseSlaLabel',
         'enableAdvanceUpi', 'upiId', 'upiPayeeName', 'upiTokenLabel', 'upiQrUrl', 'ownerId', 'createdAt', 'updatedAt'

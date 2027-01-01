@@ -11,6 +11,29 @@ import type {
 } from '../types/menuslip';
 import { isDishAllowedInPackage, isUnlimitedSlotLimit } from './slipSections';
 
+export function resolveSelectedPackages(
+  config: CatererConfig,
+  selection: Pick<SelectionState, 'packageId' | 'selectedPackageIds'>
+): PackageDefinition[] {
+  if (config.packages.length === 0) return [];
+  const pkgMap = new Map(config.packages.map((p) => [p.id, p]));
+  if (config.allowMultiPackageSelect && Array.isArray(selection.selectedPackageIds)) {
+    const seen = new Set<string>();
+    const list: PackageDefinition[] = [];
+    for (const id of selection.selectedPackageIds) {
+      if (seen.has(id)) continue;
+      const found = pkgMap.get(id);
+      if (found) {
+        seen.add(id);
+        list.push(found);
+      }
+    }
+    if (list.length > 0) return list;
+  }
+  const fallback = pkgMap.get(selection.packageId) ?? config.packages[0];
+  return fallback ? [fallback] : [];
+}
+
 export function formatINR(amount: number): string {
   const rounded = Math.round(Number.isFinite(amount) ? amount : 0);
   return `₹${rounded.toLocaleString('en-IN')}`;
@@ -277,8 +300,8 @@ export function calculateEstimate(
       ? Math.max(1, splitVegGuests + splitNonVegGuests)
       : Math.max(1, Math.floor(selection.context.guestCount || 1));
 
-  const pkg =
-    config.packages.find((p) => p.id === selection.packageId) ?? config.packages[0];
+  const selectedPackages = resolveSelectedPackages(config, selection);
+  const pkg = selectedPackages[0];
 
   if (!pkg) {
     return {
@@ -314,95 +337,115 @@ export function calculateEstimate(
     };
   }
 
-  const minGuests = Math.max(1, pkg.minGuests || 1);
+  const minGuests = Math.max(
+    1,
+    ...selectedPackages.map((p) => Math.max(1, p.minGuests || 1))
+  );
   const effectiveGuests = Math.max(enteredGuests, minGuests);
   const isBelowMinGuests = enteredGuests < minGuests;
-
-  const { rate: baseRatePerGuest, label: activeSlabLabel } = resolveGuestSlab(
-    pkg,
-    effectiveGuests
-  );
 
   const dishMap = new Map<string, DishItem>(config.dishes.map((d) => [d.id, d]));
 
   const slotBreakdowns: SlotBreakdown[] = [];
+  let baseRatePerGuest = 0;
+  let activeSlabLabel = '';
   let extraDishPerGuest = 0;
   let premiumDishPerGuest = 0;
   let totalSelectedDishes = 0;
   let totalAllowedDishes = 0;
   let hasUnlimitedSlots = false;
   let extraDishesCount = 0;
+  let foodSubtotal = 0;
+  let firstNonVegPlateRate = 0;
 
-  for (const slot of pkg.slots) {
-    const hasEligibleDish = config.dishes.some((d) => {
-      if (d.categoryId !== slot.categoryId) return false;
-      if (!isDishAllowedInPackage(d, pkg.id)) return false;
-      if (!showDietFilter) return true;
-      if (selection.context.diet === 'veg') return d.diet === 'veg';
-      if (selection.context.diet === 'jain') return d.diet === 'veg' && d.jainAvailable;
-      return true;
-    });
-    if (!hasEligibleDish) continue;
+  for (let pIdx = 0; pIdx < selectedPackages.length; pIdx++) {
+    const curPkg = selectedPackages[pIdx];
+    const slabRes = resolveGuestSlab(curPkg, effectiveGuests);
+    baseRatePerGuest += slabRes.rate;
+    if (pIdx === 0) activeSlabLabel = slabRes.label;
 
-    const unlimited = isUnlimitedSlotLimit(slot.limit);
-    const normalizedLimit = unlimited ? null : Math.max(1, Math.round(slot.limit as number));
-    if (unlimited) {
-      hasUnlimitedSlots = true;
-    } else {
-      totalAllowedDishes += normalizedLimit as number;
-    }
+    let pkgExtraDishPerGuest = 0;
+    let pkgPremiumDishPerGuest = 0;
 
-    const slotSelectedDishes = selection.selectedDishIds
-      .map((id) => dishMap.get(id))
-      .filter((d): d is DishItem =>
-        Boolean(d && d.categoryId === slot.categoryId && isDishAllowedInPackage(d, pkg.id))
+    for (const slot of curPkg.slots) {
+      const hasEligibleDish = config.dishes.some((d) => {
+        if (d.categoryId !== slot.categoryId) return false;
+        if (!isDishAllowedInPackage(d, curPkg.id)) return false;
+        if (!showDietFilter) return true;
+        if (selection.context.diet === 'veg') return d.diet === 'veg';
+        if (selection.context.diet === 'jain') return d.diet === 'veg' && d.jainAvailable;
+        return true;
+      });
+      if (!hasEligibleDish) continue;
+
+      const unlimited = isUnlimitedSlotLimit(slot.limit);
+      const normalizedLimit = unlimited ? null : Math.max(1, Math.round(slot.limit as number));
+      if (unlimited) {
+        hasUnlimitedSlots = true;
+      } else {
+        totalAllowedDishes += normalizedLimit as number;
+      }
+
+      const slotSelectedDishes = selection.selectedDishIds
+        .map((id) => dishMap.get(id))
+        .filter((d): d is DishItem =>
+          Boolean(d && d.categoryId === slot.categoryId && isDishAllowedInPackage(d, curPkg.id))
+        );
+
+      totalSelectedDishes += slotSelectedDishes.length;
+
+      const extraCount =
+        !unlimited && config.dishBoundaryMode === 'paid-upgrade'
+          ? Math.max(0, slotSelectedDishes.length - (normalizedLimit as number))
+          : 0;
+      extraDishesCount += extraCount;
+
+      const slotExtraRate = extraCount * slot.extraDishRate;
+      const slotPremiumRate = slotSelectedDishes.reduce(
+        (sum, d) => sum + (d.premiumUpgradePerGuest ?? 0),
+        0
       );
 
-    totalSelectedDishes += slotSelectedDishes.length;
+      pkgExtraDishPerGuest += slotExtraRate;
+      pkgPremiumDishPerGuest += slotPremiumRate;
+      extraDishPerGuest += slotExtraRate;
+      premiumDishPerGuest += slotPremiumRate;
 
-    const extraCount =
-      !unlimited && config.dishBoundaryMode === 'paid-upgrade'
-        ? Math.max(0, slotSelectedDishes.length - (normalizedLimit as number))
-        : 0;
-    extraDishesCount += extraCount;
+      slotBreakdowns.push({
+        categoryId: slot.categoryId,
+        label: selectedPackages.length > 1 ? `${curPkg.name} · ${slot.label}` : slot.label,
+        shortLabel: slot.shortLabel,
+        limit: normalizedLimit,
+        selectedDishes: slotSelectedDishes,
+        extraCount,
+        extraDishRate: slot.extraDishRate,
+        extraSurchargePerGuest: slotExtraRate,
+        premiumSurchargePerGuest: slotPremiumRate,
+      });
+    }
 
-    const slotExtraRate = extraCount * slot.extraDishRate;
-    const slotPremiumRate = slotSelectedDishes.reduce(
-      (sum, d) => sum + (d.premiumUpgradePerGuest ?? 0),
-      0
-    );
+    const pkgTotalDishSurcharge = pkgExtraDishPerGuest + pkgPremiumDishPerGuest;
+    const pkgNonVegAddOn = Math.max(0, curPkg.nonVegRateAddOn ?? 0);
+    const pkgNonVegPlateRate = slabRes.rate + pkgNonVegAddOn;
+    if (pIdx === 0) firstNonVegPlateRate = pkgNonVegPlateRate;
 
-    extraDishPerGuest += slotExtraRate;
-    premiumDishPerGuest += slotPremiumRate;
+    if (isSplitDiet) {
+      const splitSum = splitVegGuests + splitNonVegGuests;
+      const minShortfall = Math.max(0, effectiveGuests - splitSum);
+      foodSubtotal +=
+        (splitVegGuests + minShortfall) * (slabRes.rate + pkgTotalDishSurcharge) +
+        splitNonVegGuests * (pkgNonVegPlateRate + pkgTotalDishSurcharge);
+    } else {
+      foodSubtotal += effectiveGuests * (slabRes.rate + pkgTotalDishSurcharge);
+    }
+  }
 
-    slotBreakdowns.push({
-      categoryId: slot.categoryId,
-      label: slot.label,
-      shortLabel: slot.shortLabel,
-      limit: normalizedLimit,
-      selectedDishes: slotSelectedDishes,
-      extraCount,
-      extraDishRate: slot.extraDishRate,
-      extraSurchargePerGuest: slotExtraRate,
-      premiumSurchargePerGuest: slotPremiumRate,
-    });
+  if (selectedPackages.length > 1) {
+    activeSlabLabel = `${selectedPackages.length} packages · ${activeSlabLabel}`;
   }
 
   const totalDishSurchargePerGuest = extraDishPerGuest + premiumDishPerGuest;
-  const nonVegAddOn = Math.max(0, pkg.nonVegRateAddOn ?? 0);
-  const nonVegPlateRate = baseRatePerGuest + nonVegAddOn;
-
-  let foodSubtotal = 0;
-  if (isSplitDiet) {
-    const splitSum = splitVegGuests + splitNonVegGuests;
-    const minShortfall = Math.max(0, effectiveGuests - splitSum);
-    foodSubtotal =
-      (splitVegGuests + minShortfall) * (baseRatePerGuest + totalDishSurchargePerGuest) +
-      splitNonVegGuests * (nonVegPlateRate + totalDishSurchargePerGuest);
-  } else {
-    foodSubtotal =
-      effectiveGuests * (baseRatePerGuest + totalDishSurchargePerGuest);
-  }
+  const nonVegPlateRate = firstNonVegPlateRate;
 
   const addOnRes = computeAddOns(effectiveGuests);
 
@@ -493,6 +536,7 @@ export function computeMultiFunctionGrandTotal(
         : {
             ...selection,
             packageId: fn.packageId || selection.packageId,
+            selectedPackageIds: fn.selectedPackageIds ?? selection.selectedPackageIds,
             orderMode: fn.orderMode ?? selection.orderMode,
             selectedDishIds: fn.selectedDishIds,
             bulkQuantities: fn.bulkQuantities ?? {},
