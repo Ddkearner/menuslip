@@ -1359,6 +1359,10 @@ function normalizeLoadedBusiness(id: string, raw: CatererBusiness): CatererBusin
       : inlineGallery.length;
   const createdAtMs =
     extractTimestampMs((raw as { createdAt?: unknown }).createdAt) ?? raw.createdAtMs;
+  const updatedAtMs =
+    extractTimestampMs((raw as { updatedAt?: unknown }).updatedAt) ??
+    raw.updatedAtMs ??
+    createdAtMs;
   return {
     ...raw,
     slug: id,
@@ -1468,6 +1472,7 @@ function normalizeLoadedBusiness(id: string, raw: CatererBusiness): CatererBusin
     gallery: inlineGallery,
     galleryCount,
     ...(createdAtMs !== undefined ? { createdAtMs } : {}),
+    ...(updatedAtMs !== undefined ? { updatedAtMs } : {}),
     syncedToCloud: true,
   };
 }
@@ -1646,13 +1651,13 @@ export async function listBusinessesPageForAdmin(
     const q = afterCursor
       ? query(
           collection(db, path),
-          orderBy('createdAt', sortOrder),
+          orderBy('updatedAt', sortOrder),
           startAfter(afterCursor),
           limit(pageSize + 1)
         )
       : query(
           collection(db, path),
-          orderBy('createdAt', sortOrder),
+          orderBy('updatedAt', sortOrder),
           limit(pageSize + 1)
         );
 
@@ -1862,6 +1867,7 @@ export async function saveBusinessForAdmin(
         ? (existingData?.ownerId as string | undefined) ?? user.uid
         : user.uid,
       ...(createdAtMs !== undefined ? { createdAtMs } : {}),
+      updatedAtMs: Date.now(),
       syncedToCloud: true,
     };
   } catch (error) {

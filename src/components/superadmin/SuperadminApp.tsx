@@ -65,7 +65,7 @@ import type {
   SlipSections,
   ThemePresetId,
 } from '../../types/menuslip';
-import { BusinessEditor } from './BusinessEditor';
+import { BusinessEditor, type EditorStep } from './BusinessEditor';
 import { PasscodeGate } from './PasscodeGate';
 import { TentBusinessImportModal } from './TentBusinessImportModal';
 import {
@@ -98,6 +98,18 @@ function formatAddedDateTime(ms?: number): string | undefined {
   return FULL_DATE_TIME_FMT.format(new Date(ms));
 }
 
+const VALID_EDITOR_STEPS = new Set<EditorStep>([1, 2, 3, 4, 5, 6, 8]);
+
+function readInitialEditorParams(): { biz: string | null; tab: EditorStep } {
+  if (typeof window === 'undefined') return { biz: null, tab: 1 };
+  const params = new URLSearchParams(window.location.search);
+  const rawBiz = params.get('biz')?.trim() || null;
+  const rawTab = Number.parseInt(params.get('tab') || '', 10);
+  const tab: EditorStep = VALID_EDITOR_STEPS.has(rawTab as EditorStep)
+    ? (rawTab as EditorStep)
+    : 1;
+  return { biz: rawBiz, tab };
+}
 interface SuperadminAppProps {
   onNavigateToCustomerSlip: (slug: string) => void;
 }
@@ -123,7 +135,12 @@ export function SuperadminApp({
   const [requests, setRequests] = useState<OnboardingRequest[]>([]);
   const [loading, setLoading] = useState(true);
 
-  const [editingSlug, setEditingSlug] = useState<string | null>(null);
+  const [editingSlug, setEditingSlug] = useState<string | null>(
+    () => readInitialEditorParams().biz
+  );
+  const [editorTab, setEditorTab] = useState<EditorStep>(
+    () => readInitialEditorParams().tab
+  );
   const [editorDirty, setEditorDirty] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [createModalOpen, setCreateModalOpen] = useState(false);
@@ -240,13 +257,26 @@ export function SuperadminApp({
   }, [authReady, user]);
 
   useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const basePath = window.location.pathname;
+    if (editingSlug) {
+      const params = new URLSearchParams();
+      params.set('biz', editingSlug);
+      params.set('tab', String(editorTab));
+      window.history.replaceState(null, '', `${basePath}?${params.toString()}`);
+    } else if (window.location.search) {
+      window.history.replaceState(null, '', basePath);
+    }
+  }, [editingSlug, editorTab]);
+
+  useEffect(() => {
     if (!authReady || checkingAdmin || !isCloudAdmin || !user) return;
     let active = true;
     setLoading(true);
     setAuthError(null);
 
     Promise.all([
-      listBusinessesPageForAdmin(user, null, 50, sortOrder),
+      listBusinessesPageForAdmin(user, null, 100, sortOrder),
       listOnboardingRequestsForAdmin(user).catch(() => [] as OnboardingRequest[]),
       fetchLandingDemoLinks().catch(() => ({ catererDemoUrl: '', tentDemoUrl: '' })),
     ])
@@ -313,7 +343,7 @@ export function SuperadminApp({
     if (!user || !hasMore || !lastCursor || loadingMore) return;
     setLoadingMore(true);
     try {
-      const page = await listBusinessesPageForAdmin(user, lastCursor, 50, sortOrder);
+      const page = await listBusinessesPageForAdmin(user, lastCursor, 100, sortOrder);
       setBusinesses((prev) => {
         const seen = new Set(prev.map((b) => b.slug));
         const next = page.businesses.filter((b) => !seen.has(b.slug));
@@ -503,6 +533,7 @@ export function SuperadminApp({
                 ...b,
                 themePreset: draftThemePreset,
                 customAccent: draftCustomAccent,
+                updatedAtMs: Date.now(),
               }
             : b
         )
@@ -613,6 +644,7 @@ export function SuperadminApp({
                 headerLinksStyle: nextLinksStyle,
                 headerCustomButtons: nextCustomButtons,
                 headerCredentials: nextCredentials,
+                updatedAtMs: Date.now(),
               }
             : b
         )
@@ -673,11 +705,16 @@ export function SuperadminApp({
 
   const sortedBusinesses = useMemo(() => {
     return [...businesses].sort((a, b) => {
-      const ta = a.createdAtMs ?? 0;
-      const tb = b.createdAtMs ?? 0;
+      const ta = a.updatedAtMs ?? a.createdAtMs ?? 0;
+      const tb = b.updatedAtMs ?? b.createdAtMs ?? 0;
       return sortOrder === 'desc' ? tb - ta : ta - tb;
     });
   }, [businesses, sortOrder]);
+
+  const requestedEditorStep = useMemo(
+    () => ({ step: editorTab, nonce: 0 }),
+    [editorTab]
+  );
 
   if (!authReady || checkingAdmin || !isCloudAdmin) {
     return (
@@ -729,6 +766,7 @@ export function SuperadminApp({
                 return;
               }
               setEditingSlug(null);
+              setEditorTab(1);
             }}
             className="whitespace-nowrap shrink-0 cursor-pointer"
           >
@@ -771,7 +809,11 @@ export function SuperadminApp({
         </div>
       )}
 
-      {editingBusiness ? (
+      {loading && editingSlug && !editingBusiness ? (
+        <div className="mx-auto max-w-[1160px] px-4 py-16 text-center text-[14px] text-[#6e6e73]">
+          Restoring workspace...
+        </div>
+      ) : editingBusiness ? (
         <BusinessEditor
           key={editingBusiness.slug}
           business={editingBusiness}
@@ -779,12 +821,15 @@ export function SuperadminApp({
           saveFeedback={saveFeedback}
           isSuperadmin={true}
           currentUser={user}
+          requestedStep={requestedEditorStep}
+          onStepChange={setEditorTab}
           onDirtyChange={setEditorDirty}
           onSave={handleSaveBusiness}
           onDelete={handleDeleteBusiness}
           onBack={() => {
             setEditorDirty(false);
             setEditingSlug(null);
+            setEditorTab(1);
           }}
           onOpenCustomerPreview={onNavigateToCustomerSlip}
         />
@@ -976,11 +1021,11 @@ export function SuperadminApp({
                       onClick={() =>
                         setSortOrder((prev) => (prev === 'desc' ? 'asc' : 'desc'))
                       }
-                      aria-label={`Sort by added time (${sortOrder === 'desc' ? 'Newest first' : 'Oldest first'})`}
+                      aria-label={`Sort by recent update (${sortOrder === 'desc' ? 'Recent first' : 'Oldest first'})`}
                       className="sa-press inline-flex h-[36px] items-center gap-1.5 rounded-full border border-[#d2d2d7] bg-white px-3 text-[12.5px] font-medium text-[#1d1d1f] hover:bg-[#fafafc] whitespace-nowrap cursor-pointer"
                     >
                       <ArrowDownUp className="h-3.5 w-3.5 text-[#0066cc]" aria-hidden="true" />
-                      <span>{sortOrder === 'desc' ? 'Newest first' : 'Oldest first'}</span>
+                      <span>{sortOrder === 'desc' ? 'Recent first' : 'Oldest first'}</span>
                     </button>
 
                     <div
@@ -1035,10 +1080,10 @@ export function SuperadminApp({
                   <>
                     {viewMode === 'list' ? (
                       <div className="mt-4 overflow-hidden rounded-[14px] border border-[#e0e0e0] bg-white">
-                        <div className="hidden md:grid md:grid-cols-[minmax(0,1.6fr)_175px_115px_56px_auto] items-center gap-3 border-b border-[#efefef] bg-[#fafafc] px-4 py-2 text-[12px] font-medium text-[#6e6e73]">
+                        <div className="hidden md:grid md:grid-cols-[minmax(0,1fr)_175px_110px_56px_370px] items-center gap-3 border-b border-[#efefef] bg-[#fafafc] px-4 py-2 text-[12px] font-medium text-[#6e6e73]">
                           <span>Business</span>
                           <span>Menu</span>
-                          <span>Added</span>
+                          <span>Updated</span>
                           <span>Status</span>
                           <span className="text-right">Actions</span>
                         </div>
@@ -1051,13 +1096,14 @@ export function SuperadminApp({
                                 : biz.catalogType === 'hybrid'
                                   ? `${biz.packages.length} tiers · ${biz.dishes.length + (biz.bulkItems?.length ?? 0)} items`
                                   : `${biz.packages.length} tiers · ${biz.dishes.length} dishes`;
+                            const activityMs = biz.updatedAtMs ?? biz.createdAtMs;
 
                             return (
                               <li
                                 key={biz.slug}
                                 className="px-4 py-2.5 transition-colors hover:bg-[#fafafc]"
                               >
-                                <div className="flex flex-col gap-2 md:grid md:grid-cols-[minmax(0,1.6fr)_175px_115px_56px_auto] md:items-center md:gap-3">
+                                <div className="flex flex-col gap-2 md:grid md:grid-cols-[minmax(0,1fr)_175px_110px_56px_370px] md:items-center md:gap-3">
                                   {/* Business Name + Slug/City */}
                                   <div className="min-w-0">
                                     <div className="flex items-baseline justify-between gap-2 md:block">
@@ -1079,8 +1125,8 @@ export function SuperadminApp({
                                       <span className="md:hidden">
                                         {' '}
                                         · {menuSummary}
-                                        {biz.createdAtMs
-                                          ? ` · ${formatAddedDate(biz.createdAtMs)}`
+                                        {activityMs
+                                          ? ` · ${formatAddedDate(activityMs)}`
                                           : ''}
                                       </span>
                                     </p>
@@ -1091,12 +1137,12 @@ export function SuperadminApp({
                                     {menuSummary}
                                   </span>
 
-                                  {/* Added Date (Desktop) */}
+                                  {/* Updated / Created Date (Desktop) */}
                                   <span
-                                    title={formatAddedDateTime(biz.createdAtMs)}
+                                    title={formatAddedDateTime(activityMs)}
                                     className="hidden md:block truncate text-[12.5px] text-[#6e6e73] tabular-nums"
                                   >
-                                    {formatAddedDate(biz.createdAtMs)}
+                                    {formatAddedDate(activityMs)}
                                   </span>
 
                                   {/* Status (Desktop) */}
@@ -1235,8 +1281,8 @@ export function SuperadminApp({
 
                               <p className="mt-1.5 truncate text-[12px] text-[#333333]">
                                 /{biz.slug}
-                                {biz.createdAtMs
-                                  ? ` · Added ${formatAddedDate(biz.createdAtMs)}`
+                                {biz.updatedAtMs ?? biz.createdAtMs
+                                  ? ` · Updated ${formatAddedDate(biz.updatedAtMs ?? biz.createdAtMs)}`
                                   : ''}
                               </p>
                             </div>

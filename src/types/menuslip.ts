@@ -388,6 +388,7 @@ export interface CatererBusiness extends CatererConfig {
   ownerId?: string;
   syncedToCloud?: boolean;
   createdAtMs?: number;
+  updatedAtMs?: number;
 }
 
 export interface OnboardingRequest {
