@@ -9,6 +9,7 @@ import type {
 interface PdfLetterheadEditorProps {
   business: CatererBusiness;
   onChange: (next: CatererBusiness) => void;
+  embedded?: boolean;
 }
 
 const inputCls =
@@ -25,8 +26,9 @@ const BRAND_SWATCHES = [
 export function PdfLetterheadEditor({
   business,
   onChange,
+  embedded = false,
 }: PdfLetterheadEditorProps) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(embedded);
   const lh = business.pdfLetterhead ?? {};
   const [contactDraft, setContactDraft] = useState(() =>
     (lh.contactLines ?? []).join('\n')
@@ -56,37 +58,8 @@ export function PdfLetterheadEditor({
     lh.showQrCode !== false ? 'qr' : '',
   ].filter(Boolean).length;
 
-  return (
-    <div className="rounded-[18px] border border-[#e0e0e0] bg-white overflow-hidden">
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        aria-expanded={open}
-        className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left hover:bg-[#fafafc] cursor-pointer"
-      >
-        <div>
-          <p className="text-[14px] font-semibold text-[#1d1d1f]">
-            A4 PDF Letterhead, QR Code &amp; Branding
-          </p>
-          <p className="mt-0.5 text-[12px] text-[#6e6e73]">
-            Customize shop-style A4 letterhead: phones, office address, live menu QR code, social handles, brand color &amp; full-page watermark.
-          </p>
-        </div>
-        <div className="flex items-center gap-2 shrink-0">
-          {configuredCount > 0 && (
-            <span className="rounded-full bg-[#e8f2ff] px-2.5 py-0.5 text-[11.5px] font-semibold text-[#0066cc]">
-              QR + {configuredCount}
-            </span>
-          )}
-          <ChevronDown
-            className={`h-4 w-4 text-[#6e6e73] transition-transform ${open ? 'rotate-180' : ''}`}
-            aria-hidden="true"
-          />
-        </div>
-      </button>
-
-      {open && (
-        <div className="border-t border-[#f0f0f0] p-5 pt-4 space-y-4">
+  const innerBody = (
+        <div className={embedded ? 'space-y-4' : 'border-t border-[#f0f0f0] p-5 pt-4 space-y-4'}>
           {/* Header Font & Brand Accent Color */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="rounded-[12px] border border-[#ececef] bg-[#fafafc] p-3 space-y-2">
@@ -386,7 +359,42 @@ export function PdfLetterheadEditor({
             </label>
           </div>
         </div>
-      )}
+  );
+
+  if (embedded) {
+    return innerBody;
+  }
+
+  return (
+    <div className="rounded-[18px] border border-[#e0e0e0] bg-white overflow-hidden">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left hover:bg-[#fafafc] cursor-pointer"
+      >
+        <div>
+          <p className="text-[14px] font-semibold text-[#1d1d1f]">
+            A4 PDF Letterhead, QR Code &amp; Branding
+          </p>
+          <p className="mt-0.5 text-[12px] text-[#6e6e73]">
+            Customize shop-style A4 letterhead: phones, office address, live menu QR code, social handles, brand color &amp; full-page watermark.
+          </p>
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          {configuredCount > 0 && (
+            <span className="rounded-full bg-[#e8f2ff] px-2.5 py-0.5 text-[11.5px] font-semibold text-[#0066cc]">
+              QR + {configuredCount}
+            </span>
+          )}
+          <ChevronDown
+            className={`h-4 w-4 text-[#6e6e73] transition-transform ${open ? 'rotate-180' : ''}`}
+            aria-hidden="true"
+          />
+        </div>
+      </button>
+
+      {open && innerBody}
     </div>
   );
 }

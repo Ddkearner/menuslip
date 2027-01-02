@@ -44,6 +44,9 @@ interface SectionCustomizerCardProps {
   onChangeOptions?: (patch: Partial<SlipQuickOptions>) => void;
   simplified?: boolean;
   showBrandingTextFields?: boolean;
+  hideHeaderEditors?: boolean;
+  hideDietAndGuests?: boolean;
+  embedded?: boolean;
   previewSurface?: string;
   previewInk?: string;
   previewSubInk?: string;
@@ -218,6 +221,9 @@ export function SectionCustomizerCard({
   onChangeOptions,
   simplified = false,
   showBrandingTextFields = false,
+  hideHeaderEditors = false,
+  hideDietAndGuests = false,
+  embedded = false,
   previewSurface,
   previewInk,
   previewSubInk,
@@ -279,9 +285,9 @@ export function SectionCustomizerCard({
   })();
 
   return (
-    <div className="rounded-[18px] border border-[#e0e0e0] bg-white p-5 space-y-5">
+    <div className={embedded ? 'space-y-5' : 'rounded-[18px] border border-[#e0e0e0] bg-white p-5 space-y-5'}>
       {/* Header Logo & Branding Controls */}
-      {options && onChangeOptions && (
+      {!hideHeaderEditors && options && onChangeOptions && (
         <HeaderBrandingCard
           value={{
             brandName: options.brandName,
@@ -303,7 +309,7 @@ export function SectionCustomizerCard({
         />
       )}
 
-      {options && onChangeOptions && (
+      {!hideHeaderEditors && options && onChangeOptions && (
         <HeaderCredentialsEditor
           tagline={options.headerTagline}
           onChangeTagline={(nextTagline) =>
@@ -316,7 +322,7 @@ export function SectionCustomizerCard({
         />
       )}
 
-      {options && onChangeOptions && (
+      {!hideHeaderEditors && options && onChangeOptions && (
         <HeaderCustomButtonsEditor
           buttons={options.headerCustomButtons}
           onChange={(nextButtons) =>
@@ -330,7 +336,7 @@ export function SectionCustomizerCard({
       )}
 
       {/* Diet, Language & Guest Controls — surfaced right here so nobody has to hunt inside Pricing */}
-      {options && onChangeOptions && (
+      {!hideDietAndGuests && options && onChangeOptions && (
         <div className="space-y-3 border-b border-[#f0f0f0] pb-5">
           <div>
             <p className="text-[14px] font-semibold text-[#1d1d1f]">

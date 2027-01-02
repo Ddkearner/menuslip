@@ -4,7 +4,6 @@ import {
   ArrowLeft,
   ArrowRight,
   Check,
-  ChevronDown,
   Copy,
   ExternalLink,
   FileJson,
@@ -27,7 +26,6 @@ import {
   slugifyBrandName,
 } from '../../lib/catererStore';
 import { isUnlimitedSlotLimit } from '../../lib/slipSections';
-import { resolveManagePermissions } from '../../lib/managePermissions';
 import { resolveSlipTheme, SLIP_THEMES } from '../../lib/themes';
 import type {
   AddOnItem,
@@ -48,7 +46,7 @@ import { CustomInfoFieldsEditor } from './CustomInfoFieldsEditor';
 import { BusinessPatchModal } from './BusinessPatchModal';
 import { DishImporterModal } from './DishImporterModal';
 import { ImageImporterModal } from './ImageImporterModal';
-import { OptionalModulesEditor } from './OptionalModulesEditor';
+import { AdminCustomizeFlow } from './AdminCustomizeFlow';
 import { TentCatalogImporterModal } from './TentCatalogImporterModal';
 import { UnifiedImageInput } from '../UnifiedImageInput';
 
@@ -114,7 +112,6 @@ export function BusinessEditor({
   const [imageImporterOpen, setImageImporterOpen] = useState(false);
   const [tentImporterOpen, setTentImporterOpen] = useState(false);
   const [patchModalOpen, setPatchModalOpen] = useState(false);
-  const [permsOpen, setPermsOpen] = useState(false);
   const [dishImportSummary, setDishImportSummary] = useState<string | null>(null);
   const [visibleDishCount, setVisibleDishCount] = useState(DISH_PAGE_SIZE);
   const [editingBulkId, setEditingBulkId] = useState<string | null>(null);
@@ -3376,249 +3373,14 @@ export function BusinessEditor({
       {step === 8 && (
         <section className="py-5 sm:py-7">
           <div className="mx-auto max-w-[820px] px-4 space-y-4">
-            {!portalMode && (
-              <div className="rounded-[18px] border border-[#e0e0e0] bg-white p-5 space-y-3">
-                <div>
-                  <p className="text-[14px] font-semibold text-[#1d1d1f]">
-                    Business Type
-                  </p>
-                  <p className="mt-0.5 text-[12px] text-[#7a7a7a]">
-                    Pick Catering or Tent &amp; Decoration — unrelated options auto-collapse so nothing gets in your way.
-                  </p>
-                </div>
-                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                  {(
-                    [
-                      {
-                        id: 'catering' as const,
-                        title: 'Catering Business',
-                        desc: 'Per-plate packages, bulk food, Veg/Jain filters & guest counters',
-                      },
-                      {
-                        id: 'tent-decor' as const,
-                        title: 'Tent & Decoration',
-                        desc: 'Setup photo slider, decor designs, custom sizes & inquiry form',
-                      },
-                    ]
-                  ).map((opt) => {
-                    const active = (business.businessType ?? 'catering') === opt.id;
-                    return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => {
-                          if (opt.id === 'tent-decor') {
-                            onChange({
-                              ...business,
-                              businessType: 'tent-decor',
-                              catalogType: 'bulk',
-                              isPureVeg: false,
-                              slipSections: {
-                                ...(business.slipSections ?? {}),
-                                showDietFilter: false,
-                                showGuestCount: false,
-                              },
-                            });
-                            setMenuSubTab('bulk');
-                          } else {
-                            onChange({
-                              ...business,
-                              businessType: 'catering',
-                            });
-                          }
-                        }}
-                        className={`rounded-[14px] p-3.5 text-left cursor-pointer transition-colors ${
-                          active
-                            ? 'border-2 border-[#0071e3] bg-white'
-                            : 'border border-[#e0e0e0] bg-[#fafafc]'
-                        }`}
-                      >
-                        <p className="text-[14px] font-semibold text-[#1d1d1f]">
-                          {opt.title}
-                        </p>
-                        <p className="mt-1 text-[12px] leading-[1.35] text-[#6e6e73]">
-                          {opt.desc}
-                        </p>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <div className="grid grid-cols-1 gap-2.5 border-t border-[#f0f0f0] pt-3.5 sm:grid-cols-2">
-                  <label className="flex items-start gap-2.5 rounded-[12px] border border-[#ececef] bg-[#fafafc] p-3 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={Boolean(business.enablePdfSlip)}
-                      onChange={(e) =>
-                        onChange({ ...business, enablePdfSlip: e.target.checked })
-                      }
-                      className="mt-0.5 h-4 w-4 shrink-0 accent-[#0066cc]"
-                    />
-                    <span>
-                      <span className="block text-[13px] font-semibold text-[#1d1d1f]">
-                        Branded PDF + Slip Code
-                      </span>
-                      <span className="block text-[11.5px] text-[#6e6e73]">
-                        Clients download a branded PDF &amp; send a short code on WhatsApp.
-                      </span>
-                    </span>
-                  </label>
-
-                  <label className="flex items-start gap-2.5 rounded-[12px] border border-[#ececef] bg-[#fafafc] p-3 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={Boolean(business.enableDishImages)}
-                      onChange={(e) =>
-                        onChange({ ...business, enableDishImages: e.target.checked })
-                      }
-                      className="mt-0.5 h-4 w-4 shrink-0 accent-[#0066cc]"
-                    />
-                    <span>
-                      <span className="block text-[13px] font-semibold text-[#1d1d1f]">
-                        Item &amp; Category Photos
-                      </span>
-                      <span className="block text-[11.5px] text-[#6e6e73]">
-                        Show dish/setup photos on the slip and inside PDFs.
-                      </span>
-                    </span>
-                  </label>
-
-                  {(business.businessType ?? 'catering') !== 'tent-decor' && (
-                    <label className="flex items-start gap-2.5 rounded-[12px] border border-[#ececef] bg-[#fafafc] p-3 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={Boolean(business.allowSplitDietGuests)}
-                        onChange={(e) =>
-                          onChange({ ...business, allowSplitDietGuests: e.target.checked })
-                        }
-                        className="mt-0.5 h-4 w-4 shrink-0 accent-[#0066cc]"
-                      />
-                      <span>
-                        <span className="block text-[13px] font-semibold text-[#1d1d1f]">
-                          Separate Veg &amp; Non-Veg Guest Count
-                        </span>
-                        <span className="block text-[11.5px] text-[#6e6e73]">
-                          Let clients enter Veg + Non-Veg plates separately.
-                        </span>
-                      </span>
-                    </label>
-                  )}
-
-                  {!business.enableMultiFunctionMenus && (
-                    <label className="flex items-start gap-2.5 rounded-[12px] border border-[#ececef] bg-[#fafafc] p-3 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={Boolean(business.allowMultiSession)}
-                        onChange={(e) =>
-                          onChange({ ...business, allowMultiSession: e.target.checked })
-                        }
-                        className="mt-0.5 h-4 w-4 shrink-0 accent-[#0066cc]"
-                      />
-                      <span>
-                        <span className="block text-[13px] font-semibold text-[#1d1d1f]">
-                          Simple Extra Function Notes
-                        </span>
-                        <span className="block text-[11.5px] text-[#6e6e73]">
-                          Quick Mehendi/Sangeet date &amp; guest note inside Review &amp; Send.
-                        </span>
-                      </span>
-                    </label>
-                  )}
-                </div>
-              </div>
-            )}
-
-            {!portalMode && (
-              <OptionalModulesEditor
+            {!portalMode ? (
+              <AdminCustomizeFlow
                 business={business}
                 onChange={onChange}
-                isAdmin
+                onSwitchMenuSubTab={(tab) => setMenuSubTab(tab)}
               />
-            )}
-
-            {!portalMode && (() => {
-              const resolvedPerms = resolveManagePermissions(business.managePermissions);
-              const permCount = Object.values(resolvedPerms).filter(Boolean).length;
-              return (
-              <div className="rounded-[18px] border border-[#e0e0e0] bg-white overflow-hidden">
-                <button
-                  type="button"
-                  onClick={() => setPermsOpen((v) => !v)}
-                  aria-expanded={permsOpen}
-                  className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left hover:bg-[#fafafc] cursor-pointer"
-                >
-                  <div>
-                    <p className="text-[14px] font-semibold text-[#1d1d1f]">
-                      Client /manage Access Control
-                    </p>
-                    <p className="mt-0.5 text-[12px] text-[#6e6e73]">
-                      Choose what the business owner can edit on their own /manage link.
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <span className="rounded-full bg-[#f5f5f7] px-2.5 py-0.5 text-[11.5px] font-semibold text-[#1d1d1f]">
-                      {permCount} allowed
-                    </span>
-                    <ChevronDown
-                      className={`h-4 w-4 text-[#6e6e73] transition-transform ${permsOpen ? 'rotate-180' : ''}`}
-                      aria-hidden="true"
-                    />
-                  </div>
-                </button>
-                {permsOpen && (
-                <div className="border-t border-[#f0f0f0] p-5 pt-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-                  {(
-                    [
-                      { key: 'allowDishImages', label: 'Dish & Section Photo Editor' },
-                      { key: 'allowPdfMode', label: 'Branded PDF + Menu Code' },
-                      { key: 'allowCustomerForm', label: 'Customer Info Form Builder' },
-                      { key: 'allowGoogleSheet', label: 'Google Sheet Sync' },
-                      { key: 'allowBulkImport', label: 'Bulk Dish Importer' },
-                      { key: 'allowPackages', label: 'Packages & Limits' },
-                      { key: 'allowAddOns', label: 'Add-Ons & Extras' },
-                      { key: 'allowTheme', label: 'Visual Style & Colors' },
-                      { key: 'allowGallery', label: 'Photos / Gallery' },
-                      { key: 'allowStaffShare', label: 'Share Pre-filled Link' },
-                      { key: 'allowMultiFunctionMenus', label: 'Multi-Function Menus' },
-                      { key: 'allowTrustProof', label: 'Trust Proof, Maps & Reviews' },
-                      { key: 'allowPackageCompare', label: 'Compare & Inline Inclusions' },
-                      { key: 'allowEventDays', label: 'Event Days Multiplier' },
-                      { key: 'allowThemeSwatches', label: 'Colour / Decor Swatches' },
-                      { key: 'allowBookingTerms', label: 'Booking Terms Banner' },
-                      { key: 'allowAdvanceUpi', label: 'Advance UPI Token / QR' },
-                    ] as const
-                  ).map((item) => {
-                    const resolvedPerms = resolveManagePermissions(business.managePermissions);
-                    const checked = resolvedPerms[item.key];
-                    return (
-                      <label
-                        key={item.key}
-                        className="flex items-center gap-2 rounded-[10px] border border-[#ececef] bg-[#fafafc] px-3 py-2 text-[12.5px] font-medium text-[#1d1d1f] cursor-pointer"
-                      >
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          onChange={(e) =>
-                            onChange({
-                              ...business,
-                              managePermissions: {
-                                ...resolvedPerms,
-                                [item.key]: e.target.checked,
-                              },
-                            })
-                          }
-                          className="h-4 w-4 shrink-0 accent-[#0066cc]"
-                        />
-                        <span>{item.label}</span>
-                      </label>
-                    );
-                  })}
-                </div>
-                )}
-              </div>
-              );
-            })()}
-
+            ) : (
+            <>
             <SectionCustomizerCard
               simplified={portalMode}
               showBrandingTextFields={portalMode}
@@ -3727,6 +3489,8 @@ export function BusinessEditor({
                 }
               />
             </div>
+            </>
+            )}
 
             {portalMode && (
               <div className="rounded-[18px] border border-[#e0e0e0] bg-white p-5 space-y-3.5">
