@@ -24,9 +24,11 @@ interface DishSelectorProps {
   selectedPackages?: PackageDefinition[];
   contextDiet: DietPreference;
   selectedDishIds: string[];
+  customCategoryDishes?: Record<string, string[]>;
   estimate: EstimateBreakdown;
   sections?: ResolvedSlipSections;
   onToggleDish: (dish: DishItem, targetPkg?: PackageDefinition) => void;
+  onChangeCustomCategoryDishes?: (categoryKey: string, nextItems: string[]) => void;
   editHooks?: {
     activeCategoryId?: string | null;
     activeDishId?: string | null;
@@ -114,9 +116,11 @@ export function DishSelector({
   selectedPackages,
   contextDiet,
   selectedDishIds,
+  customCategoryDishes,
   estimate,
   sections: sectionsProp,
   onToggleDish,
+  onChangeCustomCategoryDishes,
   editHooks,
 }: DishSelectorProps) {
   const sections = sectionsProp ?? resolveSlipSections(config.slipSections);
@@ -126,6 +130,7 @@ export function DishSelector({
   );
   const [collapsedSlots, setCollapsedSlots] = useState<Set<string>>(() => new Set());
   const [collapsedPkgIds, setCollapsedPkgIds] = useState<Set<string>>(() => new Set());
+  const [customDrafts, setCustomDrafts] = useState<Record<string, string>>({});
   const [showSearch, setShowSearch] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [strictNoticeSlotId, setStrictNoticeSlotId] = useState<string | null>(null);
@@ -869,6 +874,86 @@ export function DishSelector({
                       })}
                     </ul>
                     )}
+
+                    {!editHooks &&
+                      onChangeCustomCategoryDishes &&
+                      Boolean(config.allowPerCategoryCustomDishes) &&
+                      (!(config.customDishPackageIds && config.customDishPackageIds.length > 0) ||
+                        config.customDishPackageIds.includes(pkg.id)) && (() => {
+                        const catKey = `${pkg.id}::${slot.categoryId}`;
+                        const addedExtras = customCategoryDishes?.[catKey] ?? [];
+                        const draftVal = customDrafts[catKey] ?? '';
+                        const addExtra = () => {
+                          const clean = draftVal.trim().slice(0, 80);
+                          if (!clean) return;
+                          if (!addedExtras.some((x) => x.toLowerCase() === clean.toLowerCase())) {
+                            onChangeCustomCategoryDishes(catKey, [...addedExtras, clean]);
+                          }
+                          setCustomDrafts((prev) => ({ ...prev, [catKey]: '' }));
+                        };
+                        return (
+                          <div className="border-t border-[var(--slip-divider)] bg-[var(--slip-highlight)]/60 px-4 py-2.5 space-y-2">
+                            {addedExtras.length > 0 && (
+                              <div className="flex flex-wrap gap-1.5">
+                                {addedExtras.map((extraName, idx) => (
+                                  <span
+                                    key={`${extraName}-${idx}`}
+                                    className="inline-flex items-center gap-1 rounded-full border border-[var(--accent)]/35 bg-[var(--slip-surface)] px-2.5 py-1 text-[12px] font-medium text-[var(--ink-primary)]"
+                                  >
+                                    <Check className="h-3 w-3 text-[var(--accent)]" aria-hidden="true" />
+                                    <span>{extraName}</span>
+                                    <span className="text-[10.5px] text-[var(--ink-secondary)]">(Extra)</span>
+                                    <button
+                                      type="button"
+                                      aria-label={`Remove ${extraName}`}
+                                      onClick={() =>
+                                        onChangeCustomCategoryDishes(
+                                          catKey,
+                                          addedExtras.filter((_, i) => i !== idx)
+                                        )
+                                      }
+                                      className="ml-0.5 text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] cursor-pointer"
+                                    >
+                                      <X className="h-3 w-3" aria-hidden="true" />
+                                    </button>
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+                            <div className="flex items-center gap-1.5">
+                              <input
+                                type="text"
+                                value={draftVal}
+                                maxLength={80}
+                                onChange={(e) =>
+                                  setCustomDrafts((prev) => ({
+                                    ...prev,
+                                    [catKey]: e.target.value,
+                                  }))
+                                }
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter') {
+                                    e.preventDefault();
+                                    addExtra();
+                                  }
+                                }}
+                                placeholder={`+ Add extra ${slot.shortLabel || slot.label} item...`}
+                                aria-label={`Add extra item to ${slot.label}`}
+                                className="h-[34px] min-w-0 flex-1 rounded-[7px] border border-[var(--slip-border)] bg-[var(--slip-surface)] px-2.5 text-[12.5px] text-[var(--ink-primary)] placeholder:text-[var(--ink-secondary)]/70"
+                              />
+                              <button
+                                type="button"
+                                disabled={!draftVal.trim()}
+                                onClick={addExtra}
+                                className="slip-tap inline-flex h-[34px] shrink-0 items-center gap-1 rounded-[7px] bg-[var(--accent)] px-3 text-[12px] font-medium text-[var(--accent-ink)] cursor-pointer disabled:opacity-40"
+                              >
+                                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                                <span>Add</span>
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })()}
 
                     {showStrictReminder && !unlimited && (
                       <div className="border-t border-[var(--slip-divider)] bg-[var(--accent-soft)] px-4 py-2 text-[12px] font-medium text-[var(--accent)]">

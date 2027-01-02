@@ -485,9 +485,28 @@ export function LiveSlipCanvas({
                   selectedPackages={resolveSelectedPackages(business, effectiveSelection)}
                   contextDiet={effectiveSelection.context.diet}
                   selectedDishIds={effectiveSelection.selectedDishIds}
+                  customCategoryDishes={effectiveSelection.context.customCategoryDishes}
                   estimate={estimate}
                   sections={sections}
                   onToggleDish={handleToggleDish}
+                  onChangeCustomCategoryDishes={(categoryKey, nextItems) => {
+                    setSelection((prev) => {
+                      const nextMap = {
+                        ...(prev.context.customCategoryDishes ?? {}),
+                        [categoryKey]: nextItems,
+                      };
+                      if (nextItems.length === 0) {
+                        delete nextMap[categoryKey];
+                      }
+                      return {
+                        ...prev,
+                        context: {
+                          ...prev.context,
+                          customCategoryDishes: nextMap,
+                        },
+                      };
+                    });
+                  }}
                   editHooks={
                     editMode
                       ? {

@@ -552,11 +552,16 @@ export function computeMultiFunctionGrandTotal(
               mealSlot: fn.mealSlot ?? selection.context.mealSlot,
               guestCount: fn.guestCount || selection.context.guestCount,
               diet: fn.diet || selection.context.diet,
+              customCategoryDishes: fn.customCategoryDishes,
             },
           };
     const estimate = calculateEstimate(config, mergedSelection);
+    const fnCustomCats = Object.values(mergedSelection.context.customCategoryDishes ?? {}).some(
+      (arr) => Array.isArray(arr) && arr.length > 0
+    );
     const hasItems =
       estimate.totalSelectedDishes > 0 ||
+      fnCustomCats ||
       (estimate.totalBulkCount ?? 0) > 0 ||
       estimate.selectedFlatAddOns.length > 0 ||
       estimate.selectedPerGuestAddOns.length > 0 ||

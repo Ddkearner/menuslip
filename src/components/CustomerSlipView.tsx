@@ -404,6 +404,7 @@ export function CustomerSlipView({
               selectedDishIds: prev.selectedDishIds,
               bulkQuantities: prev.bulkQuantities ?? {},
               selectedAddOnIds: prev.selectedAddOnIds,
+              customCategoryDishes: prev.context.customCategoryDishes,
             }
           : fn
       );
@@ -426,6 +427,7 @@ export function CustomerSlipView({
           mealSlot: nextFn.mealSlot ?? '',
           guestCount: nextFn.guestCount || prev.context.guestCount,
           diet: nextFn.diet || prev.context.diet,
+          customCategoryDishes: nextFn.customCategoryDishes ?? {},
         },
       };
     });
@@ -1229,9 +1231,28 @@ export function CustomerSlipView({
                   selectedPackages={resolveSelectedPackages(effectiveConfig, effectiveSelection)}
                   contextDiet={effectiveSelection.context.diet}
                   selectedDishIds={effectiveSelection.selectedDishIds}
+                  customCategoryDishes={effectiveSelection.context.customCategoryDishes}
                   estimate={estimate}
                   sections={sections}
                   onToggleDish={handleToggleDish}
+                  onChangeCustomCategoryDishes={(categoryKey, nextItems) => {
+                    setSelection((prev) => {
+                      const nextMap = {
+                        ...(prev.context.customCategoryDishes ?? {}),
+                        [categoryKey]: nextItems,
+                      };
+                      if (nextItems.length === 0) {
+                        delete nextMap[categoryKey];
+                      }
+                      return {
+                        ...prev,
+                        context: {
+                          ...prev.context,
+                          customCategoryDishes: nextMap,
+                        },
+                      };
+                    });
+                  }}
                 />
               </>
             )

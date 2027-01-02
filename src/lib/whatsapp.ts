@@ -209,8 +209,20 @@ export function buildStructuredSummary(
             `*${isHindi ? 'पैकेज' : 'Package'}:* ${fnPkgs.map((p) => p.name).join(' + ')}`
           );
         }
-        for (const slot of fnEst.slotBreakdowns.filter((s) => s.selectedDishes.length > 0)) {
-          lines.push(`*${slot.label}:* ${slot.selectedDishes.map((d) => d.name).join(', ')}`);
+        for (const slot of fnEst.slotBreakdowns) {
+          const fnCustomMap =
+            (fn.id === (selection.activeFunctionId ?? multi.entries[0]?.fn.id)
+              ? selection.context.customCategoryDishes
+              : fn.customCategoryDishes) ?? {};
+          const extras = Object.entries(fnCustomMap)
+            .filter(([k]) => k === slot.categoryId || k.endsWith(`::${slot.categoryId}`))
+            .flatMap(([, arr]) => arr);
+          if (slot.selectedDishes.length === 0 && extras.length === 0) continue;
+          const names = [
+            ...slot.selectedDishes.map((d) => d.name),
+            ...extras.map((x) => `${x} (Extra)`),
+          ];
+          lines.push(`*${slot.label}:* ${names.join(', ')}`);
         }
       }
       if (config.operatingMode === 'A' && fnEst.exactTotal > 0) {
@@ -277,22 +289,33 @@ export function buildStructuredSummary(
       lines.push(`*${isHindi ? 'पैकेज' : 'Package'}:* ${pkgDisplayName}`);
     }
 
-    const chosenSlots = estimate.slotBreakdowns.filter(
-      (s) => s.selectedDishes.length > 0
-    );
+    const customCatMap = selection.context.customCategoryDishes ?? {};
+    const chosenSlots = estimate.slotBreakdowns.filter((s) => {
+      if (s.selectedDishes.length > 0) return true;
+      return Object.entries(customCatMap).some(
+        ([k, arr]) =>
+          (k === s.categoryId || k.endsWith(`::${s.categoryId}`)) &&
+          Array.isArray(arr) &&
+          arr.length > 0
+      );
+    });
     if (chosenSlots.length === 0) {
       lines.push('');
       lines.push(isHindi ? 'अभी कोई व्यंजन नहीं चुना गया।' : 'No dishes selected yet.');
     } else {
       for (const slot of chosenSlots) {
+        const extras = Object.entries(customCatMap)
+          .filter(([k]) => k === slot.categoryId || k.endsWith(`::${slot.categoryId}`))
+          .flatMap(([, arr]) => arr);
+        const totalInSlot = slot.selectedDishes.length + extras.length;
         const unlimited = isUnlimitedSlotLimit(slot.limit);
         const numericLimit = unlimited ? 0 : (slot.limit as number);
         const headerSuffix = unlimited
           ? ''
           : slot.extraCount > 0
-            ? ` (${slot.selectedDishes.length}/${numericLimit}, +${slot.extraCount})`
-            : slot.selectedDishes.length < numericLimit
-              ? ` (${slot.selectedDishes.length}/${numericLimit})`
+            ? ` (${totalInSlot}/${numericLimit}, +${slot.extraCount})`
+            : totalInSlot < numericLimit
+              ? ` (${totalInSlot}/${numericLimit})`
               : '';
         lines.push('');
         lines.push(`*${slot.label}${headerSuffix}*`);
@@ -310,6 +333,9 @@ export function buildStructuredSummary(
           }
           const suffix = tags.length > 0 ? ` [${tags.join(', ')}]` : '';
           lines.push(`- ${dish.name}${suffix}`);
+        }
+        for (const extraName of extras) {
+          lines.push(`- ${extraName} [${isHindi ? 'अतिरिक्त' : 'Extra'}]`);
         }
       }
     }

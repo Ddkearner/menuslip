@@ -279,6 +279,7 @@ export interface FunctionPlanTab {
   selectedDishIds: string[];
   bulkQuantities?: Record<string, number>;
   selectedAddOnIds: string[];
+  customCategoryDishes?: Record<string, string[]>;
 }
 
 export interface CatererConfig {
@@ -317,6 +318,8 @@ export interface CatererConfig {
   enableMultiFunctionMenus?: boolean;
   presetFunctionLabels?: string[];
   allowMultiPackageSelect?: boolean;
+  allowPerCategoryCustomDishes?: boolean;
+  customDishPackageIds?: string[];
   enableTrustProof?: boolean;
   googleMapsUrl?: string;
   videoReelUrl?: string;
@@ -441,6 +444,7 @@ export interface EventContext {
   notes?: string;
   customFields?: Array<{ label: string; value: string }>;
   customDishRequest?: string;
+  customCategoryDishes?: Record<string, string[]>;
   guestCount: number;
   diet: DietPreference;
   vegGuests?: number;

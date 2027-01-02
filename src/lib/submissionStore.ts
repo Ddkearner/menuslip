@@ -85,15 +85,30 @@ export function buildSubmissionPayload(
                   ? `${formatINR(fnEst.exactTotal)}${fnEst.hasUnpricedPackage ? ' + custom quote' : ''}`
                   : 'Custom quote',
             categories: fnEst.slotBreakdowns
-              .filter((s) => s.selectedDishes.length > 0)
-              .map((s) => ({
-                label: s.label || s.shortLabel || 'Selected Items',
-                dishes: s.selectedDishes.map((d) => ({
-                  name: d.name,
-                  diet: d.diet,
-                  ...(d.imageUrl ? { imageUrl: d.imageUrl } : {}),
-                })),
-              })),
+              .map((s) => {
+                const fnCustomMap =
+                  (fn.id === (selection?.activeFunctionId ?? multi!.entries[0]?.fn.id)
+                    ? context.customCategoryDishes
+                    : fn.customCategoryDishes) ?? {};
+                const extras = Object.entries(fnCustomMap)
+                  .filter(([k]) => k === s.categoryId || k.endsWith(`::${s.categoryId}`))
+                  .flatMap(([, arr]) => arr);
+                return {
+                  label: s.label || s.shortLabel || 'Selected Items',
+                  dishes: [
+                    ...s.selectedDishes.map((d) => ({
+                      name: d.name,
+                      diet: d.diet,
+                      ...(d.imageUrl ? { imageUrl: d.imageUrl } : {}),
+                    })),
+                    ...extras.map((extraName) => ({
+                      name: `${extraName} (Extra)`,
+                      diet: 'veg' as const,
+                    })),
+                  ],
+                };
+              })
+              .filter((c) => c.dishes.length > 0),
             bulkItems: (fnEst.selectedBulkItems ?? []).map((b) => {
               const customSpec = (context.customFieldValues?.[`item:${b.item.id}`] ?? '').trim();
               return {
@@ -106,16 +121,28 @@ export function buildSubmissionPayload(
         })
     : undefined;
 
+  const singleCustomMap = context.customCategoryDishes ?? {};
   const categories = estimate.slotBreakdowns
-    .filter((s) => s.selectedDishes.length > 0)
-    .map((s) => ({
-      label: s.label || s.shortLabel || 'Selected Items',
-      dishes: s.selectedDishes.map((d) => ({
-        name: d.name,
-        diet: d.diet,
-        ...(d.imageUrl ? { imageUrl: d.imageUrl } : {}),
-      })),
-    }));
+    .map((s) => {
+      const extras = Object.entries(singleCustomMap)
+        .filter(([k]) => k === s.categoryId || k.endsWith(`::${s.categoryId}`))
+        .flatMap(([, arr]) => arr);
+      return {
+        label: s.label || s.shortLabel || 'Selected Items',
+        dishes: [
+          ...s.selectedDishes.map((d) => ({
+            name: d.name,
+            diet: d.diet,
+            ...(d.imageUrl ? { imageUrl: d.imageUrl } : {}),
+          })),
+          ...extras.map((extraName) => ({
+            name: `${extraName} (Extra)`,
+            diet: 'veg' as const,
+          })),
+        ],
+      };
+    })
+    .filter((c) => c.dishes.length > 0);
 
   const bulkItems = (estimate.selectedBulkItems ?? []).map((b) => {
     const customSpec = (context.customFieldValues?.[`item:${b.item.id}`] ?? '').trim();

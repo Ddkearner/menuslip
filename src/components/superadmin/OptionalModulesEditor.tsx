@@ -178,6 +178,65 @@ export function OptionalModulesEditor({
           </span>
         </label>
 
+        {business.packages.length > 0 && (
+          <div className="rounded-[12px] border border-[#ececef] bg-[#fafafc] p-3 space-y-2 sm:col-span-2">
+            <label className="flex items-start gap-2.5 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={Boolean(business.allowPerCategoryCustomDishes)}
+                onChange={(e) =>
+                  onChange({
+                    ...business,
+                    allowPerCategoryCustomDishes: e.target.checked,
+                  })
+                }
+                className="mt-0.5 h-4 w-4 shrink-0 accent-[#0066cc]"
+              />
+              <span>
+                <span className="block text-[13px] font-semibold text-[#1d1d1f]">
+                  Allow Extra Custom Dish Inside Each Category
+                </span>
+                <span className="block text-[11.5px] text-[#6e6e73]">
+                  Adds an &ldquo;+ Add extra item&rdquo; box inside Breakfast, Welcome Drink, Shakes, etc. so clients can type items not listed in the menu.
+                </span>
+              </span>
+            </label>
+
+            {business.allowPerCategoryCustomDishes && (
+              <div className="pl-6 space-y-1.5">
+                <p className="text-[11.5px] font-medium text-[#555559]">
+                  Apply to packages (leave all unchecked for All Packages):
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {business.packages.map((pkg) => {
+                    const selected = (business.customDishPackageIds ?? []).includes(pkg.id);
+                    return (
+                      <button
+                        key={pkg.id}
+                        type="button"
+                        onClick={() => {
+                          const prev = business.customDishPackageIds ?? [];
+                          const next = selected
+                            ? prev.filter((id) => id !== pkg.id)
+                            : [...prev, pkg.id];
+                          onChange({ ...business, customDishPackageIds: next });
+                        }}
+                        className={`rounded-full border px-2.5 py-1 text-[11.5px] font-medium transition-colors cursor-pointer ${
+                          selected
+                            ? 'border-[#0066cc] bg-[#0066cc] text-white'
+                            : 'border-[#d2d2d7] bg-white text-[#1d1d1f] hover:bg-[#f0f0f3]'
+                        }`}
+                      >
+                        {pkg.name}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
         {canCompare && (
           <>
             <label className="flex items-start gap-2.5 rounded-[12px] border border-[#ececef] bg-[#fafafc] p-3 cursor-pointer">

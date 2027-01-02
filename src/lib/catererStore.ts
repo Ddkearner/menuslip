@@ -1109,6 +1109,14 @@ function sanitizeBusinessForFirestore(biz: CatererBusiness) {
           .slice(0, 20)
       : [],
     allowMultiPackageSelect: Boolean(biz.allowMultiPackageSelect),
+    allowPerCategoryCustomDishes: Boolean(biz.allowPerCategoryCustomDishes),
+    customDishPackageIds: Array.isArray(biz.customDishPackageIds)
+      ? biz.customDishPackageIds
+          .filter((s): s is string => typeof s === 'string')
+          .map((s) => s.trim())
+          .filter(Boolean)
+          .slice(0, 20)
+      : [],
     enableTrustProof: Boolean(biz.enableTrustProof),
     googleMapsUrl: sanitizeSafeExternalUrl(biz.googleMapsUrl),
     videoReelUrl: sanitizeSafeExternalUrl(biz.videoReelUrl),
@@ -1158,7 +1166,7 @@ const ALLOWED_CATERER_DOC_KEYS = new Set([
   'addOns', 'catalogType', 'allowSplitDietGuests', 'allowMultiSession', 'enablePdfSlip',
   'isPureVeg', 'dietOptionLabel', 'defaultGuestCount', 'lockMinGuests',
   'slipLanguage', 'slipSections', 'bulkItems', 'sheetWebhookUrl', 'customInfoFields', 'customerFormConfig', 'managePermissions',
-  'enableMultiFunctionMenus', 'presetFunctionLabels', 'allowMultiPackageSelect', 'enableTrustProof', 'googleMapsUrl', 'videoReelUrl', 'videoReelLabel', 'trustStats', 'clientReviews',
+  'enableMultiFunctionMenus', 'presetFunctionLabels', 'allowMultiPackageSelect', 'allowPerCategoryCustomDishes', 'customDishPackageIds', 'enableTrustProof', 'googleMapsUrl', 'videoReelUrl', 'videoReelLabel', 'trustStats', 'clientReviews',
   'showPackageInclusionsInline', 'enablePackageCompare', 'enableHindiPdf', 'enableEventDaysMultiplier', 'enableThemeSwatches',
   'themeSwatches', 'showBookingTerms', 'bookingTerms', 'enableBookingConfirmation', 'confirmationNote', 'responseSlaLabel',
   'enableAdvanceUpi', 'upiId', 'upiPayeeName', 'upiTokenLabel', 'upiQrUrl',
@@ -1326,6 +1334,14 @@ function normalizeLoadedBusiness(id: string, raw: CatererBusiness): CatererBusin
           .slice(0, 20)
       : [],
     allowMultiPackageSelect: Boolean(raw.allowMultiPackageSelect),
+    allowPerCategoryCustomDishes: Boolean(raw.allowPerCategoryCustomDishes),
+    customDishPackageIds: Array.isArray(raw.customDishPackageIds)
+      ? raw.customDishPackageIds
+          .filter((s): s is string => typeof s === 'string')
+          .map((s) => s.trim())
+          .filter(Boolean)
+          .slice(0, 20)
+      : [],
     enableTrustProof: Boolean(raw.enableTrustProof),
     googleMapsUrl: sanitizeSafeExternalUrl(raw.googleMapsUrl),
     videoReelUrl: sanitizeSafeExternalUrl(raw.videoReelUrl),
@@ -1623,6 +1639,8 @@ function buildEditableMenuFields(
     enableMultiFunctionMenus: Boolean(menuPayload.enableMultiFunctionMenus),
     presetFunctionLabels: menuPayload.presetFunctionLabels ?? [],
     allowMultiPackageSelect: Boolean(menuPayload.allowMultiPackageSelect),
+    allowPerCategoryCustomDishes: Boolean(menuPayload.allowPerCategoryCustomDishes),
+    customDishPackageIds: menuPayload.customDishPackageIds ?? [],
     enableTrustProof: Boolean(menuPayload.enableTrustProof),
     googleMapsUrl: menuPayload.googleMapsUrl ?? '',
     videoReelUrl: menuPayload.videoReelUrl ?? '',
