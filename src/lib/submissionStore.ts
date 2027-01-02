@@ -45,20 +45,23 @@ export function buildSubmissionPayload(
 ): MenuSlipSubmission {
   const multi = selection ? computeMultiFunctionGrandTotal(config, selection) : null;
   const hasMultiFunctions = Boolean(multi && multi.entries.length > 1);
-  const guestsText = estimate.isSplitDiet
-    ? `${estimate.enteredGuests} (${estimate.vegGuests ?? 0} Veg + ${estimate.nonVegGuests ?? 0} Non-Veg)`
-    : `${estimate.enteredGuests} Guests`;
+  const guestsText =
+    config.slipSections?.showGuestCount === false || config.businessType === 'tent-decor'
+      ? ''
+      : estimate.isSplitDiet
+        ? `${estimate.enteredGuests} (${estimate.vegGuests ?? 0} Veg + ${estimate.nonVegGuests ?? 0} Non-Veg)`
+        : `${estimate.enteredGuests} Guests`;
 
   const effExact = hasMultiFunctions ? multi!.grandExactTotal : estimate.exactTotal;
   const effLow = hasMultiFunctions ? multi!.grandRangeLow : estimate.rangeLow;
   const effHigh = hasMultiFunctions ? multi!.grandRangeHigh : estimate.rangeHigh;
 
   const estimateText =
-    config.operatingMode === 'C'
+    config.operatingMode === 'C' && effHigh > 0
       ? `${formatINR(effLow)} - ${formatINR(effHigh)}`
       : config.operatingMode === 'A' && effExact > 0
         ? formatINR(effExact)
-        : 'Rate on Request';
+        : '';
 
   const functionPlans = hasMultiFunctions
     ? multi!.entries
@@ -79,11 +82,11 @@ export function buildSubmissionPayload(
             guests: fnEst.enteredGuests,
             ...(fnPkgName ? { packageName: fnPkgName } : {}),
             estimateText:
-              config.operatingMode === 'C'
+              config.operatingMode === 'C' && fnEst.rangeHigh > 0
                 ? `${formatINR(fnEst.rangeLow)} - ${formatINR(fnEst.rangeHigh)}`
                 : config.operatingMode === 'A' && fnEst.exactTotal > 0
-                  ? `${formatINR(fnEst.exactTotal)}${fnEst.hasUnpricedPackage ? ' + custom quote' : ''}`
-                  : 'Custom quote',
+                  ? formatINR(fnEst.exactTotal)
+                  : '',
             categories: fnEst.slotBreakdowns
               .map((s) => {
                 const fnCustomMap =
@@ -197,15 +200,19 @@ export function buildSubmissionPayload(
       config.brandLogoUrl && config.brandLogoUrl !== 'media:logo'
         ? config.brandLogoUrl
         : '',
-    eventType: context.eventType.trim() || 'Catering Event',
-    eventDate: context.eventDate ? formatEventDate(context.eventDate) : 'To be decided',
+    eventType: context.eventType.trim(),
+    eventDate: context.eventDate ? formatEventDate(context.eventDate) : '',
     mealSlot: context.mealSlot || '',
     locality: context.locality.trim(),
     guestsText,
-    dietLabel: formatDietLabel(context.diet, false, config.dietOptionLabel),
-    packageName: estimate.bulkOrderMode
-      ? 'Bulk / Individual Order'
-      : activePackage?.name || 'Custom Package',
+    dietLabel:
+      config.slipSections?.showDietFilter === false || config.businessType === 'tent-decor'
+        ? ''
+        : formatDietLabel(context.diet, false, config.dietOptionLabel),
+    packageName:
+      config.slipSections?.showPackages === false || estimate.bulkOrderMode
+        ? ''
+        : activePackage?.name || '',
     estimateText,
     extraFunctions,
     categories,

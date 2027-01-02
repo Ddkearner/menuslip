@@ -246,7 +246,8 @@ function drawVegSeal(doc: jsPDF, cx: number, cy: number) {
 }
 
 function splitBrandTitleForHeader(brandName: string): { main: string; sub: string } {
-  const upper = (brandName || 'CATERING').trim().toUpperCase();
+  const upper = (brandName || '').trim().toUpperCase();
+  if (!upper) return { main: '', sub: '' };
   const match = upper.match(
     /^(.+?)\s+(CATERERS|CATERING|HALWAI|CATERERS\s*&\s*HALWAI|TENT\s*HOUSE|DECORATORS|EVENTS)$/i
   );
@@ -531,11 +532,13 @@ export async function generateBrandedMenuPdf(
     ? lockupStartX + logoW + logoGap + titleW / 2
     : centerZoneMid;
 
-  doc.setFont(fontFamily, 'bold');
-  doc.setFontSize(titlePt);
-  doc.setTextColor(primaryRgb[0], primaryRgb[1], primaryRgb[2]);
-  doc.text(mainTitle, titleCenterX, centerY, { align: 'center' });
-  centerY += 5.4;
+  if (mainTitle) {
+    doc.setFont(fontFamily, 'bold');
+    doc.setFontSize(titlePt);
+    doc.setTextColor(primaryRgb[0], primaryRgb[1], primaryRgb[2]);
+    doc.text(mainTitle, titleCenterX, centerY, { align: 'center' });
+    centerY += 5.4;
+  }
 
   if (subTitle) {
     doc.setFont(fontFamily, 'bold');
@@ -556,12 +559,24 @@ export async function generateBrandedMenuPdf(
     centerY += 4;
   }
 
-  // Office Address Line anchored cleanly near bottom of letterhead block (matching right-side social handles)
-  const officeAddr = (lh.officeAddress || submission.city || '').trim();
-  const addressY = Math.max(leftY + 2, centerY + 2, rightY - 2.5, topY + 20);
-  let headerBottomY = Math.max(addressY + 2, rightY);
+  // Only show Office Address if explicitly configured; otherwise show city cleanly under title (never fake Office label)
+  const explicitOfficeAddr = (lh.officeAddress ?? '').trim();
+  if (!explicitOfficeAddr && submission.city?.trim()) {
+    doc.setFont(fontFamily, 'normal');
+    doc.setFontSize(8.2);
+    doc.setTextColor(70, 70, 70);
+    doc.text(submission.city.trim(), centerZoneMid, centerY, {
+      align: 'center',
+      maxWidth: centerAvailW,
+    });
+    centerY += 4;
+  }
 
-  if (officeAddr) {
+  // Office Address Line anchored cleanly near bottom of letterhead block (only when set)
+  const addressY = Math.max(leftY + 2, centerY + 2, rightY - 2.5, topY + 20);
+  let headerBottomY = Math.max(leftY + 1, centerY + 1, rightY, topY + 18);
+
+  if (explicitOfficeAddr) {
     const addrMaxW = socialHandles.length > 0 || qrDataUrl ? contentWidth - 46 : contentWidth;
     doc.setFont(fontFamily, 'bold');
     doc.setFontSize(8);
@@ -569,8 +584,8 @@ export async function generateBrandedMenuPdf(
     doc.text('Office : ', marginX, addressY);
     const prefixW = doc.getTextWidth('Office : ');
     doc.setFont(fontFamily, 'normal');
-    const addrLines = doc.splitTextToSize(officeAddr, Math.max(40, addrMaxW - prefixW));
-    doc.text(addrLines[0] || officeAddr, marginX + prefixW, addressY);
+    const addrLines = doc.splitTextToSize(explicitOfficeAddr, Math.max(40, addrMaxW - prefixW));
+    doc.text(addrLines[0] || explicitOfficeAddr, marginX + prefixW, addressY);
     if (addrLines[1]) {
       doc.text(addrLines[1], marginX + prefixW, addressY + 3.5);
       headerBottomY = Math.max(headerBottomY, addressY + 5);
@@ -588,20 +603,17 @@ export async function generateBrandedMenuPdf(
   doc.line(marginX, y, rightX, y);
   y += 5;
 
-  // ===== REF NO. & DATE LINE (STATIONERY STYLE) =====
+  // ===== REF NO. & DATE LINE (STATIONERY STYLE — omit Date when empty) =====
   doc.setFont(fontFamily, 'bold');
   doc.setFontSize(8.5);
   doc.setTextColor(17, 17, 17);
   doc.text(`Ref. No. : ${submission.code}`, marginX, y);
-  doc.text(
-    `Date : ${submission.eventDate && submission.eventDate !== 'To be decided' ? submission.eventDate : '-'}`,
-    rightX,
-    y,
-    { align: 'right' }
-  );
+  if (submission.eventDate && submission.eventDate !== 'To be decided') {
+    doc.text(`Date : ${submission.eventDate}`, rightX, y, { align: 'right' });
+  }
   y += 3.2;
 
-  // ===== CRISP NEUTRAL PARTY & EVENT DETAILS TABLE =====
+  // ===== CRISP NEUTRAL PARTY & EVENT DETAILS TABLE (ONLY REAL NON-EMPTY FIELDS) =====
   const customFields = submission.customFields ?? [];
   const partyNameField = customFields.find((f) =>
     /^(customer\s*name|party\s*name|name)$/i.test(f.label.trim())
@@ -614,76 +626,110 @@ export async function generateBrandedMenuPdf(
   );
 
   const summaryRows: Array<[string, string]> = [];
-  if (partyNameField?.value) {
-    summaryRows.push(['Party Name', partyNameField.value]);
+  if (partyNameField?.value?.trim()) {
+    summaryRows.push(['Party Name', partyNameField.value.trim()]);
   }
-  if (partyPhoneField?.value) {
-    summaryRows.push(['Party Mobile', partyPhoneField.value]);
+  if (partyPhoneField?.value?.trim()) {
+    summaryRows.push(['Party Mobile', partyPhoneField.value.trim()]);
   }
-  if (submission.locality) {
-    summaryRows.push(['Venue / Address', submission.locality]);
+  if (submission.locality?.trim()) {
+    summaryRows.push(['Venue / Address', submission.locality.trim()]);
   }
-  summaryRows.push(['Guests', submission.guestsText]);
-  summaryRows.push([
-    'Occasion',
-    `${submission.eventType}${submission.mealSlot ? ` (${submission.mealSlot})` : ''}`,
-  ]);
-  if (submission.businessType !== 'tent-decor') {
-    summaryRows.push(['Diet Preference', submission.dietLabel]);
+  if (submission.guestsText?.trim()) {
+    summaryRows.push(['Guests', submission.guestsText.trim()]);
   }
-  summaryRows.push(['Package / Plan', submission.packageName]);
-  summaryRows.push(['Estimate', submission.estimateText]);
+  const cleanEventType =
+    submission.eventType?.trim() && submission.eventType.trim() !== 'Catering Event'
+      ? submission.eventType.trim()
+      : '';
+  if (cleanEventType) {
+    summaryRows.push([
+      'Occasion',
+      `${cleanEventType}${submission.mealSlot ? ` (${submission.mealSlot})` : ''}`,
+    ]);
+  } else if (submission.mealSlot) {
+    summaryRows.push(['Meal Slot', submission.mealSlot]);
+  }
+  if (submission.businessType !== 'tent-decor' && submission.dietLabel?.trim()) {
+    summaryRows.push(['Diet Preference', submission.dietLabel.trim()]);
+  }
+  const cleanPkgName =
+    submission.packageName?.trim() &&
+    submission.packageName.trim() !== 'Custom Package' &&
+    submission.packageName.trim() !== 'Bulk / Individual Order'
+      ? submission.packageName.trim()
+      : '';
+  if (cleanPkgName) {
+    summaryRows.push(['Package / Plan', cleanPkgName]);
+  }
+  const cleanEstimate =
+    submission.estimateText?.trim() &&
+    submission.estimateText.trim() !== 'Rate on Request' &&
+    submission.estimateText.trim() !== 'Custom quote'
+      ? submission.estimateText.trim()
+      : '';
+  if (cleanEstimate) {
+    summaryRows.push(['Estimate', cleanEstimate]);
+  }
   if (submission.eventDays && submission.eventDays > 1) {
     summaryRows.push(['Duration', `${submission.eventDays} Days`]);
   }
-  if (submission.selectedThemeSwatch) {
-    summaryRows.push(['Colour / Theme', submission.selectedThemeSwatch]);
+  if (submission.selectedThemeSwatch?.trim()) {
+    summaryRows.push(['Colour / Theme', submission.selectedThemeSwatch.trim()]);
   }
   for (const cf of otherCustomFields) {
-    summaryRows.push([cf.label, cf.value]);
+    if (cf.value?.trim()) {
+      summaryRows.push([cf.label, cf.value.trim()]);
+    }
   }
 
-  const rowH = 6;
-  const totalRows = Math.ceil(summaryRows.length / 2);
-  const tableH = totalRows * rowH;
-  const halfW = contentWidth / 2;
+  if (summaryRows.length > 0) {
+    const rowH = 6;
+    const totalRows = Math.ceil(summaryRows.length / 2);
+    const tableH = totalRows * rowH;
+    const halfW = contentWidth / 2;
 
-  doc.setDrawColor(204, 204, 204);
-  doc.setLineWidth(0.22);
-  doc.rect(marginX, y, contentWidth, tableH);
-  doc.line(marginX + halfW, y, marginX + halfW, y + tableH);
-  for (let r = 1; r < totalRows; r++) {
-    doc.line(marginX, y + r * rowH, rightX, y + r * rowH);
-  }
+    doc.setDrawColor(204, 204, 204);
+    doc.setLineWidth(0.22);
+    doc.rect(marginX, y, contentWidth, tableH);
+    if (summaryRows.length > 1) {
+      doc.line(marginX + halfW, y, marginX + halfW, y + tableH);
+    }
+    for (let r = 1; r < totalRows; r++) {
+      doc.line(marginX, y + r * rowH, rightX, y + r * rowH);
+    }
 
-  summaryRows.forEach(([lbl, val], idx) => {
-    const col = idx % 2;
-    const row = Math.floor(idx / 2);
-    const cellX = marginX + col * halfW + 2.5;
-    const cellY = y + row * rowH + 4.1;
+    summaryRows.forEach(([lbl, val], idx) => {
+      const col = idx % 2;
+      const row = Math.floor(idx / 2);
+      const cellX = marginX + col * halfW + 2.5;
+      const cellY = y + row * rowH + 4.1;
 
-    doc.setFont(fontFamily, 'bold');
-    doc.setFontSize(7.8);
-    doc.setTextColor(75, 75, 75);
-    const labelStr = `${lbl}:`;
-    doc.text(labelStr, cellX, cellY);
-    const labelW = doc.getTextWidth(labelStr) + 2;
+      doc.setFont(fontFamily, 'bold');
+      doc.setFontSize(7.8);
+      doc.setTextColor(75, 75, 75);
+      const labelStr = `${lbl}:`;
+      doc.text(labelStr, cellX, cellY);
+      const labelW = doc.getTextWidth(labelStr) + 2;
 
-    doc.setFont(fontFamily, 'normal');
-    doc.setFontSize(8.8);
-    doc.setTextColor(17, 17, 17);
-    const maxValW = halfW - labelW - 4.5;
-    const clippedVal = doc.splitTextToSize(val || '-', maxValW)[0] || '-';
-    drawSmartText(doc, clippedVal, cellX + labelW, cellY, {
-      fontSize: 8.8,
-      bold: false,
-      color: '#111111',
-      maxWidthMm: maxValW,
-      allowUnicode: hasHindiText,
+      doc.setFont(fontFamily, 'normal');
+      doc.setFontSize(8.8);
+      doc.setTextColor(17, 17, 17);
+      const maxValW = (summaryRows.length === 1 ? contentWidth : halfW) - labelW - 4.5;
+      const clippedVal = doc.splitTextToSize(val, maxValW)[0] || val;
+      drawSmartText(doc, clippedVal, cellX + labelW, cellY, {
+        fontSize: 8.8,
+        bold: false,
+        color: '#111111',
+        maxWidthMm: maxValW,
+        allowUnicode: hasHindiText,
+      });
     });
-  });
 
-  y += tableH + 6;
+    y += tableH + 6;
+  } else {
+    y += 3;
+  }
 
   const addNewPage = () => {
     doc.addPage();

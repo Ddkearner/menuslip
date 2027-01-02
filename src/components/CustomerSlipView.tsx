@@ -1375,23 +1375,45 @@ export function CustomerSlipView({
               ) : (
                 <>
                   <div className="rounded-[8px] border border-[var(--slip-border)] bg-[var(--slip-highlight)] p-3 text-[12.5px] space-y-1">
-                    <p className="font-semibold text-[var(--ink-primary)]">
-                      {codeLookup.submission.eventType} · {codeLookup.submission.eventDate}
-                      {codeLookup.submission.mealSlot ? ` (${codeLookup.submission.mealSlot})` : ''}
-                    </p>
-                    <p className="text-[var(--ink-secondary)]">
-                      {codeLookup.submission.guestsText}
-                      {codeLookup.submission.locality ? ` · ${codeLookup.submission.locality}` : ''}
-                    </p>
+                    {(codeLookup.submission.eventType || codeLookup.submission.eventDate || codeLookup.submission.mealSlot) && (
+                      <p className="font-semibold text-[var(--ink-primary)]">
+                        {[
+                          codeLookup.submission.eventType,
+                          codeLookup.submission.eventDate,
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
+                        {codeLookup.submission.mealSlot
+                          ? ` (${codeLookup.submission.mealSlot})`
+                          : ''}
+                      </p>
+                    )}
+                    {(codeLookup.submission.guestsText || codeLookup.submission.locality) && (
+                      <p className="text-[var(--ink-secondary)]">
+                        {[
+                          codeLookup.submission.guestsText,
+                          codeLookup.submission.locality,
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </p>
+                    )}
                     {(codeLookup.submission.customFields ?? []).map((cf) => (
                       <p key={cf.label} className="text-[var(--ink-secondary)]">
                         <span className="font-medium text-[var(--ink-primary)]">{cf.label}:</span>{' '}
                         {cf.value}
                       </p>
                     ))}
-                    <p className="font-semibold text-[var(--ink-primary)]">
-                      {codeLookup.submission.packageName} · {codeLookup.submission.estimateText}
-                    </p>
+                    {(codeLookup.submission.packageName || codeLookup.submission.estimateText) && (
+                      <p className="font-semibold text-[var(--ink-primary)]">
+                        {[
+                          codeLookup.submission.packageName,
+                          codeLookup.submission.estimateText,
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </p>
+                    )}
                   </div>
 
                   {codeLookup.submission.categories.map((cat) => (

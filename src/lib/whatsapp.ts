@@ -499,18 +499,26 @@ export function buildPdfCodeWhatsAppHref(
   _codeLookupUrl?: string
 ): string {
   const digits = normalizeWhatsAppDigits(whatsappNumber);
+  const occasionLine = [
+    submission.eventType,
+    submission.eventDate,
+    submission.mealSlot ? `(${submission.mealSlot})` : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  const detailLines = [
+    occasionLine ? `Occasion: ${occasionLine}` : '',
+    submission.guestsText ? `Guests: ${submission.guestsText}` : '',
+    submission.locality ? `Location: ${submission.locality}` : '',
+    ...(submission.customFields ?? []).map((cf) => `${cf.label}: ${cf.value}`),
+    submission.estimateText ? `Estimate: ${submission.estimateText}` : '',
+  ].filter(Boolean);
+
   const lines = [
     `*${submission.brandName}*`,
     `I have selected the menu. This is the code: *${submission.code}*`,
-    '',
-    `Occasion: ${submission.eventType} · ${submission.eventDate}${
-      submission.mealSlot ? ` (${submission.mealSlot})` : ''
-    }`,
-    `Guests: ${submission.guestsText}`,
-    submission.locality ? `Location: ${submission.locality}` : '',
-    ...(submission.customFields ?? []).map((cf) => `${cf.label}: ${cf.value}`),
-    `Estimate: ${submission.estimateText}`,
-  ].filter((line, idx, arr) => !(line === '' && arr[idx - 1] === ''));
+    ...(detailLines.length > 0 ? ['', ...detailLines] : []),
+  ];
 
   return `https://wa.me/${digits}?text=${encodeURIComponent(lines.join('\n'))}`;
 }
