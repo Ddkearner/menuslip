@@ -45,6 +45,7 @@ import { GalleryEditorSection } from './GalleryEditorSection';
 import { SectionCustomizerCard } from './SectionCustomizerCard';
 import { CustomInfoFieldsEditor } from './CustomInfoFieldsEditor';
 import { BusinessPatchModal } from './BusinessPatchModal';
+import { AdminCustomizeStudio } from './AdminCustomizeStudio';
 import { DishImporterModal } from './DishImporterModal';
 import { ImageImporterModal } from './ImageImporterModal';
 import { OptionalModulesEditor } from './OptionalModulesEditor';
@@ -3371,7 +3372,14 @@ export function BusinessEditor({
       {step === 7 && portalMode && <StaffPrefillBuilder business={business} />}
 
       {/* STEP 8: Unified Customize, Features, Permissions & Branding */}
-      {step === 8 && (
+      {step === 8 && !portalMode && (
+        <AdminCustomizeStudio
+          business={business}
+          onChange={onChange}
+          onSelectBulkTab={() => setMenuSubTab('bulk')}
+        />
+      )}
+      {step === 8 && portalMode && (
         <section className="py-5 sm:py-7">
           <div className="mx-auto max-w-[820px] px-4 space-y-4">
             {!portalMode && (
