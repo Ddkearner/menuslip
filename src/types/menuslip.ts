@@ -370,6 +370,8 @@ export interface CatererConfig {
   dietOptionLabel?: string;
   defaultGuestCount?: number;
   lockMinGuests?: boolean;
+  strictPackageMinGuests?: boolean;
+  packageGuestLockNote?: string;
   slipLanguage?: SlipLanguage;
   slipSections?: SlipSections;
   bulkItems?: BulkCatalogItem[];

@@ -152,7 +152,7 @@ export function SlipHeaderAndEvent({
   }, [heroSlides.length]);
 
   const effectiveMinGuests =
-    config.lockMinGuests && !estimate.bulkOrderMode
+    config.lockMinGuests && !config.strictPackageMinGuests && !estimate.bulkOrderMode
       ? Math.max(MIN_GUESTS, estimate.minGuests || MIN_GUESTS)
       : MIN_GUESTS;
 

@@ -146,6 +146,11 @@ export function applyBusinessPatch(
   setBool('taxInclusive', 'taxInclusive');
   setBool('isPureVeg', 'isPureVeg');
   setBool('lockMinGuests', 'lockMinGuests');
+  setBool('strictPackageMinGuests', 'strictPackageMinGuests');
+  if (typeof patch.packageGuestLockNote === 'string') {
+    next.packageGuestLockNote = patch.packageGuestLockNote.trim().slice(0, 180);
+    changedScalars.push('packageGuestLockNote');
+  }
   setBool('allowSplitDietGuests', 'allowSplitDietGuests');
   setBool('allowMultiSession', 'allowMultiSession');
   setBool('enableMultiFunctionMenus', 'enableMultiFunctionMenus');

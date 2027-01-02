@@ -79,7 +79,7 @@ service cloud.firestore {
         'taxRate', 'dishBoundaryMode', 'disclaimer', 'themePreset',
         'customAccent', 'isPublished', 'gallery', 'galleryCount', 'packages', 'dishes',
         'addOns', 'catalogType', 'allowSplitDietGuests', 'allowMultiSession', 'enablePdfSlip', 'enableDishImages', 'sectionImages',
-        'isPureVeg', 'dietOptionLabel', 'defaultGuestCount', 'lockMinGuests',
+        'isPureVeg', 'dietOptionLabel', 'defaultGuestCount', 'lockMinGuests', 'strictPackageMinGuests', 'packageGuestLockNote',
         'slipLanguage', 'slipSections', 'bulkItems', 'sheetWebhookUrl', 'customInfoFields', 'customerFormConfig', 'managePermissions',
         'enableMultiFunctionMenus', 'presetFunctionLabels', 'allowMultiPackageSelect', 'allowPerCategoryCustomDishes', 'customDishPackageIds', 'enableTrustProof', 'googleMapsUrl', 'videoReelUrl', 'videoReelLabel', 'trustStats', 'clientReviews',
         'showPackageInclusionsInline', 'enablePackageCompare', 'enableHindiPdf', 'pdfLetterhead', 'enableEventDaysMultiplier', 'enableThemeSwatches',
@@ -97,7 +97,7 @@ service cloud.firestore {
         'taxRate', 'dishBoundaryMode', 'disclaimer', 'themePreset',
         'customAccent', 'isPublished', 'gallery', 'galleryCount', 'packages', 'dishes',
         'addOns', 'catalogType', 'allowSplitDietGuests', 'allowMultiSession', 'enablePdfSlip', 'enableDishImages', 'sectionImages',
-        'isPureVeg', 'dietOptionLabel', 'defaultGuestCount', 'lockMinGuests',
+        'isPureVeg', 'dietOptionLabel', 'defaultGuestCount', 'lockMinGuests', 'strictPackageMinGuests', 'packageGuestLockNote',
         'slipLanguage', 'slipSections', 'bulkItems', 'sheetWebhookUrl', 'customInfoFields', 'customerFormConfig', 'managePermissions',
         'enableMultiFunctionMenus', 'presetFunctionLabels', 'allowMultiPackageSelect', 'allowPerCategoryCustomDishes', 'customDishPackageIds', 'enableTrustProof', 'googleMapsUrl', 'videoReelUrl', 'videoReelLabel', 'trustStats', 'clientReviews',
         'showPackageInclusionsInline', 'enablePackageCompare', 'enableHindiPdf', 'pdfLetterhead', 'enableEventDaysMultiplier', 'enableThemeSwatches',
@@ -182,6 +182,8 @@ service cloud.firestore {
         (!('dietOptionLabel' in data) || (data.dietOptionLabel is string && data.dietOptionLabel.size() <= 32)) &&
         (!('defaultGuestCount' in data) || (data.defaultGuestCount is int && data.defaultGuestCount >= 1 && data.defaultGuestCount <= 2000)) &&
         (!('lockMinGuests' in data) || data.lockMinGuests is bool) &&
+        (!('strictPackageMinGuests' in data) || data.strictPackageMinGuests is bool) &&
+        (!('packageGuestLockNote' in data) || (data.packageGuestLockNote is string && data.packageGuestLockNote.size() <= 180)) &&
         (!('slipLanguage' in data) || data.slipLanguage in ['en', 'hi', 'hinglish']) &&
         (!('slipSections' in data) || isValidSlipSections(data.slipSections)) &&
         (!('bulkItems' in data) || isBoundedMapList(data.bulkItems, 120)) &&

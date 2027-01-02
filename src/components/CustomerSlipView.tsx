@@ -22,6 +22,7 @@ import {
 } from '../lib/slipSections';
 import { ensureThemeFontLoaded } from '../lib/themeFonts';
 import { buildSlipThemeVars, resolveSlipTheme } from '../lib/themes';
+import { resolvePackageGuestLock } from '../lib/packageLock';
 
 const SlipPhotosPage = lazy(() => import('./SlipPhotosPage'));
 import {
@@ -313,8 +314,32 @@ export function CustomerSlipView({
         : { vegGuests: undefined, nonVegGuests: undefined }),
     };
 
+    const lockInfo = resolvePackageGuestLock(
+      effectiveConfig,
+      nextGuestCount,
+      sections.showGuestCount && nextOrderMode !== 'bulk'
+    );
+    let resolvedPackageId = selection.packageId;
+    let resolvedSelectedPkgIds = selection.selectedPackageIds;
+    if (lockInfo.active && lockInfo.lockedIds.size > 0) {
+      const unlockedSelected = (
+        Array.isArray(selection.selectedPackageIds) && selection.selectedPackageIds.length > 0
+          ? selection.selectedPackageIds
+          : [selection.packageId]
+      ).filter((id) => !lockInfo.lockedIds.has(id));
+      if (unlockedSelected.length > 0) {
+        resolvedSelectedPkgIds = unlockedSelected;
+        resolvedPackageId = unlockedSelected[0];
+      } else if (lockInfo.fallbackPackage) {
+        resolvedPackageId = lockInfo.fallbackPackage.id;
+        resolvedSelectedPkgIds = [lockInfo.fallbackPackage.id];
+      }
+    }
+
     return {
       ...selection,
+      packageId: resolvedPackageId,
+      ...(resolvedSelectedPkgIds ? { selectedPackageIds: resolvedSelectedPkgIds } : {}),
       orderMode: nextOrderMode,
       context: nextContext,
       selectedAddOnIds: sections.showAddOns ? selection.selectedAddOnIds : [],
@@ -693,18 +718,45 @@ export function CustomerSlipView({
   const handleUpdateContext = (patch: Partial<EventContext>) => {
     setSelection((prev) => {
       const nextContext = { ...prev.context, ...patch };
+      let nextPackageId = prev.packageId;
+      let nextPackageIds = prev.selectedPackageIds;
       let nextDishes = prev.selectedDishIds;
 
-      if (patch.diet && patch.diet !== prev.context.diet) {
+      const lockInfo = resolvePackageGuestLock(
+        effectiveConfig,
+        nextContext.guestCount,
+        sections.showGuestCount && (prev.orderMode ?? 'packages') !== 'bulk'
+      );
+      if (lockInfo.active && lockInfo.lockedIds.has(nextPackageId) && lockInfo.fallbackPackage) {
+        const unlockedIds = (
+          Array.isArray(nextPackageIds) && nextPackageIds.length > 0
+            ? nextPackageIds
+            : [nextPackageId]
+        ).filter((id) => !lockInfo.lockedIds.has(id));
+        if (unlockedIds.length > 0) {
+          nextPackageIds = unlockedIds;
+          nextPackageId = unlockedIds[0];
+        } else {
+          nextPackageId = lockInfo.fallbackPackage.id;
+          nextPackageIds = [lockInfo.fallbackPackage.id];
+        }
         nextDishes = projectMemoryToPackageAndDiet(
           dishMemoryRef.current,
-          prev.packageId,
+          nextPackageId,
+          nextContext.diet
+        );
+      } else if (patch.diet && patch.diet !== prev.context.diet) {
+        nextDishes = projectMemoryToPackageAndDiet(
+          dishMemoryRef.current,
+          nextPackageId,
           patch.diet
         );
       }
 
       return {
         ...prev,
+        packageId: nextPackageId,
+        ...(nextPackageIds ? { selectedPackageIds: nextPackageIds } : {}),
         context: nextContext,
         selectedDishIds: nextDishes,
       };
@@ -714,6 +766,14 @@ export function CustomerSlipView({
   const handleSelectPackage = (packageId: string) => {
     const targetPkg = effectiveConfig.packages.find((p) => p.id === packageId);
     if (!targetPkg) return;
+    const lockInfo = resolvePackageGuestLock(
+      effectiveConfig,
+      effectiveSelection.context.guestCount,
+      sections.showGuestCount && effectiveSelection.orderMode !== 'bulk'
+    );
+    if (lockInfo.active && lockInfo.lockedIds.has(targetPkg.id)) {
+      return;
+    }
 
     setSelection((prev) => {
       const isMultiPkg = Boolean(effectiveConfig.allowMultiPackageSelect);

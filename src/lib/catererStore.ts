@@ -1214,6 +1214,8 @@ function sanitizeBusinessForFirestore(biz: CatererBusiness) {
     dietOptionLabel: (biz.dietOptionLabel ?? '').trim().slice(0, 32),
     defaultGuestCount: sanitizeDefaultGuestCount(biz.defaultGuestCount),
     lockMinGuests: Boolean(biz.lockMinGuests),
+    strictPackageMinGuests: Boolean(biz.strictPackageMinGuests),
+    packageGuestLockNote: (biz.packageGuestLockNote ?? '').trim().slice(0, 180),
     slipLanguage,
     slipSections: sanitizeSlipSections(biz.slipSections),
     bulkItems: normalizeBulkItemsForSave(biz.bulkItems),
@@ -1233,7 +1235,7 @@ const ALLOWED_CATERER_DOC_KEYS = new Set([
   'taxRate', 'dishBoundaryMode', 'disclaimer', 'themePreset',
   'customAccent', 'isPublished', 'gallery', 'galleryCount', 'packages', 'dishes',
   'addOns', 'catalogType', 'allowSplitDietGuests', 'allowMultiSession', 'enablePdfSlip',
-  'isPureVeg', 'dietOptionLabel', 'defaultGuestCount', 'lockMinGuests',
+  'isPureVeg', 'dietOptionLabel', 'defaultGuestCount', 'lockMinGuests', 'strictPackageMinGuests', 'packageGuestLockNote',
   'slipLanguage', 'slipSections', 'bulkItems', 'sheetWebhookUrl', 'customInfoFields', 'customerFormConfig', 'managePermissions',
   'enableMultiFunctionMenus', 'presetFunctionLabels', 'allowMultiPackageSelect', 'allowPerCategoryCustomDishes', 'customDishPackageIds', 'enableTrustProof', 'googleMapsUrl', 'videoReelUrl', 'videoReelLabel', 'trustStats', 'clientReviews',
   'showPackageInclusionsInline', 'enablePackageCompare', 'enableHindiPdf', 'pdfLetterhead', 'enableEventDaysMultiplier', 'enableThemeSwatches',
@@ -1448,6 +1450,11 @@ function normalizeLoadedBusiness(id: string, raw: CatererBusiness): CatererBusin
         : '',
     defaultGuestCount: sanitizeDefaultGuestCount(raw.defaultGuestCount),
     lockMinGuests: Boolean(raw.lockMinGuests),
+    strictPackageMinGuests: Boolean(raw.strictPackageMinGuests),
+    packageGuestLockNote:
+      typeof raw.packageGuestLockNote === 'string'
+        ? raw.packageGuestLockNote.trim().slice(0, 180)
+        : '',
     slipLanguage:
       raw.slipLanguage === 'hi' || raw.slipLanguage === 'hinglish'
         ? raw.slipLanguage
@@ -1740,6 +1747,8 @@ function buildEditableMenuFields(
     dietOptionLabel: menuPayload.dietOptionLabel,
     defaultGuestCount: menuPayload.defaultGuestCount,
     lockMinGuests: menuPayload.lockMinGuests,
+    strictPackageMinGuests: Boolean(menuPayload.strictPackageMinGuests),
+    packageGuestLockNote: menuPayload.packageGuestLockNote ?? '',
     slipLanguage: menuPayload.slipLanguage,
     slipSections: menuPayload.slipSections,
     bulkItems: menuPayload.bulkItems,

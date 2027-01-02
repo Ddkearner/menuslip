@@ -203,6 +203,7 @@ export function AdminCustomizeFlow({
   const cateringCount = [
     business.enableMultiFunctionMenus,
     business.allowMultiPackageSelect,
+    business.strictPackageMinGuests,
     business.allowPerCategoryCustomDishes,
     business.showPackageInclusionsInline,
     business.enablePackageCompare,
@@ -681,6 +682,85 @@ export function AdminCustomizeFlow({
                 </span>
               </span>
             </label>
+
+            {business.packages.length > 0 && (
+              <div className="rounded-[12px] border border-[#ececef] bg-[#fafafc] p-3 space-y-2.5 sm:col-span-2">
+                <label className="flex items-start gap-2.5 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(business.strictPackageMinGuests)}
+                    onChange={(e) =>
+                      onChange({
+                        ...business,
+                        strictPackageMinGuests: e.target.checked,
+                      })
+                    }
+                    className="mt-0.5 h-4 w-4 shrink-0 accent-[#0066cc]"
+                  />
+                  <span>
+                    <span className="block text-[13px] font-semibold text-[#1d1d1f]">
+                      Lock Packages Below Min Guests (e.g. 200+ Only)
+                    </span>
+                    <span className="block text-[11.5px] text-[#6e6e73]">
+                      Packages stay visible, but remain locked until Guests reach each package&apos;s Min Guests. Smaller events auto-select an open / Custom package.
+                    </span>
+                  </span>
+                </label>
+
+                {business.strictPackageMinGuests && (
+                  <div className="pl-6 space-y-2.5">
+                    <input
+                      type="text"
+                      maxLength={180}
+                      placeholder="Optional notice (e.g. Min 200 guests required for fixed packages — pick Complete Custom Menu below 200)"
+                      value={business.packageGuestLockNote ?? ''}
+                      onChange={(e) =>
+                        onChange({
+                          ...business,
+                          packageGuestLockNote: e.target.value,
+                        })
+                      }
+                      className={inputCls}
+                    />
+
+                    <div className="rounded-[10px] border border-[#e5e5ea] bg-white p-2.5 space-y-1.5">
+                      <p className="text-[11.5px] font-semibold text-[#424245]">
+                        Quick Min Guests per Package (set Custom package to 1, others to 200):
+                      </p>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                        {business.packages.map((pkg, pIdx) => (
+                          <div
+                            key={pkg.id}
+                            className="flex items-center justify-between gap-2 rounded-[8px] border border-[#ececef] bg-[#fafafc] px-2.5 py-1.5"
+                          >
+                            <span className="truncate text-[12px] font-medium text-[#1d1d1f]">
+                              {pkg.name}
+                            </span>
+                            <input
+                              type="number"
+                              min={1}
+                              max={2000}
+                              value={pkg.minGuests}
+                              onChange={(e) => {
+                                const parsed = Number.parseInt(e.target.value, 10);
+                                const nextMin = Number.isFinite(parsed)
+                                  ? Math.max(1, Math.min(2000, parsed))
+                                  : 1;
+                                const nextPkgs = business.packages.map((p, idx) =>
+                                  idx === pIdx ? { ...p, minGuests: nextMin } : p
+                                );
+                                onChange({ ...business, packages: nextPkgs });
+                              }}
+                              className="h-[28px] w-[66px] shrink-0 rounded-[6px] border border-[#d2d2d7] bg-white px-1.5 text-center text-[12px] font-semibold tabular-nums"
+                            />
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
 
             {business.packages.length > 0 && (
               <>

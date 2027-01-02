@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { Check, Pencil, Plus, Scale, X } from 'lucide-react';
+import { Check, Lock, Pencil, Plus, Scale, X } from 'lucide-react';
 import { formatINR, resolveGuestSlab } from '../lib/calculator';
+import { resolvePackageGuestLock } from '../lib/packageLock';
 import { getSlipStrings } from '../lib/slipI18n';
 import { isDishAllowedInPackage, isUnlimitedSlotLimit } from '../lib/slipSections';
 import type { CatererConfig, DietPreference } from '../types/menuslip';
@@ -45,6 +46,9 @@ export function PackageSelector({
   if (!activePackage) {
     return null;
   }
+
+  const showGuestCount = config.slipSections?.showGuestCount !== false;
+  const lockInfo = resolvePackageGuestLock(config, guestCount, showGuestCount);
 
   const taxNote = config.taxInclusive
     ? 'GST included'
@@ -107,6 +111,19 @@ export function PackageSelector({
         </div>
       </div>
 
+      {lockInfo.active && lockInfo.lockedCount > 0 && !editHooks && (
+        <div className="mb-2.5 flex items-start gap-2 rounded-[8px] border border-[var(--slip-border)] bg-[var(--slip-highlight)] px-3 py-2 text-[12px] leading-[1.35] text-[var(--ink-secondary)]">
+          <Lock
+            className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--accent)]"
+            aria-hidden="true"
+          />
+          <span>
+            {config.packageGuestLockNote?.trim() ||
+              'Locked packages open automatically once guest count reaches their minimum limit. Choose an available package below for smaller events.'}
+          </span>
+        </div>
+      )}
+
       {/* Balanced Responsive Package Cards */}
       <div
         className={`grid gap-2.5 ${
@@ -114,12 +131,12 @@ export function PackageSelector({
         }`}
       >
         {config.packages.map((pkg, idx) => {
-          const isSelected = selectedIdSet.has(pkg.id);
+          const isLocked = !editHooks && lockInfo.lockedIds.has(pkg.id);
+          const isSelected = !isLocked && selectedIdSet.has(pkg.id);
           const isOrphanLast =
             config.packages.length > 1 &&
             config.packages.length % 2 === 1 &&
             idx === config.packages.length - 1;
-          const showGuestCount = config.slipSections?.showGuestCount !== false;
           const effectiveGuests = showGuestCount
             ? Math.max(guestCount, pkg.minGuests)
             : Math.max(1, pkg.minGuests || 1);
@@ -154,16 +171,23 @@ export function PackageSelector({
             <button
               key={pkg.id}
               type="button"
+              disabled={isLocked}
+              aria-disabled={isLocked}
               onClick={() => {
+                if (isLocked) return;
                 onSelectPackage(pkg.id);
                 if (editHooks) editHooks.onEditPackages(pkg.id);
               }}
               aria-pressed={isSelected}
-              className={`relative slip-tap flex flex-col justify-between rounded-[8px] px-3.5 py-3 text-left cursor-pointer ${
+              className={`relative slip-tap flex flex-col justify-between rounded-[8px] px-3.5 py-3 text-left ${
+                isLocked ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'
+              } ${
                 isOrphanLast ? 'col-span-2' : ''
               } ${
                 isEditingThis
                   ? 'border-2 border-[#0071e3] bg-[#0071e3]/[0.04]'
+                  : isLocked
+                    ? 'border border-[var(--slip-border)] bg-[var(--slip-highlight)]/65'
                   : isSelected
                     ? editHooks
                       ? 'border-2 border-[var(--accent)] bg-[var(--slip-surface)] hover:border-[#0071e3]'
@@ -187,6 +211,13 @@ export function PackageSelector({
                     }`}
                   >
                     <Pencil className="h-2.5 w-2.5" />
+                  </span>
+                ) : isLocked ? (
+                  <span
+                    aria-hidden="true"
+                    className="mt-0.5 flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full bg-black/[0.07] text-[var(--ink-secondary)]"
+                  >
+                    <Lock className="h-2.5 w-2.5" />
                   </span>
                 ) : isMultiPackage ? (
                   <span
@@ -250,6 +281,13 @@ export function PackageSelector({
                   ? ` + ${pkg.fixedItems.length} fixed`
                   : ''}
               </p>
+
+              {isLocked && (
+                <p className="mt-1 inline-flex items-center gap-1 self-start rounded-[5px] bg-black/[0.06] px-1.5 py-0.5 text-[10.5px] font-semibold text-[var(--ink-primary)] tabular-nums">
+                  <Lock className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
+                  <span>Min {pkg.minGuests} guests</span>
+                </p>
+              )}
 
               {pkg.capacityHint && (
                 <p className="mt-0.5 text-[11px] text-[var(--accent)] font-medium">
@@ -360,8 +398,8 @@ export function PackageSelector({
             <div className="flex-1 overflow-x-auto overflow-y-auto p-3.5">
               <div className="grid gap-2.5" style={{ gridTemplateColumns: `repeat(${Math.min(config.packages.length, 4)}, minmax(155px, 1fr))` }}>
                 {config.packages.map((pkg) => {
-                  const selected = pkg.id === selectedPackageId;
-                  const showGuestCount = config.slipSections?.showGuestCount !== false;
+                  const isPkgLocked = lockInfo.lockedIds.has(pkg.id);
+                  const selected = !isPkgLocked && pkg.id === selectedPackageId;
                   const effG = showGuestCount ? Math.max(guestCount, pkg.minGuests) : Math.max(1, pkg.minGuests || 1);
                   const { rate } = resolveGuestSlab(pkg, effG);
                   return (
@@ -409,17 +447,25 @@ export function PackageSelector({
 
                       <button
                         type="button"
+                        disabled={isPkgLocked}
                         onClick={() => {
+                          if (isPkgLocked) return;
                           onSelectPackage(pkg.id);
                           setCompareOpen(false);
                         }}
-                        className={`w-full h-[34px] rounded-[7px] text-[12px] font-semibold cursor-pointer ${
-                          selected
-                            ? 'bg-[var(--accent)] text-[var(--accent-ink)]'
-                            : 'border border-[var(--slip-border)] bg-[var(--slip-surface)] text-[var(--ink-primary)]'
+                        className={`w-full h-[34px] rounded-[7px] text-[12px] font-semibold ${
+                          isPkgLocked
+                            ? 'border border-[var(--slip-border)] bg-[var(--slip-highlight)] text-[var(--ink-secondary)] opacity-70 cursor-not-allowed'
+                            : selected
+                              ? 'bg-[var(--accent)] text-[var(--accent-ink)] cursor-pointer'
+                              : 'border border-[var(--slip-border)] bg-[var(--slip-surface)] text-[var(--ink-primary)] cursor-pointer'
                         }`}
                       >
-                        {selected ? 'Selected' : `Choose ${pkg.name}`}
+                        {isPkgLocked
+                          ? `Min ${pkg.minGuests} guests`
+                          : selected
+                            ? 'Selected'
+                            : `Choose ${pkg.name}`}
                       </button>
                     </div>
                   );

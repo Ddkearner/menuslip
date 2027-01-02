@@ -1217,6 +1217,12 @@ export function parseBusinessJson(
     ...(typeof root.enablePackageCompare === 'boolean'
       ? { enablePackageCompare: root.enablePackageCompare }
       : {}),
+    ...(typeof root.strictPackageMinGuests === 'boolean'
+      ? { strictPackageMinGuests: root.strictPackageMinGuests }
+      : {}),
+    ...(typeof root.packageGuestLockNote === 'string'
+      ? { packageGuestLockNote: root.packageGuestLockNote.trim().slice(0, 180) }
+      : {}),
     ...(typeof root.enableHindiPdf === 'boolean'
       ? { enableHindiPdf: root.enableHindiPdf }
       : {}),
