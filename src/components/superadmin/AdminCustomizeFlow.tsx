@@ -76,10 +76,53 @@ function ChapterCard({
         </div>
       </button>
       {open && (
-        <div className="border-t border-[#f0f0f0] p-5 pt-4 space-y-5">
+        <div className="border-t border-[#f0f0f0] p-4 sm:p-5 space-y-2.5 bg-[#fafafc]/60">
           {children}
         </div>
       )}
+    </div>
+  );
+}
+
+function SubSection({
+  title,
+  hint,
+  badge,
+  defaultOpen = false,
+  children,
+}: {
+  title: string;
+  hint?: string;
+  badge?: string;
+  defaultOpen?: boolean;
+  children: React.ReactNode;
+}) {
+  const [open, setOpen] = useState(defaultOpen);
+  return (
+    <div className="rounded-[13px] border border-[#e5e5ea] bg-white overflow-hidden">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left hover:bg-[#fafafc] cursor-pointer"
+      >
+        <div className="min-w-0">
+          <p className="text-[13.5px] font-semibold text-[#1d1d1f]">{title}</p>
+          {hint && <p className="mt-0.5 text-[11.5px] text-[#6e6e73]">{hint}</p>}
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          {badge && (
+            <span className="rounded-full bg-[#f5f5f7] px-2 py-0.5 text-[11px] font-semibold text-[#424245]">
+              {badge}
+            </span>
+          )}
+          <ChevronDown
+            className={`h-4 w-4 text-[#6e6e73] transition-transform ${open ? 'rotate-180' : ''}`}
+            aria-hidden="true"
+          />
+        </div>
+      </button>
+      {open && <div className="border-t border-[#f0f0f0] p-4 space-y-3">{children}</div>}
     </div>
   );
 }
@@ -157,18 +200,25 @@ export function AdminCustomizeFlow({
     business.headerBannerUrl ? '1' : '',
   ].filter(Boolean).length;
 
-  const menuCount = [
-    business.enableDishImages,
-    business.isPureVeg,
-    business.allowSplitDietGuests,
+  const cateringCount = [
     business.enableMultiFunctionMenus,
     business.allowMultiPackageSelect,
     business.allowPerCategoryCustomDishes,
     business.showPackageInclusionsInline,
     business.enablePackageCompare,
+  ].filter(Boolean).length;
+
+  const tentCount = [
     business.enableEventDaysMultiplier,
     business.enableThemeSwatches,
   ].filter(Boolean).length;
+
+  const menuCount =
+    (business.enableDishImages ? 1 : 0) +
+    (business.isPureVeg ? 1 : 0) +
+    (business.allowSplitDietGuests ? 1 : 0) +
+    cateringCount +
+    tentCount;
 
   const pdfBadge = business.enablePdfSlip
     ? `PDF ON · ${business.pdfLetterhead?.showQrCode === false ? 'No QR' : 'QR ON'}`
@@ -191,13 +241,13 @@ export function AdminCustomizeFlow({
     (business.slipLanguage === 'hi' ? 'जैन' : 'Jain');
 
   return (
-    <div className="space-y-3.5">
-      {/* Business Type Switcher (sets context cleanly before the 5 chapters) */}
+    <div className="space-y-3">
+      {/* Business Type Switcher */}
       <div className="rounded-[18px] border border-[#e0e0e0] bg-white p-5 space-y-3">
         <div>
           <p className="text-[14px] font-semibold text-[#1d1d1f]">Business Type</p>
           <p className="mt-0.5 text-[12px] text-[#7a7a7a]">
-            Follow steps 1 to 5 below in exact order — from top header down to PDF &amp; owner permissions.
+            Everything below is neatly collapsed — open only the section you want to adjust.
           </p>
         </div>
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
@@ -244,9 +294,7 @@ export function AdminCustomizeFlow({
                     : 'border border-[#e0e0e0] bg-[#fafafc]'
                 }`}
               >
-                <p className="text-[14px] font-semibold text-[#1d1d1f]">
-                  {opt.title}
-                </p>
+                <p className="text-[14px] font-semibold text-[#1d1d1f]">{opt.title}</p>
                 <p className="mt-1 text-[12px] leading-[1.35] text-[#6e6e73]">
                   {opt.desc}
                 </p>
@@ -256,7 +304,7 @@ export function AdminCustomizeFlow({
         </div>
       </div>
 
-      {/* 1. HEADER, LOGO, LICENSES & COVER BANNER */}
+      {/* 1. HEADER, LOGO, LICENSES & SOCIAL LINKS */}
       <ChapterCard
         num="1"
         title="Header, Logo, Licenses & Social Links"
@@ -265,60 +313,79 @@ export function AdminCustomizeFlow({
         open={openChapter === 'header'}
         onToggle={() => toggleChapter('header')}
       >
-        <HeaderBrandingCard
-          value={{
-            brandName: business.brandName,
-            city: business.city,
-            brandLogoUrl: business.brandLogoUrl,
-            headerBrandDisplay: business.headerBrandDisplay,
-            headerLogoSize: business.headerLogoSize,
-          }}
-          onChange={(patch) => onChange({ ...business, ...patch })}
-          showCityInHeader={resolvedSections.showCityInHeader}
-          previewSurface={resolvedTheme.slipSurface}
-          previewInk={resolvedTheme.inkPrimary}
-          previewSubInk={resolvedTheme.inkSecondary}
-          previewBorder={resolvedTheme.slipBorder}
-          previewAccent={resolvedTheme.accent}
-          previewStripText={previewStripText}
-          previewHasCredentials={previewCredentials.length > 0}
-        />
+        <SubSection
+          title="Logo & Brand Display"
+          hint="Upload logo and choose logo + name layout."
+          badge={business.brandLogoUrl ? 'Logo set' : undefined}
+        >
+          <HeaderBrandingCard
+            value={{
+              brandName: business.brandName,
+              city: business.city,
+              brandLogoUrl: business.brandLogoUrl,
+              headerBrandDisplay: business.headerBrandDisplay,
+              headerLogoSize: business.headerLogoSize,
+            }}
+            onChange={(patch) => onChange({ ...business, ...patch })}
+            showCityInHeader={resolvedSections.showCityInHeader}
+            previewSurface={resolvedTheme.slipSurface}
+            previewInk={resolvedTheme.inkPrimary}
+            previewSubInk={resolvedTheme.inkSecondary}
+            previewBorder={resolvedTheme.slipBorder}
+            previewAccent={resolvedTheme.accent}
+            previewStripText={previewStripText}
+            previewHasCredentials={previewCredentials.length > 0}
+          />
+        </SubSection>
 
-        <HeaderCredentialsEditor
-          tagline={business.headerTagline}
-          onChangeTagline={(nextTagline) =>
-            onChange({ ...business, headerTagline: nextTagline })
-          }
-          credentials={business.headerCredentials}
-          onChange={(nextCreds) =>
-            onChange({ ...business, headerCredentials: nextCreds })
-          }
-        />
+        <SubSection
+          title="Tagline & Licenses (FSSAI / MSME)"
+          hint="Shown in slip header and also printed on A4 PDF letterhead."
+          badge={previewCredentials.length > 0 ? `${previewCredentials.length} added` : undefined}
+        >
+          <HeaderCredentialsEditor
+            tagline={business.headerTagline}
+            onChangeTagline={(nextTagline) =>
+              onChange({ ...business, headerTagline: nextTagline })
+            }
+            credentials={business.headerCredentials}
+            onChange={(nextCreds) =>
+              onChange({ ...business, headerCredentials: nextCreds })
+            }
+          />
+        </SubSection>
 
-        <HeaderCustomButtonsEditor
-          buttons={business.headerCustomButtons}
-          onChange={(nextButtons) =>
-            onChange({ ...business, headerCustomButtons: nextButtons })
-          }
-          linksStyle={previewLinksStyle}
-          onChangeLinksStyle={(nextStyle) =>
-            onChange({ ...business, headerLinksStyle: nextStyle })
-          }
-        />
+        <SubSection
+          title="Social, Maps & Brochure Links"
+          hint="Instagram, Google Maps, Website or YouTube buttons."
+          badge={previewLinks.length > 0 ? `${previewLinks.length} links` : undefined}
+        >
+          <HeaderCustomButtonsEditor
+            buttons={business.headerCustomButtons}
+            onChange={(nextButtons) =>
+              onChange({ ...business, headerCustomButtons: nextButtons })
+            }
+            linksStyle={previewLinksStyle}
+            onChangeLinksStyle={(nextStyle) =>
+              onChange({ ...business, headerLinksStyle: nextStyle })
+            }
+          />
+        </SubSection>
 
-        <div className="space-y-2 border-t border-[#ececef] pt-4">
-          <p className="text-[13.5px] font-semibold text-[#1d1d1f]">
-            Profile Cover Banner (optional · great for Tent &amp; Decor)
-          </p>
+        <SubSection
+          title="Profile Cover Banner"
+          hint="Optional hero image behind profile header (great for Tent & Decor)."
+          badge={business.headerBannerUrl ? 'Set' : undefined}
+        >
           <UnifiedImageInput
             label="Header Cover Banner URL or Upload"
             value={business.headerBannerUrl ?? ''}
             onChange={(url) => onChange({ ...business, headerBannerUrl: url })}
           />
-        </div>
+        </SubSection>
       </ChapterCard>
 
-      {/* 2. MENU, DIET, GUESTS & ORDERING ADD-ONS */}
+      {/* 2. MENU RULES, DIET, GUESTS & EVENT OPTIONS */}
       <ChapterCard
         num="2"
         title="Menu Rules, Diet, Guests & Event Options"
@@ -331,169 +398,173 @@ export function AdminCustomizeFlow({
         open={openChapter === 'menu'}
         onToggle={() => toggleChapter('menu')}
       >
-        {/* Core Menu Toggles */}
-        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-          <label className="flex items-start gap-2.5 rounded-[12px] border border-[#ececef] bg-[#fafafc] p-3 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={Boolean(business.enableDishImages)}
-              onChange={(e) =>
-                onChange({ ...business, enableDishImages: e.target.checked })
-              }
-              className="mt-0.5 h-4 w-4 shrink-0 accent-[#0066cc]"
-            />
-            <span>
-              <span className="block text-[13px] font-semibold text-[#1d1d1f]">
-                Item &amp; Category Photos
-              </span>
-              <span className="block text-[11.5px] text-[#6e6e73]">
-                Show thumbnails on the slip and inside downloaded PDFs.
-              </span>
-            </span>
-          </label>
-
-          {!isTentDecor && (
+        <SubSection
+          title="Photos, Diet, Guest Count & Language"
+          hint="Item photos, Pure Veg / Marwadi / Jain tab, default guests & slip language."
+          badge={business.enableDishImages ? 'Photos ON' : undefined}
+        >
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
             <label className="flex items-start gap-2.5 rounded-[12px] border border-[#ececef] bg-[#fafafc] p-3 cursor-pointer">
               <input
                 type="checkbox"
-                checked={Boolean(business.allowSplitDietGuests)}
+                checked={Boolean(business.enableDishImages)}
                 onChange={(e) =>
-                  onChange({
-                    ...business,
-                    allowSplitDietGuests: e.target.checked,
-                  })
+                  onChange({ ...business, enableDishImages: e.target.checked })
                 }
                 className="mt-0.5 h-4 w-4 shrink-0 accent-[#0066cc]"
               />
               <span>
                 <span className="block text-[13px] font-semibold text-[#1d1d1f]">
-                  Separate Veg &amp; Non-Veg Guest Count
+                  Item &amp; Category Photos
                 </span>
                 <span className="block text-[11.5px] text-[#6e6e73]">
-                  Let clients enter Veg + Non-Veg plates separately.
+                  Show thumbnails on the slip and inside downloaded PDFs.
                 </span>
               </span>
             </label>
-          )}
-        </div>
 
-        {/* Diet, Guest Count & Slip Language */}
-        <div className="grid grid-cols-1 gap-3 border-t border-[#f0f0f0] pt-4 sm:grid-cols-2">
-          {!isTentDecor && (
-            <div className="sm:col-span-2 rounded-[12px] border border-[#ececef] bg-[#fafafc] p-3 space-y-2">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <label className="text-[13px] font-semibold text-[#1d1d1f]">
-                  Special Diet Tab Label
-                </label>
-                <span className="rounded-[6px] border border-[#e0e0e0] bg-white px-2 py-0.5 text-[11px] text-[#555559]">
-                  Preview: Veg | <strong className="text-[#0071e3]">{previewDietLabel}</strong>
-                </span>
-              </div>
-              <input
-                type="text"
-                maxLength={32}
-                placeholder="Default: Jain (or type Marwadi, Sattvik...)"
-                value={business.dietOptionLabel ?? ''}
-                onChange={(e) =>
-                  onChange({ ...business, dietOptionLabel: e.target.value })
-                }
-                className="h-[36px] w-full max-w-[320px] rounded-[9px] border border-[#d2d2d7] bg-white px-3 text-[13px] text-[#1d1d1f]"
-              />
-            </div>
-          )}
-
-          <div className="divide-y divide-[#f0f0f0] rounded-[12px] border border-[#ececef] bg-[#fafafc]">
             {!isTentDecor && (
+              <label className="flex items-start gap-2.5 rounded-[12px] border border-[#ececef] bg-[#fafafc] p-3 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={Boolean(business.allowSplitDietGuests)}
+                  onChange={(e) =>
+                    onChange({
+                      ...business,
+                      allowSplitDietGuests: e.target.checked,
+                    })
+                  }
+                  className="mt-0.5 h-4 w-4 shrink-0 accent-[#0066cc]"
+                />
+                <span>
+                  <span className="block text-[13px] font-semibold text-[#1d1d1f]">
+                    Separate Veg &amp; Non-Veg Guest Count
+                  </span>
+                  <span className="block text-[11.5px] text-[#6e6e73]">
+                    Let clients enter Veg + Non-Veg plates separately.
+                  </span>
+                </span>
+              </label>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 pt-2 sm:grid-cols-2">
+            {!isTentDecor && (
+              <div className="sm:col-span-2 rounded-[12px] border border-[#ececef] bg-[#fafafc] p-3 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="text-[13px] font-semibold text-[#1d1d1f]">
+                    Special Diet Tab Label
+                  </label>
+                  <span className="rounded-[6px] border border-[#e0e0e0] bg-white px-2 py-0.5 text-[11px] text-[#555559]">
+                    Preview: Veg | <strong className="text-[#0071e3]">{previewDietLabel}</strong>
+                  </span>
+                </div>
+                <input
+                  type="text"
+                  maxLength={32}
+                  placeholder="Default: Jain (or type Marwadi, Sattvik...)"
+                  value={business.dietOptionLabel ?? ''}
+                  onChange={(e) =>
+                    onChange({ ...business, dietOptionLabel: e.target.value })
+                  }
+                  className="h-[36px] w-full max-w-[320px] rounded-[9px] border border-[#d2d2d7] bg-white px-3 text-[13px] text-[#1d1d1f]"
+                />
+              </div>
+            )}
+
+            <div className="divide-y divide-[#f0f0f0] rounded-[12px] border border-[#ececef] bg-[#fafafc]">
+              {!isTentDecor && (
+                <label className="flex items-center justify-between gap-3 px-3 py-2.5 cursor-pointer">
+                  <span className="text-[13px] font-medium text-[#1d1d1f]">
+                    Pure Veg Menu Only
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={Boolean(business.isPureVeg)}
+                    onChange={(e) =>
+                      onChange({ ...business, isPureVeg: e.target.checked })
+                    }
+                    className="h-4 w-4 accent-[#0066cc]"
+                  />
+                </label>
+              )}
               <label className="flex items-center justify-between gap-3 px-3 py-2.5 cursor-pointer">
                 <span className="text-[13px] font-medium text-[#1d1d1f]">
-                  Pure Veg Menu Only
+                  Lock Minimum Guests
                 </span>
                 <input
                   type="checkbox"
-                  checked={Boolean(business.isPureVeg)}
+                  checked={Boolean(business.lockMinGuests)}
                   onChange={(e) =>
-                    onChange({ ...business, isPureVeg: e.target.checked })
+                    onChange({ ...business, lockMinGuests: e.target.checked })
                   }
                   className="h-4 w-4 accent-[#0066cc]"
                 />
               </label>
-            )}
-            <label className="flex items-center justify-between gap-3 px-3 py-2.5 cursor-pointer">
-              <span className="text-[13px] font-medium text-[#1d1d1f]">
-                Lock Minimum Guests
-              </span>
-              <input
-                type="checkbox"
-                checked={Boolean(business.lockMinGuests)}
-                onChange={(e) =>
-                  onChange({ ...business, lockMinGuests: e.target.checked })
-                }
-                className="h-4 w-4 accent-[#0066cc]"
-              />
-            </label>
-            <div className="flex items-center justify-between gap-3 px-3 py-2.5">
-              <span className="text-[13px] font-medium text-[#1d1d1f]">
-                Default Guest Count
-              </span>
-              <input
-                type="number"
-                min={1}
-                max={2000}
-                value={business.defaultGuestCount ?? 50}
-                onChange={(e) => {
-                  const parsed = Number.parseInt(e.target.value, 10);
-                  onChange({
-                    ...business,
-                    defaultGuestCount: Number.isFinite(parsed)
-                      ? Math.max(1, Math.min(2000, parsed))
-                      : 50,
-                  });
-                }}
-                className="h-[34px] w-[78px] rounded-[8px] border border-[#d2d2d7] bg-white px-2 text-center text-[13px] font-semibold tabular-nums"
-              />
+              <div className="flex items-center justify-between gap-3 px-3 py-2.5">
+                <span className="text-[13px] font-medium text-[#1d1d1f]">
+                  Default Guest Count
+                </span>
+                <input
+                  type="number"
+                  min={1}
+                  max={2000}
+                  value={business.defaultGuestCount ?? 50}
+                  onChange={(e) => {
+                    const parsed = Number.parseInt(e.target.value, 10);
+                    onChange({
+                      ...business,
+                      defaultGuestCount: Number.isFinite(parsed)
+                        ? Math.max(1, Math.min(2000, parsed))
+                        : 50,
+                    });
+                  }}
+                  className="h-[34px] w-[78px] rounded-[8px] border border-[#d2d2d7] bg-white px-2 text-center text-[13px] font-semibold tabular-nums"
+                />
+              </div>
+            </div>
+
+            <div className="rounded-[12px] border border-[#ececef] bg-[#fafafc] p-3 flex flex-col justify-between gap-2">
+              <div>
+                <p className="text-[13px] font-medium text-[#1d1d1f]">Slip Language</p>
+                <p className="text-[11px] text-[#6e6e73]">
+                  Buttons &amp; customer-facing labels
+                </p>
+              </div>
+              <div className="grid grid-cols-3 gap-1.5">
+                {(
+                  [
+                    { id: 'en', label: 'English' },
+                    { id: 'hinglish', label: 'Hinglish' },
+                    { id: 'hi', label: 'हिन्दी' },
+                  ] as Array<{ id: SlipLanguage; label: string }>
+                ).map((lang) => {
+                  const active = (business.slipLanguage ?? 'en') === lang.id;
+                  return (
+                    <button
+                      key={lang.id}
+                      type="button"
+                      onClick={() => onChange({ ...business, slipLanguage: lang.id })}
+                      className={`h-[34px] rounded-[8px] text-[12.5px] font-medium cursor-pointer ${
+                        active
+                          ? 'bg-[#0071e3] text-white'
+                          : 'border border-[#d2d2d7] bg-white text-[#1d1d1f]'
+                      }`}
+                    >
+                      {lang.label}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </div>
+        </SubSection>
 
-          <div className="rounded-[12px] border border-[#ececef] bg-[#fafafc] p-3 flex flex-col justify-between gap-2">
-            <div>
-              <p className="text-[13px] font-medium text-[#1d1d1f]">Slip Language</p>
-              <p className="text-[11px] text-[#6e6e73]">
-                Buttons &amp; customer-facing labels
-              </p>
-            </div>
-            <div className="grid grid-cols-3 gap-1.5">
-              {(
-                [
-                  { id: 'en', label: 'English' },
-                  { id: 'hinglish', label: 'Hinglish' },
-                  { id: 'hi', label: 'हिन्दी' },
-                ] as Array<{ id: SlipLanguage; label: string }>
-              ).map((lang) => {
-                const active = (business.slipLanguage ?? 'en') === lang.id;
-                return (
-                  <button
-                    key={lang.id}
-                    type="button"
-                    onClick={() => onChange({ ...business, slipLanguage: lang.id })}
-                    className={`h-[34px] rounded-[8px] text-[12.5px] font-medium cursor-pointer ${
-                      active
-                        ? 'bg-[#0071e3] text-white'
-                        : 'border border-[#d2d2d7] bg-white text-[#1d1d1f]'
-                    }`}
-                  >
-                    {lang.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-
-        {/* Catering Options */}
-        <div className="space-y-2.5 border-t border-[#f0f0f0] pt-4">
-          <p className="text-[12.5px] font-semibold uppercase tracking-wide text-[#6e6e73]">
-            Catering &amp; Package Options
-          </p>
+        <SubSection
+          title="Catering & Package Options"
+          hint="Multi-function tabs, combine 2+ packages, custom add-on dish boxes & compare."
+          badge={cateringCount > 0 ? `${cateringCount} on` : undefined}
+        >
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
             <div className="rounded-[12px] border border-[#ececef] bg-[#fafafc] p-3 space-y-2 sm:col-span-2">
               <label className="flex items-start gap-2.5 cursor-pointer">
@@ -715,136 +786,134 @@ export function AdminCustomizeFlow({
               </>
             )}
           </div>
-        </div>
+        </SubSection>
 
-        {/* Tent & Decor Options */}
-        <div className="space-y-2.5 border-t border-[#f0f0f0] pt-4">
-          <p className="text-[12.5px] font-semibold uppercase tracking-wide text-[#6e6e73]">
-            Tent, Rental &amp; Decor Options
-          </p>
-          <div className="space-y-2.5">
-            <label className="flex items-start gap-2.5 rounded-[12px] border border-[#ececef] bg-[#fafafc] p-3 cursor-pointer">
+        <SubSection
+          title="Tent, Rental & Decor Options"
+          hint="Multi-day rental pricing & visual colour/decor swatches."
+          badge={tentCount > 0 ? `${tentCount} on` : undefined}
+        >
+          <label className="flex items-start gap-2.5 rounded-[12px] border border-[#ececef] bg-[#fafafc] p-3 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={Boolean(business.enableEventDaysMultiplier)}
+              onChange={(e) =>
+                onChange({
+                  ...business,
+                  enableEventDaysMultiplier: e.target.checked,
+                })
+              }
+              className="mt-0.5 h-4 w-4 shrink-0 accent-[#0066cc]"
+            />
+            <span>
+              <span className="block text-[13px] font-semibold text-[#1d1d1f]">
+                Multi-Day Rental Multiplier
+              </span>
+              <span className="block text-[11.5px] text-[#6e6e73]">
+                Multiply daily rental rates by number of Event Days.
+              </span>
+            </span>
+          </label>
+
+          <div className="rounded-[12px] border border-[#ececef] bg-[#fafafc] p-3 space-y-2.5">
+            <label className="flex items-center gap-2 cursor-pointer">
               <input
                 type="checkbox"
-                checked={Boolean(business.enableEventDaysMultiplier)}
+                checked={Boolean(business.enableThemeSwatches)}
                 onChange={(e) =>
                   onChange({
                     ...business,
-                    enableEventDaysMultiplier: e.target.checked,
+                    enableThemeSwatches: e.target.checked,
                   })
                 }
-                className="mt-0.5 h-4 w-4 shrink-0 accent-[#0066cc]"
+                className="h-4 w-4 accent-[#0066cc]"
               />
-              <span>
-                <span className="block text-[13px] font-semibold text-[#1d1d1f]">
-                  Multi-Day Rental Multiplier
-                </span>
-                <span className="block text-[11.5px] text-[#6e6e73]">
-                  Multiply daily rental rates by number of Event Days.
-                </span>
+              <span className="text-[13px] font-semibold text-[#1d1d1f]">
+                Visual Colour / Decor Swatches
               </span>
             </label>
-
-            <div className="rounded-[12px] border border-[#ececef] bg-[#fafafc] p-3 space-y-2.5">
-              <label className="flex items-center gap-2 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={Boolean(business.enableThemeSwatches)}
-                  onChange={(e) =>
-                    onChange({
-                      ...business,
-                      enableThemeSwatches: e.target.checked,
-                    })
-                  }
-                  className="h-4 w-4 accent-[#0066cc]"
-                />
-                <span className="text-[13px] font-semibold text-[#1d1d1f]">
-                  Visual Colour / Decor Swatches
-                </span>
-              </label>
-              {business.enableThemeSwatches && (
-                <div className="space-y-2.5 pt-1">
-                  {(business.themeSwatches ?? []).map((sw, idx) => (
-                    <div
-                      key={sw.id}
-                      className="rounded-[10px] border border-[#e5e5ea] bg-white p-2.5 space-y-2"
-                    >
-                      <div className="flex flex-wrap items-center gap-2">
-                        <input
-                          type="color"
-                          value={sw.primaryHex}
-                          onChange={(e) =>
-                            updateSwatch(idx, { primaryHex: e.target.value })
-                          }
-                          className="h-[34px] w-[42px] rounded-[7px] border border-[#d2d2d7] bg-white p-0.5 cursor-pointer"
-                        />
-                        <input
-                          type="color"
-                          value={sw.secondaryHex || sw.primaryHex}
-                          onChange={(e) =>
-                            updateSwatch(idx, { secondaryHex: e.target.value })
-                          }
-                          className="h-[34px] w-[42px] rounded-[7px] border border-[#d2d2d7] bg-white p-0.5 cursor-pointer"
-                        />
-                        <input
-                          type="text"
-                          maxLength={48}
-                          placeholder="Swatch name (e.g. Pista & Fawn)"
-                          value={sw.label}
-                          onChange={(e) =>
-                            updateSwatch(idx, { label: e.target.value })
-                          }
-                          className={`${inputCls} flex-1 min-w-[140px]`}
-                        />
-                        <button
-                          type="button"
-                          onClick={() =>
-                            onChange({
-                              ...business,
-                              themeSwatches: (business.themeSwatches ?? []).filter(
-                                (_, i) => i !== idx
-                              ),
-                            })
-                          }
-                          className="p-1.5 text-[#d70015] cursor-pointer"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                      <UnifiedImageInput
-                        label="Real Setup Photo (optional)"
-                        value={sw.photoUrl ?? ''}
-                        onChange={(url) => updateSwatch(idx, { photoUrl: url })}
+            {business.enableThemeSwatches && (
+              <div className="space-y-2.5 pt-1">
+                {(business.themeSwatches ?? []).map((sw, idx) => (
+                  <div
+                    key={sw.id}
+                    className="rounded-[10px] border border-[#e5e5ea] bg-white p-2.5 space-y-2"
+                  >
+                    <div className="flex flex-wrap items-center gap-2">
+                      <input
+                        type="color"
+                        value={sw.primaryHex}
+                        onChange={(e) =>
+                          updateSwatch(idx, { primaryHex: e.target.value })
+                        }
+                        className="h-[34px] w-[42px] rounded-[7px] border border-[#d2d2d7] bg-white p-0.5 cursor-pointer"
                       />
+                      <input
+                        type="color"
+                        value={sw.secondaryHex || sw.primaryHex}
+                        onChange={(e) =>
+                          updateSwatch(idx, { secondaryHex: e.target.value })
+                        }
+                        className="h-[34px] w-[42px] rounded-[7px] border border-[#d2d2d7] bg-white p-0.5 cursor-pointer"
+                      />
+                      <input
+                        type="text"
+                        maxLength={48}
+                        placeholder="Swatch name (e.g. Pista & Fawn)"
+                        value={sw.label}
+                        onChange={(e) =>
+                          updateSwatch(idx, { label: e.target.value })
+                        }
+                        className={`${inputCls} flex-1 min-w-[140px]`}
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onChange({
+                            ...business,
+                            themeSwatches: (business.themeSwatches ?? []).filter(
+                              (_, i) => i !== idx
+                            ),
+                          })
+                        }
+                        className="p-1.5 text-[#d70015] cursor-pointer"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
                     </div>
-                  ))}
-                  {(business.themeSwatches?.length ?? 0) < 12 && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onChange({
-                          ...business,
-                          themeSwatches: [
-                            ...(business.themeSwatches ?? []),
-                            {
-                              id: `sw-${Date.now().toString(36)}`,
-                              label: '',
-                              primaryHex: '#93C572',
-                              secondaryHex: '#E5AA70',
-                            },
-                          ],
-                        })
-                      }
-                      className="inline-flex items-center gap-1 text-[12px] font-semibold text-[#0071e3] cursor-pointer"
-                    >
-                      <Plus className="h-3.5 w-3.5" /> Add Colour Swatch
-                    </button>
-                  )}
-                </div>
-              )}
-            </div>
+                    <UnifiedImageInput
+                      label="Real Setup Photo (optional)"
+                      value={sw.photoUrl ?? ''}
+                      onChange={(url) => updateSwatch(idx, { photoUrl: url })}
+                    />
+                  </div>
+                ))}
+                {(business.themeSwatches?.length ?? 0) < 12 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onChange({
+                        ...business,
+                        themeSwatches: [
+                          ...(business.themeSwatches ?? []),
+                          {
+                            id: `sw-${Date.now().toString(36)}`,
+                            label: '',
+                            primaryHex: '#93C572',
+                            secondaryHex: '#E5AA70',
+                          },
+                        ],
+                      })
+                    }
+                    className="inline-flex items-center gap-1 text-[12px] font-semibold text-[#0071e3] cursor-pointer"
+                  >
+                    <Plus className="h-3.5 w-3.5" /> Add Colour Swatch
+                  </button>
+                )}
+              </div>
+            )}
           </div>
-        </div>
+        </SubSection>
       </ChapterCard>
 
       {/* 3. A4 PDF LETTERHEAD, LIVE QR CODE & WHATSAPP SLIP */}
@@ -856,100 +925,107 @@ export function AdminCustomizeFlow({
         open={openChapter === 'pdf'}
         onToggle={() => toggleChapter('pdf')}
       >
-        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-          <label className="flex items-start gap-2.5 rounded-[12px] border border-[#ececef] bg-[#fafafc] p-3 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={Boolean(business.enablePdfSlip)}
-              onChange={(e) =>
-                onChange({ ...business, enablePdfSlip: e.target.checked })
-              }
-              className="mt-0.5 h-4 w-4 shrink-0 accent-[#0066cc]"
-            />
-            <span>
-              <span className="block text-[13px] font-semibold text-[#1d1d1f]">
-                Branded A4 PDF + Slip Code
-              </span>
-              <span className="block text-[11.5px] text-[#6e6e73]">
-                Clients download A4 letterhead PDF &amp; send short code on WhatsApp.
-              </span>
-            </span>
-          </label>
-
-          <label className="flex items-start gap-2.5 rounded-[12px] border border-[#ececef] bg-[#fafafc] p-3 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={Boolean(business.enableHindiPdf)}
-              onChange={(e) =>
-                onChange({ ...business, enableHindiPdf: e.target.checked })
-              }
-              className="mt-0.5 h-4 w-4 shrink-0 accent-[#0066cc]"
-            />
-            <span>
-              <span className="block text-[13px] font-semibold text-[#1d1d1f]">
-                Regional Language PDF (Hindi / Gujarati...)
-              </span>
-              <span className="block text-[11.5px] text-[#6e6e73]">
-                Enable crisp Indian script text rendering inside downloaded PDFs.
-              </span>
-            </span>
-          </label>
-
-          <div className="rounded-[12px] border border-[#ececef] bg-[#fafafc] p-3 space-y-2 sm:col-span-2">
-            <label className="flex items-start gap-2.5 cursor-pointer">
+        <SubSection
+          title="PDF Download, Language & Post-Send Card"
+          hint="Turn on Branded PDF + Menu Code, Regional script rendering & confirmation badge."
+          badge={business.enablePdfSlip ? 'ON' : 'OFF'}
+        >
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            <label className="flex items-start gap-2.5 rounded-[12px] border border-[#ececef] bg-[#fafafc] p-3 cursor-pointer">
               <input
                 type="checkbox"
-                checked={Boolean(business.enableBookingConfirmation)}
+                checked={Boolean(business.enablePdfSlip)}
                 onChange={(e) =>
-                  onChange({
-                    ...business,
-                    enableBookingConfirmation: e.target.checked,
-                  })
+                  onChange({ ...business, enablePdfSlip: e.target.checked })
                 }
                 className="mt-0.5 h-4 w-4 shrink-0 accent-[#0066cc]"
               />
               <span>
                 <span className="block text-[13px] font-semibold text-[#1d1d1f]">
-                  Post-Send Confirmation Card
+                  Branded A4 PDF + Slip Code
                 </span>
                 <span className="block text-[11.5px] text-[#6e6e73]">
-                  Show reference number &amp; callback badge after inquiry send.
+                  Clients download A4 letterhead PDF &amp; send short code on WhatsApp.
                 </span>
               </span>
             </label>
-            {business.enableBookingConfirmation && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pl-6">
-                <input
-                  type="text"
-                  maxLength={80}
-                  placeholder="Response badge (e.g. Replies in 30 mins)"
-                  value={business.responseSlaLabel ?? ''}
-                  onChange={(e) =>
-                    onChange({ ...business, responseSlaLabel: e.target.value })
-                  }
-                  className={inputCls}
-                />
-                <input
-                  type="text"
-                  maxLength={300}
-                  placeholder="Message shown after inquiry sent"
-                  value={business.confirmationNote ?? ''}
-                  onChange={(e) =>
-                    onChange({ ...business, confirmationNote: e.target.value })
-                  }
-                  className={inputCls}
-                />
-              </div>
-            )}
-          </div>
-        </div>
 
-        <div className="border-t border-[#f0f0f0] pt-4">
-          <p className="text-[13px] font-semibold text-[#1d1d1f] mb-3">
-            A4 Letterhead Styling, Phones, Address, QR &amp; Social Handles
-          </p>
+            <label className="flex items-start gap-2.5 rounded-[12px] border border-[#ececef] bg-[#fafafc] p-3 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={Boolean(business.enableHindiPdf)}
+                onChange={(e) =>
+                  onChange({ ...business, enableHindiPdf: e.target.checked })
+                }
+                className="mt-0.5 h-4 w-4 shrink-0 accent-[#0066cc]"
+              />
+              <span>
+                <span className="block text-[13px] font-semibold text-[#1d1d1f]">
+                  Regional Language PDF (Hindi / Gujarati...)
+                </span>
+                <span className="block text-[11.5px] text-[#6e6e73]">
+                  Enable crisp Indian script text rendering inside downloaded PDFs.
+                </span>
+              </span>
+            </label>
+
+            <div className="rounded-[12px] border border-[#ececef] bg-[#fafafc] p-3 space-y-2 sm:col-span-2">
+              <label className="flex items-start gap-2.5 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={Boolean(business.enableBookingConfirmation)}
+                  onChange={(e) =>
+                    onChange({
+                      ...business,
+                      enableBookingConfirmation: e.target.checked,
+                    })
+                  }
+                  className="mt-0.5 h-4 w-4 shrink-0 accent-[#0066cc]"
+                />
+                <span>
+                  <span className="block text-[13px] font-semibold text-[#1d1d1f]">
+                    Post-Send Confirmation Card
+                  </span>
+                  <span className="block text-[11.5px] text-[#6e6e73]">
+                    Show reference number &amp; callback badge after inquiry send.
+                  </span>
+                </span>
+              </label>
+              {business.enableBookingConfirmation && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pl-6">
+                  <input
+                    type="text"
+                    maxLength={80}
+                    placeholder="Response badge (e.g. Replies in 30 mins)"
+                    value={business.responseSlaLabel ?? ''}
+                    onChange={(e) =>
+                      onChange({ ...business, responseSlaLabel: e.target.value })
+                    }
+                    className={inputCls}
+                  />
+                  <input
+                    type="text"
+                    maxLength={300}
+                    placeholder="Message shown after inquiry sent"
+                    value={business.confirmationNote ?? ''}
+                    onChange={(e) =>
+                      onChange({ ...business, confirmationNote: e.target.value })
+                    }
+                    className={inputCls}
+                  />
+                </div>
+              )}
+            </div>
+          </div>
+        </SubSection>
+
+        <SubSection
+          title="Letterhead Styling, Phones, Address, Live QR & Watermark"
+          hint="Customize brand color, serif/sans font, phones, office address, scannable QR code & social handles."
+          badge={business.pdfLetterhead?.showQrCode === false ? 'Custom' : 'QR ON'}
+        >
           <PdfLetterheadEditor business={business} onChange={onChange} embedded />
-        </div>
+        </SubSection>
       </ChapterCard>
 
       {/* 4. CUSTOMER INFO FORM & SHOW / HIDE SECTIONS */}
@@ -961,19 +1037,28 @@ export function AdminCustomizeFlow({
         open={openChapter === 'form'}
         onToggle={() => toggleChapter('form')}
       >
-        <CustomInfoFieldsEditor
-          formConfig={business.customerFormConfig}
-          legacyCustomFields={business.customInfoFields}
-          onChange={(nextFormConfig, nextLegacyCustomFields) =>
-            onChange({
-              ...business,
-              customerFormConfig: nextFormConfig,
-              customInfoFields: nextLegacyCustomFields,
-            })
-          }
-        />
+        <SubSection
+          title="Customer Information Form Builder"
+          hint="Control field order, required toggles, dropdowns & default expand/collapse."
+          badge={`${formFieldCount} on`}
+        >
+          <CustomInfoFieldsEditor
+            formConfig={business.customerFormConfig}
+            legacyCustomFields={business.customInfoFields}
+            onChange={(nextFormConfig, nextLegacyCustomFields) =>
+              onChange({
+                ...business,
+                customerFormConfig: nextFormConfig,
+                customInfoFields: nextLegacyCustomFields,
+              })
+            }
+          />
+        </SubSection>
 
-        <div className="border-t border-[#f0f0f0] pt-4">
+        <SubSection
+          title="Page Visibility & Layout Presets"
+          hint="Quick presets or turn Header, Guest Count, Packages, Search & Bottom Bar on/off."
+        >
           <SectionCustomizerCard
             embedded
             hideHeaderEditors
@@ -987,7 +1072,7 @@ export function AdminCustomizeFlow({
               displayPhone: business.displayPhone,
             }}
           />
-        </div>
+        </SubSection>
       </ChapterCard>
 
       {/* 5. TRUST PROOF, BOOKING TERMS, ADVANCE UPI & /manage ACCESS */}
@@ -999,8 +1084,11 @@ export function AdminCustomizeFlow({
         open={openChapter === 'trust'}
         onToggle={() => toggleChapter('trust')}
       >
-        {/* Trust Proof */}
-        <div className="rounded-[12px] border border-[#e5e5ea] bg-[#fafafc] p-3.5 space-y-3">
+        <SubSection
+          title="Trust Proof: Maps, Reel, Stats & Reviews"
+          hint="Add Google Maps link, reel video, experience badges & client reviews."
+          badge={business.enableTrustProof ? 'ON' : undefined}
+        >
           <label className="flex items-center gap-2 cursor-pointer">
             <input
               type="checkbox"
@@ -1011,7 +1099,7 @@ export function AdminCustomizeFlow({
               className="h-4 w-4 accent-[#0066cc]"
             />
             <span className="text-[13px] font-semibold text-[#1d1d1f]">
-              Trust Proof: Google Maps, Setup Reel, Stats &amp; Reviews
+              Show Trust Proof Block
             </span>
           </label>
           {business.enableTrustProof && (
@@ -1193,129 +1281,132 @@ export function AdminCustomizeFlow({
               </div>
             </div>
           )}
-        </div>
+        </SubSection>
 
-        {/* Booking Terms */}
-        <div className="rounded-[12px] border border-[#e5e5ea] bg-[#fafafc] p-3.5 space-y-2.5">
-          <label className="flex items-center gap-2 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={Boolean(business.showBookingTerms)}
-              onChange={(e) =>
-                onChange({ ...business, showBookingTerms: e.target.checked })
-              }
-              className="h-4 w-4 accent-[#0066cc]"
-            />
-            <span className="text-[13px] font-semibold text-[#1d1d1f]">
-              Booking Terms Banner (Included vs Extra)
-            </span>
-          </label>
-          {business.showBookingTerms && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              <input
-                type="text"
-                maxLength={240}
-                placeholder="Included (e.g. Installation, Waiters, Mineral Water)"
-                value={business.bookingTerms?.included ?? ''}
-                onChange={(e) =>
-                  onChange({
-                    ...business,
-                    bookingTerms: {
-                      ...(business.bookingTerms ?? {}),
-                      included: e.target.value,
-                    },
-                  })
-                }
-                className={inputCls}
-              />
-              <input
-                type="text"
-                maxLength={240}
-                placeholder="Extra (e.g. Diesel, Outstation transport, Gas)"
-                value={business.bookingTerms?.excluded ?? ''}
-                onChange={(e) =>
-                  onChange({
-                    ...business,
-                    bookingTerms: {
-                      ...(business.bookingTerms ?? {}),
-                      excluded: e.target.value,
-                    },
-                  })
-                }
-                className={inputCls}
-              />
+        <SubSection
+          title="Booking Terms & Advance Token UPI"
+          hint="Show Included vs Extra banner and optional Advance Token UPI QR after submit."
+          badge={
+            business.showBookingTerms || business.enableAdvanceUpi ? 'Set' : undefined
+          }
+        >
+          <div className="space-y-3">
+            <div className="rounded-[12px] border border-[#e5e5ea] bg-[#fafafc] p-3 space-y-2">
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={Boolean(business.showBookingTerms)}
+                  onChange={(e) =>
+                    onChange({ ...business, showBookingTerms: e.target.checked })
+                  }
+                  className="h-4 w-4 accent-[#0066cc]"
+                />
+                <span className="text-[13px] font-semibold text-[#1d1d1f]">
+                  Booking Terms Banner (Included vs Extra)
+                </span>
+              </label>
+              {business.showBookingTerms && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <input
+                    type="text"
+                    maxLength={240}
+                    placeholder="Included (e.g. Installation, Waiters, Mineral Water)"
+                    value={business.bookingTerms?.included ?? ''}
+                    onChange={(e) =>
+                      onChange({
+                        ...business,
+                        bookingTerms: {
+                          ...(business.bookingTerms ?? {}),
+                          included: e.target.value,
+                        },
+                      })
+                    }
+                    className={inputCls}
+                  />
+                  <input
+                    type="text"
+                    maxLength={240}
+                    placeholder="Extra (e.g. Diesel, Outstation transport, Gas)"
+                    value={business.bookingTerms?.excluded ?? ''}
+                    onChange={(e) =>
+                      onChange({
+                        ...business,
+                        bookingTerms: {
+                          ...(business.bookingTerms ?? {}),
+                          excluded: e.target.value,
+                        },
+                      })
+                    }
+                    className={inputCls}
+                  />
+                </div>
+              )}
             </div>
-          )}
-        </div>
 
-        {/* Advance UPI Token */}
-        <div className="rounded-[12px] border border-[#e5e5ea] bg-[#fafafc] p-3.5 space-y-2.5">
-          <label className="flex items-center gap-2 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={Boolean(business.enableAdvanceUpi)}
-              onChange={(e) =>
-                onChange({ ...business, enableAdvanceUpi: e.target.checked })
-              }
-              className="h-4 w-4 accent-[#0066cc]"
-            />
-            <span className="text-[13px] font-semibold text-[#1d1d1f]">
-              Advance Token UPI / QR After Submit
-            </span>
-          </label>
-          {business.enableAdvanceUpi && (
-            <div className="space-y-2.5 pt-1">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <div className="rounded-[12px] border border-[#e5e5ea] bg-[#fafafc] p-3 space-y-2">
+              <label className="flex items-center gap-2 cursor-pointer">
                 <input
-                  type="text"
-                  maxLength={100}
-                  placeholder="UPI ID"
-                  value={business.upiId ?? ''}
+                  type="checkbox"
+                  checked={Boolean(business.enableAdvanceUpi)}
                   onChange={(e) =>
-                    onChange({ ...business, upiId: e.target.value })
+                    onChange({ ...business, enableAdvanceUpi: e.target.checked })
                   }
-                  className={inputCls}
+                  className="h-4 w-4 accent-[#0066cc]"
                 />
-                <input
-                  type="text"
-                  maxLength={80}
-                  placeholder="Payee Name"
-                  value={business.upiPayeeName ?? ''}
-                  onChange={(e) =>
-                    onChange({ ...business, upiPayeeName: e.target.value })
-                  }
-                  className={inputCls}
-                />
-                <input
-                  type="text"
-                  maxLength={80}
-                  placeholder="Token label (e.g. Token ₹5,000)"
-                  value={business.upiTokenLabel ?? ''}
-                  onChange={(e) =>
-                    onChange({ ...business, upiTokenLabel: e.target.value })
-                  }
-                  className={inputCls}
-                />
-              </div>
-              <UnifiedImageInput
-                label="UPI QR Code Image (optional)"
-                value={business.upiQrUrl ?? ''}
-                onChange={(url) => onChange({ ...business, upiQrUrl: url })}
-              />
+                <span className="text-[13px] font-semibold text-[#1d1d1f]">
+                  Advance Token UPI / QR After Submit
+                </span>
+              </label>
+              {business.enableAdvanceUpi && (
+                <div className="space-y-2.5 pt-1">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <input
+                      type="text"
+                      maxLength={100}
+                      placeholder="UPI ID"
+                      value={business.upiId ?? ''}
+                      onChange={(e) =>
+                        onChange({ ...business, upiId: e.target.value })
+                      }
+                      className={inputCls}
+                    />
+                    <input
+                      type="text"
+                      maxLength={80}
+                      placeholder="Payee Name"
+                      value={business.upiPayeeName ?? ''}
+                      onChange={(e) =>
+                        onChange({ ...business, upiPayeeName: e.target.value })
+                      }
+                      className={inputCls}
+                    />
+                    <input
+                      type="text"
+                      maxLength={80}
+                      placeholder="Token label (e.g. Token ₹5,000)"
+                      value={business.upiTokenLabel ?? ''}
+                      onChange={(e) =>
+                        onChange({ ...business, upiTokenLabel: e.target.value })
+                      }
+                      className={inputCls}
+                    />
+                  </div>
+                  <UnifiedImageInput
+                    label="UPI QR Code Image (optional)"
+                    value={business.upiQrUrl ?? ''}
+                    onChange={(url) => onChange({ ...business, upiQrUrl: url })}
+                  />
+                </div>
+              )}
             </div>
-          )}
-        </div>
-
-        {/* Client /manage Access Control */}
-        <div className="space-y-2.5 border-t border-[#f0f0f0] pt-4">
-          <div>
-            <p className="text-[13px] font-semibold text-[#1d1d1f]">
-              Client /manage Access Control ({permCount} allowed)
-            </p>
-            <p className="text-[11.5px] text-[#6e6e73]">
-              Choose what the business owner can edit on their own /manage link.
-            </p>
           </div>
+        </SubSection>
+
+        <SubSection
+          title="Client /manage Access Control"
+          hint="Choose which features the client owner can edit at /:slug/manage."
+          badge={`${permCount} allowed`}
+        >
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
             {(
               [
@@ -1363,7 +1454,7 @@ export function AdminCustomizeFlow({
               );
             })}
           </div>
-        </div>
+        </SubSection>
       </ChapterCard>
     </div>
   );

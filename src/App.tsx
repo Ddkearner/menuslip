@@ -268,9 +268,12 @@ export default function App() {
 
   const handleNavigateToCustomerSlip = (slug: string) => {
     const targetPath = `/${slug}`;
-    window.history.pushState(null, '', targetPath);
-    setRoute(parseRoute(targetPath, ''));
-    window.scrollTo({ top: 0, behavior: 'auto' });
+    const win = window.open(targetPath, '_blank', 'noopener,noreferrer');
+    if (!win) {
+      window.history.pushState(null, '', targetPath);
+      setRoute(parseRoute(targetPath, ''));
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    }
   };
 
   const handleNavigateHome = () => {
