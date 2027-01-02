@@ -689,10 +689,10 @@ export function AdminCustomizeStudio({
   };
 
   return (
-    <section className="py-4 px-3 sm:px-5">
-      <div className="mx-auto max-w-[1440px] grid grid-cols-1 gap-4 lg:grid-cols-[330px_minmax(0,400px)_minmax(0,1fr)] items-start">
-        {/* LEFT COLUMN: Off Features & Collapsed Settings */}
-        <aside className="space-y-3">
+    <section className="py-3 px-3 sm:px-5">
+      <div className="mx-auto max-w-[1440px] grid grid-cols-1 gap-4 lg:h-[calc(100vh-124px)] lg:grid-cols-[340px_minmax(0,400px)_minmax(0,1fr)] lg:overflow-hidden items-start">
+        {/* LEFT COLUMN: Layout/Theme/Form at Top + Off Features Below */}
+        <aside className="space-y-3 lg:h-full lg:overflow-y-auto lg:pr-1 pb-6">
           {/* Business Type (ICP) */}
           <div className="rounded-[16px] border border-[#e0e0e0] bg-white p-4 space-y-2.5">
             <p className="text-[12px] font-semibold uppercase tracking-wide text-[#6e6e73]">
@@ -739,94 +739,7 @@ export function AdminCustomizeStudio({
             </div>
           </div>
 
-          {/* OFF Features (Available to Turn On) */}
-          <div className="rounded-[16px] border border-[#e0e0e0] bg-white p-4 space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <p className="text-[12px] font-semibold uppercase tracking-wide text-[#6e6e73]">
-                Off Features ({offFeatures.length})
-              </p>
-              <span className="text-[11px] text-[#86868b]">Click + to turn on</span>
-            </div>
-
-            {primaryOff.length === 0 ? (
-              <p className="rounded-[10px] bg-[#f5f5f7] px-3 py-2 text-[12px] text-[#6e6e73]">
-                All primary features are active on the right.
-              </p>
-            ) : (
-              <div className="space-y-1.5">
-                {primaryOff.map((f) => (
-                  <div
-                    key={f.id}
-                    className="flex items-center justify-between gap-2 rounded-[10px] border border-[#ececef] bg-[#fafafc] px-3 py-2"
-                  >
-                    <div className="min-w-0">
-                      <p className="truncate text-[12.5px] font-semibold text-[#1d1d1f]">
-                        {f.title}
-                      </p>
-                      <p className="line-clamp-1 text-[11px] text-[#6e6e73]">{f.desc}</p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => onChange(f.toggle(business, true))}
-                      className="sa-press inline-flex h-[28px] shrink-0 items-center gap-1 rounded-full bg-[#0066cc] px-2.5 text-[11.5px] font-medium text-white cursor-pointer"
-                    >
-                      <Plus className="h-3 w-3" />
-                      <span>On</span>
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {/* Collapsed Other-ICP Features (never deleted, just folded!) */}
-            {otherIcpOff.length > 0 && (
-              <div className="border-t border-[#ececef] pt-2">
-                <button
-                  type="button"
-                  onClick={() => setShowOtherIcpOff((v) => !v)}
-                  className="flex w-full items-center justify-between rounded-[8px] px-2 py-1.5 text-[12px] font-medium text-[#555559] hover:bg-[#f5f5f7] cursor-pointer"
-                >
-                  <span>
-                    {isTent
-                      ? `Catering Features (${otherIcpOff.length} collapsed)`
-                      : `Tent & Decor Features (${otherIcpOff.length} collapsed)`}
-                  </span>
-                  <ChevronDown
-                    className={`h-3.5 w-3.5 transition-transform ${
-                      showOtherIcpOff ? 'rotate-180' : ''
-                    }`}
-                  />
-                </button>
-                {showOtherIcpOff && (
-                  <div className="mt-1.5 space-y-1.5">
-                    {otherIcpOff.map((f) => (
-                      <div
-                        key={f.id}
-                        className="flex items-center justify-between gap-2 rounded-[10px] border border-[#ececef] bg-[#fafafc] px-3 py-2"
-                      >
-                        <div className="min-w-0">
-                          <p className="truncate text-[12.5px] font-semibold text-[#1d1d1f]">
-                            {f.title}
-                          </p>
-                          <p className="line-clamp-1 text-[11px] text-[#6e6e73]">{f.desc}</p>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => onChange(f.toggle(business, true))}
-                          className="sa-press inline-flex h-[28px] shrink-0 items-center gap-1 rounded-full border border-[#d2d2d7] bg-white px-2.5 text-[11.5px] font-medium text-[#1d1d1f] cursor-pointer"
-                        >
-                          <Plus className="h-3 w-3" />
-                          <span>On</span>
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-
-          {/* Collapsed Appearance, Sections, Form & Permissions Drawers */}
+          {/* Layout, Theme, Form & Permissions (Pinned Near Top!) */}
           <div className="rounded-[16px] border border-[#e0e0e0] bg-white p-3 space-y-1.5">
             <p className="px-1 text-[11.5px] font-semibold uppercase tracking-wide text-[#6e6e73]">
               Layout, Theme &amp; Access
@@ -1024,15 +937,102 @@ export function AdminCustomizeStudio({
               );
             })}
           </div>
+
+          {/* OFF Features (Available to Turn On) */}
+          <div className="rounded-[16px] border border-[#e0e0e0] bg-white p-4 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-[12px] font-semibold uppercase tracking-wide text-[#6e6e73]">
+                Off Features ({offFeatures.length})
+              </p>
+              <span className="text-[11px] text-[#86868b]">Click + to turn on</span>
+            </div>
+
+            {primaryOff.length === 0 ? (
+              <p className="rounded-[10px] bg-[#f5f5f7] px-3 py-2 text-[12px] text-[#6e6e73]">
+                All primary features are active on the right.
+              </p>
+            ) : (
+              <div className="space-y-1.5">
+                {primaryOff.map((f) => (
+                  <div
+                    key={f.id}
+                    className="flex items-center justify-between gap-2 rounded-[10px] border border-[#ececef] bg-[#fafafc] px-3 py-2"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate text-[12.5px] font-semibold text-[#1d1d1f]">
+                        {f.title}
+                      </p>
+                      <p className="line-clamp-1 text-[11px] text-[#6e6e73]">{f.desc}</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onChange(f.toggle(business, true))}
+                      className="sa-press inline-flex h-[28px] shrink-0 items-center gap-1 rounded-full bg-[#0066cc] px-2.5 text-[11.5px] font-medium text-white cursor-pointer"
+                    >
+                      <Plus className="h-3 w-3" />
+                      <span>On</span>
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* Collapsed Other-ICP Features (never deleted, just folded!) */}
+            {otherIcpOff.length > 0 && (
+              <div className="border-t border-[#ececef] pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowOtherIcpOff((v) => !v)}
+                  className="flex w-full items-center justify-between rounded-[8px] px-2 py-1.5 text-[12px] font-medium text-[#555559] hover:bg-[#f5f5f7] cursor-pointer"
+                >
+                  <span>
+                    {isTent
+                      ? `Catering Features (${otherIcpOff.length} collapsed)`
+                      : `Tent & Decor Features (${otherIcpOff.length} collapsed)`}
+                  </span>
+                  <ChevronDown
+                    className={`h-3.5 w-3.5 transition-transform ${
+                      showOtherIcpOff ? 'rotate-180' : ''
+                    }`}
+                  />
+                </button>
+                {showOtherIcpOff && (
+                  <div className="mt-1.5 space-y-1.5">
+                    {otherIcpOff.map((f) => (
+                      <div
+                        key={f.id}
+                        className="flex items-center justify-between gap-2 rounded-[10px] border border-[#ececef] bg-[#fafafc] px-3 py-2"
+                      >
+                        <div className="min-w-0">
+                          <p className="truncate text-[12.5px] font-semibold text-[#1d1d1f]">
+                            {f.title}
+                          </p>
+                          <p className="line-clamp-1 text-[11px] text-[#6e6e73]">{f.desc}</p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => onChange(f.toggle(business, true))}
+                          className="sa-press inline-flex h-[28px] shrink-0 items-center gap-1 rounded-full border border-[#d2d2d7] bg-white px-2.5 text-[11.5px] font-medium text-[#1d1d1f] cursor-pointer"
+                        >
+                          <Plus className="h-3 w-3" />
+                          <span>On</span>
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
         </aside>
 
-        {/* CENTER COLUMN: Live Phone Preview */}
-        <div className="lg:sticky lg:top-[116px] flex flex-col items-center">
-          <div className="mb-2 flex items-center gap-2 text-[11.5px] font-medium text-[#6e6e73]">
+        {/* CENTER COLUMN: Live Phone Preview (Fixed in Viewport, Independent Scroll) */}
+        <div className="lg:h-full flex flex-col items-center justify-start">
+          <div className="mb-1.5 flex items-center gap-2 text-[11.5px] font-medium text-[#6e6e73] shrink-0">
             <span className="h-2 w-2 rounded-full bg-[#167c3b]" />
             <span>Live Customer Phone Preview</span>
           </div>
-          <div className="w-full max-w-[390px] rounded-[28px] border-[6px] border-[#1d1d1f] bg-[#f5f5f7] shadow-lg overflow-hidden max-h-[78vh] overflow-y-auto">
+          <div className="w-full max-w-[390px] flex-1 min-h-0 rounded-[28px] border-[6px] border-[#1d1d1f] bg-[#f5f5f7] shadow-lg overflow-y-auto">
             <LiveSlipCanvas
               business={business}
               editMode={false}
@@ -1043,8 +1043,8 @@ export function AdminCustomizeStudio({
           </div>
         </div>
 
-        {/* RIGHT COLUMN: Enabled / Working Now Features */}
-        <aside className="space-y-3">
+        {/* RIGHT COLUMN: Enabled / Working Now Features (Independent Scroll) */}
+        <aside className="space-y-3 lg:h-full lg:overflow-y-auto lg:pl-1 pb-6">
           <div className="rounded-[16px] border border-[#e0e0e0] bg-white p-4 space-y-2.5">
             <div className="flex items-center justify-between gap-2">
               <p className="text-[12px] font-semibold uppercase tracking-wide text-[#167c3b]">
