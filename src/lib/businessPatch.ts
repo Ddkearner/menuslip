@@ -154,6 +154,7 @@ export function applyBusinessPatch(
   setBool('allowSplitDietGuests', 'allowSplitDietGuests');
   setBool('allowMultiSession', 'allowMultiSession');
   setBool('enableMultiFunctionMenus', 'enableMultiFunctionMenus');
+  setBool('enableLinearWeddingFlow', 'enableLinearWeddingFlow');
   setBool('allowMultiPackageSelect', 'allowMultiPackageSelect');
   setBool('enablePdfSlip', 'enablePdfSlip');
   setBool('enableHindiPdf', 'enableHindiPdf');

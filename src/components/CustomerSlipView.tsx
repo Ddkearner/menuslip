@@ -3,6 +3,7 @@ import { Check, FileDown, Pencil, X } from 'lucide-react';
 import { AddOnSelector } from './AddOnSelector';
 import { BulkItemSelector } from './BulkItemSelector';
 import { DishSelector } from './DishSelector';
+import { LinearWeddingFlow } from './LinearWeddingFlow';
 import { PackageSelector } from './PackageSelector';
 import { ReceiptDrawer } from './ReceiptDrawer';
 import { SlipHeaderAndEvent } from './SlipHeaderAndEvent';
@@ -284,6 +285,38 @@ export function CustomerSlipView({
     [effectiveConfig.slipSections]
   );
 
+  const isLinearFlow = Boolean(effectiveConfig.enableLinearWeddingFlow);
+
+  const effectiveLinearDays = useMemo(() => {
+    if (Array.isArray(selection.linearDays) && selection.linearDays.length > 0) {
+      return selection.linearDays;
+    }
+    const prefix = effectiveConfig.slipLanguage === 'hi' ? 'दिन 1' : 'Day 1';
+    return [
+      {
+        id: 'day-1',
+        label: prefix,
+        date: selection.context.eventDate || '',
+        meals: {},
+      },
+    ];
+  }, [selection.linearDays, selection.context.eventDate, effectiveConfig.slipLanguage]);
+
+  const handleChangeLinearDays = (nextDays: NonNullable<SelectionState['linearDays']>) => {
+    setSelection((prev) => ({
+      ...prev,
+      linearDays: nextDays,
+    }));
+  };
+
+  const headerSections = useMemo(
+    () =>
+      isLinearFlow
+        ? { ...sections, showGuestCount: false, showOrderModeTabs: false }
+        : sections,
+    [isLinearFlow, sections]
+  );
+
   const effectiveSelection = useMemo<SelectionState>(() => {
     const defaultDiet = getDefaultDietForConfig(effectiveConfig);
     const hasBulkItems = (effectiveConfig.bulkItems?.length ?? 0) > 0;
@@ -344,8 +377,9 @@ export function CustomerSlipView({
       context: nextContext,
       selectedAddOnIds: sections.showAddOns ? selection.selectedAddOnIds : [],
       unitAddOnQuantities: sections.showAddOns ? selection.unitAddOnQuantities : {},
+      ...(isLinearFlow ? { linearDays: effectiveLinearDays } : {}),
     };
-  }, [effectiveConfig, selection, sections]);
+  }, [effectiveConfig, selection, sections, isLinearFlow, effectiveLinearDays]);
 
   const activePackage = useMemo(
     () =>
@@ -1054,7 +1088,7 @@ export function CustomerSlipView({
             context={effectiveSelection.context}
             orderMode={currentOrderMode}
             estimate={estimate}
-            sections={sections}
+            sections={headerSections}
             onUpdateContext={handleUpdateContext}
             onChangeOrderMode={handleChangeOrderMode}
             onOpenPhotos={handleOpenPhotosPage}
@@ -1075,8 +1109,8 @@ export function CustomerSlipView({
           </div>
         )}
 
-        {/* Multi-Function Separate Menu Planner Tabs (opt-in) */}
-        {effectiveConfig.enableMultiFunctionMenus && (() => {
+        {/* Multi-Function Separate Menu Planner Tabs (opt-in · hidden in Linear Wedding Scroll mode) */}
+        {effectiveConfig.enableMultiFunctionMenus && !isLinearFlow && (() => {
           const presetLabels = Array.isArray(effectiveConfig.presetFunctionLabels)
             ? effectiveConfig.presetFunctionLabels.map((s) => s.trim()).filter(Boolean).slice(0, 20)
             : [];
@@ -1254,13 +1288,21 @@ export function CustomerSlipView({
         })()}
 
         <main className={!showAnyTopSection ? 'pt-3.5' : undefined}>
-          {bulkModeActive ? (
+          {isLinearFlow ? (
+            <LinearWeddingFlow
+              config={effectiveConfig}
+              days={effectiveLinearDays}
+              contextDiet={effectiveSelection.context.diet}
+              sections={sections}
+              onChangeDays={handleChangeLinearDays}
+            />
+          ) : bulkModeActive ? (
             <BulkItemSelector
               config={effectiveConfig}
               contextDiet={effectiveSelection.context.diet}
               bulkQuantities={effectiveSelection.bulkQuantities ?? {}}
               customFieldValues={effectiveSelection.context.customFieldValues}
-              sections={sections}
+              sections={headerSections}
               onChangeBulkQuantity={handleChangeBulkQuantity}
               onChangeItemInput={(itemId, nextVal) =>
                 handleUpdateContext({
@@ -1293,7 +1335,7 @@ export function CustomerSlipView({
                   selectedDishIds={effectiveSelection.selectedDishIds}
                   customCategoryDishes={effectiveSelection.context.customCategoryDishes}
                   estimate={estimate}
-                  sections={sections}
+                  sections={headerSections}
                   onToggleDish={handleToggleDish}
                   onChangeCustomCategoryDishes={(categoryKey, nextItems) => {
                     setSelection((prev) => {

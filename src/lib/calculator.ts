@@ -11,6 +11,45 @@ import type {
 } from '../types/menuslip';
 import { isDishAllowedInPackage, isUnlimitedSlotLimit } from './slipSections';
 
+export function buildFunctionsFromLinearDays(
+  config: CatererConfig,
+  selection: SelectionState
+): FunctionPlanTab[] {
+  const days = selection.linearDays ?? [];
+  const packages = config.packages ?? [];
+  const out: FunctionPlanTab[] = [];
+  let attachedAddOns = false;
+
+  for (const day of days) {
+    for (const pkg of packages) {
+      const meal = day.meals?.[pkg.id];
+      if (!meal) continue;
+      const customCats = meal.customCategoryDishes ?? {};
+      const hasCustom = Object.values(customCats).some(
+        (arr) => Array.isArray(arr) && arr.length > 0
+      );
+      if (meal.selectedDishIds.length === 0 && !hasCustom) continue;
+
+      const labelPrefix = day.label?.trim() || 'Day 1';
+      out.push({
+        id: `${day.id}::${pkg.id}`,
+        label: `${labelPrefix} · ${pkg.name}`,
+        date: day.date || '',
+        guestCount: Math.max(1, meal.guestCount || pkg.minGuests || config.defaultGuestCount || 50),
+        diet: selection.context.diet,
+        packageId: pkg.id,
+        selectedPackageIds: [pkg.id],
+        orderMode: 'packages',
+        selectedDishIds: meal.selectedDishIds,
+        selectedAddOnIds: attachedAddOns ? [] : selection.selectedAddOnIds,
+        ...(hasCustom ? { customCategoryDishes: customCats } : {}),
+      });
+      attachedAddOns = true;
+    }
+  }
+  return out;
+}
+
 export function resolveSelectedPackages(
   config: CatererConfig,
   selection: Pick<SelectionState, 'packageId' | 'selectedPackageIds'>
@@ -522,18 +561,24 @@ export function computeMultiFunctionGrandTotal(
   grandRangeLow: number;
   grandRangeHigh: number;
 } {
-  const fns = config.enableMultiFunctionMenus ? selection.functions ?? [] : [];
+  const fns = config.enableLinearWeddingFlow
+    ? buildFunctionsFromLinearDays(config, selection)
+    : config.enableMultiFunctionMenus
+      ? selection.functions ?? []
+      : [];
   if (fns.length === 0) {
     const single = calculateEstimate(config, selection);
     return {
       entries: [],
-      activeFunctionCount: 1,
+      activeFunctionCount: config.enableLinearWeddingFlow ? 0 : 1,
       grandExactTotal: single.exactTotal,
       grandRangeLow: single.rangeLow,
       grandRangeHigh: single.rangeHigh,
     };
   }
-  const activeId = selection.activeFunctionId ?? fns[0].id;
+  const activeId = config.enableLinearWeddingFlow
+    ? '__linear__'
+    : selection.activeFunctionId ?? fns[0].id;
   const entries = fns.map((fn) => {
     const mergedSelection: SelectionState =
       fn.id === activeId

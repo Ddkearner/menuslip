@@ -3,6 +3,7 @@ import type {
   DietPreference,
   EventSession,
   FunctionPlanTab,
+  LinearDayPlan,
   MealSlot,
   OrderMode,
   SelectionState,
@@ -38,6 +39,7 @@ interface EncodedCompactState {
   cfv?: Record<string, string>; // customFieldValues
   fn?: FunctionPlanTab[]; // multi-function planner tabs
   afn?: string; // activeFunctionId
+  ld?: LinearDayPlan[]; // linear wedding day-by-day plans
 }
 
 function normalizeMealSlot(raw: unknown): MealSlot {
@@ -369,6 +371,9 @@ function decodeTokenToSelection(
           : {},
       ...(functions ? { functions } : {}),
       ...(typeof parsed.afn === 'string' && parsed.afn ? { activeFunctionId: parsed.afn } : {}),
+      ...(Array.isArray(parsed.ld) && parsed.ld.length > 0
+        ? { linearDays: parsed.ld.slice(0, 10) }
+        : {}),
     };
   } catch {
     return null;
@@ -425,6 +430,9 @@ export function encodeSelectionToken(selection: SelectionState): string {
   }
   if (selection.activeFunctionId) {
     payload.afn = selection.activeFunctionId;
+  }
+  if (selection.linearDays && selection.linearDays.length > 0) {
+    payload.ld = selection.linearDays.slice(0, 10);
   }
 
   return toBase64Url(JSON.stringify(payload));

@@ -25,19 +25,41 @@ export function StickySlipBar({
   sections: sectionsProp,
   onOpenReceipt,
 }: StickySlipBarProps) {
-  const hasMultiFn = Boolean(multiFunctionSummary && multiFunctionSummary.entries.length > 1);
+  const isLinearFlow = Boolean(config.enableLinearWeddingFlow);
+  const hasMultiFn = Boolean(
+    multiFunctionSummary &&
+      (isLinearFlow
+        ? multiFunctionSummary.entries.length >= 1
+        : multiFunctionSummary.entries.length > 1)
+  );
   const effExactTotal = hasMultiFn ? multiFunctionSummary!.grandExactTotal : estimate.exactTotal;
   const effRangeLow = hasMultiFn ? multiFunctionSummary!.grandRangeLow : estimate.rangeLow;
   const effRangeHigh = hasMultiFn ? multiFunctionSummary!.grandRangeHigh : estimate.rangeHigh;
   const sections = sectionsProp ?? resolveSlipSections(config.slipSections);
   const strings = getSlipStrings(config.slipLanguage);
-  const dishProgress = estimate.bulkOrderMode
-    ? `${estimate.totalBulkCount ?? 0} ${
-        (estimate.totalBulkCount ?? 0) === 1 ? strings.itemSingular : strings.itemsUnit
+  const linearTotalDishes = isLinearFlow
+    ? (multiFunctionSummary?.entries ?? []).reduce(
+        (sum, e) => sum + e.estimate.totalSelectedDishes,
+        0
+      )
+    : 0;
+  const dishProgress = isLinearFlow
+    ? `${linearTotalDishes} ${
+        linearTotalDishes === 1 ? strings.itemSingular : strings.itemsUnit
+      }${
+        (multiFunctionSummary?.activeFunctionCount ?? 0) > 0
+          ? ` · ${multiFunctionSummary!.activeFunctionCount} ${
+              multiFunctionSummary!.activeFunctionCount === 1 ? 'function' : 'functions'
+            }`
+          : ''
       }`
-    : !estimate.hasUnlimitedSlots && estimate.totalAllowedDishes > 0
-      ? `${estimate.totalSelectedDishes}/${estimate.totalAllowedDishes} ${strings.dishesUnit}`
-      : `${estimate.totalSelectedDishes} ${strings.selectedUnit}`;
+    : estimate.bulkOrderMode
+      ? `${estimate.totalBulkCount ?? 0} ${
+          (estimate.totalBulkCount ?? 0) === 1 ? strings.itemSingular : strings.itemsUnit
+        }`
+      : !estimate.hasUnlimitedSlots && estimate.totalAllowedDishes > 0
+        ? `${estimate.totalSelectedDishes}/${estimate.totalAllowedDishes} ${strings.dishesUnit}`
+        : `${estimate.totalSelectedDishes} ${strings.selectedUnit}`;
   const guestLabel =
     estimate.enteredGuests === 1 ? strings.guestSingular : strings.guestsPlural;
   const perGuestEffective =
@@ -66,7 +88,7 @@ export function StickySlipBar({
           >
             <p className="truncate text-[12px] text-[var(--ink-secondary)] tabular-nums">
               {dishProgress}
-              {showGuestMeta &&
+              {showGuestMeta && !isLinearFlow &&
                 (!estimate.bulkOrderMode ? (
                   <>
                     {' '}
@@ -128,11 +150,15 @@ export function StickySlipBar({
 
             {config.operatingMode === 'B' && (
               <p className="mt-0.5 truncate text-[15px] font-semibold text-[var(--ink-primary)]">
-                {estimate.bulkOrderMode
-                  ? config.catalogType === 'bulk'
-                    ? strings.directMenuTab
-                    : strings.bulkBoxesTab
-                  : activePackage?.name ?? strings.customQuoteLabel}
+                {isLinearFlow
+                  ? hasMultiFn
+                    ? multiFunctionSummary!.entries.map((e) => e.fn.label).join(' · ')
+                    : strings.customQuoteLabel
+                  : estimate.bulkOrderMode
+                    ? config.catalogType === 'bulk'
+                      ? strings.directMenuTab
+                      : strings.bulkBoxesTab
+                    : activePackage?.name ?? strings.customQuoteLabel}
               </p>
             )}
           </button>

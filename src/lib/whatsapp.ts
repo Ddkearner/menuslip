@@ -91,7 +91,7 @@ export function buildStructuredSummary(
   if (selection.context.locality.trim()) {
     detailLines.push(`${isHindi ? 'पता' : 'Location'}: ${selection.context.locality.trim()}`);
   }
-  if (showGuests) {
+  if (showGuests && !config.enableLinearWeddingFlow) {
     if (estimate.isSplitDiet) {
       detailLines.push(
         `${isHindi ? 'मेहमान' : 'Guests'}: ${estimate.enteredGuests} (${estimate.vegGuests ?? 0} ${isHindi ? 'वेज' : 'Veg'} + ${estimate.nonVegGuests ?? 0} ${isHindi ? 'नॉन-वेज' : 'Non-Veg'})${
@@ -168,9 +168,12 @@ export function buildStructuredSummary(
     }
   }
 
-  // 2. Selected items (multi-function OR bulk/direct OR single package)
+  // 2. Selected items (multi-function / linear wedding OR bulk/direct OR single package)
   const multi = computeMultiFunctionGrandTotal(config, selection);
-  if (multi.entries.length > 1) {
+  const useMultiEntries = config.enableLinearWeddingFlow
+    ? multi.entries.length >= 1
+    : multi.entries.length > 1;
+  if (useMultiEntries) {
     for (const { fn, estimate: fnEst, hasItems } of multi.entries) {
       if (!hasItems) continue;
       lines.push('');
@@ -204,14 +207,15 @@ export function buildStructuredSummary(
               ? selection.selectedPackageIds
               : fn.selectedPackageIds ?? selection.selectedPackageIds,
         });
-        if (fnPkgs.length > 0) {
+        if (!config.enableLinearWeddingFlow && fnPkgs.length > 0) {
           lines.push(
             `*${isHindi ? 'पैकेज' : 'Package'}:* ${fnPkgs.map((p) => p.name).join(' + ')}`
           );
         }
         for (const slot of fnEst.slotBreakdowns) {
           const fnCustomMap =
-            (fn.id === (selection.activeFunctionId ?? multi.entries[0]?.fn.id)
+            (fn.id === (selection.activeFunctionId ?? multi.entries[0]?.fn.id) &&
+            !config.enableLinearWeddingFlow
               ? selection.context.customCategoryDishes
               : fn.customCategoryDishes) ?? {};
           const extras = Object.entries(fnCustomMap)

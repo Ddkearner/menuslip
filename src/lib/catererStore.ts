@@ -1167,6 +1167,7 @@ function sanitizeBusinessForFirestore(biz: CatererBusiness) {
       ? { managePermissions: sanitizeManagePermissions(biz.managePermissions) }
       : {}),
     enableMultiFunctionMenus: Boolean(biz.enableMultiFunctionMenus),
+    enableLinearWeddingFlow: Boolean(biz.enableLinearWeddingFlow),
     presetFunctionLabels: Array.isArray(biz.presetFunctionLabels)
       ? biz.presetFunctionLabels
           .filter((s): s is string => typeof s === 'string')
@@ -1237,7 +1238,7 @@ const ALLOWED_CATERER_DOC_KEYS = new Set([
   'addOns', 'catalogType', 'allowSplitDietGuests', 'allowMultiSession', 'enablePdfSlip',
   'isPureVeg', 'dietOptionLabel', 'defaultGuestCount', 'lockMinGuests', 'strictPackageMinGuests', 'packageGuestLockNote',
   'slipLanguage', 'slipSections', 'bulkItems', 'sheetWebhookUrl', 'customInfoFields', 'customerFormConfig', 'managePermissions',
-  'enableMultiFunctionMenus', 'presetFunctionLabels', 'allowMultiPackageSelect', 'allowPerCategoryCustomDishes', 'customDishPackageIds', 'enableTrustProof', 'googleMapsUrl', 'videoReelUrl', 'videoReelLabel', 'trustStats', 'clientReviews',
+  'enableMultiFunctionMenus', 'enableLinearWeddingFlow', 'presetFunctionLabels', 'allowMultiPackageSelect', 'allowPerCategoryCustomDishes', 'customDishPackageIds', 'enableTrustProof', 'googleMapsUrl', 'videoReelUrl', 'videoReelLabel', 'trustStats', 'clientReviews',
   'showPackageInclusionsInline', 'enablePackageCompare', 'enableHindiPdf', 'pdfLetterhead', 'enableEventDaysMultiplier', 'enableThemeSwatches',
   'themeSwatches', 'showBookingTerms', 'bookingTerms', 'enableBookingConfirmation', 'confirmationNote', 'responseSlaLabel',
   'enableAdvanceUpi', 'upiId', 'upiPayeeName', 'upiTokenLabel', 'upiQrUrl',
@@ -1401,6 +1402,7 @@ function normalizeLoadedBusiness(id: string, raw: CatererBusiness): CatererBusin
       ? { managePermissions: sanitizeManagePermissions(raw.managePermissions) }
       : {}),
     enableMultiFunctionMenus: Boolean(raw.enableMultiFunctionMenus),
+    enableLinearWeddingFlow: Boolean(raw.enableLinearWeddingFlow),
     presetFunctionLabels: Array.isArray(raw.presetFunctionLabels)
       ? raw.presetFunctionLabels
           .filter((s): s is string => typeof s === 'string')
@@ -1721,6 +1723,7 @@ function buildEditableMenuFields(
       ? { managePermissions: menuPayload.managePermissions }
       : {}),
     enableMultiFunctionMenus: Boolean(menuPayload.enableMultiFunctionMenus),
+    enableLinearWeddingFlow: Boolean(menuPayload.enableLinearWeddingFlow),
     presetFunctionLabels: menuPayload.presetFunctionLabels ?? [],
     allowMultiPackageSelect: Boolean(menuPayload.allowMultiPackageSelect),
     allowPerCategoryCustomDishes: Boolean(menuPayload.allowPerCategoryCustomDishes),

@@ -81,7 +81,7 @@ service cloud.firestore {
         'addOns', 'catalogType', 'allowSplitDietGuests', 'allowMultiSession', 'enablePdfSlip', 'enableDishImages', 'sectionImages',
         'isPureVeg', 'dietOptionLabel', 'defaultGuestCount', 'lockMinGuests', 'strictPackageMinGuests', 'packageGuestLockNote',
         'slipLanguage', 'slipSections', 'bulkItems', 'sheetWebhookUrl', 'customInfoFields', 'customerFormConfig', 'managePermissions',
-        'enableMultiFunctionMenus', 'presetFunctionLabels', 'allowMultiPackageSelect', 'allowPerCategoryCustomDishes', 'customDishPackageIds', 'enableTrustProof', 'googleMapsUrl', 'videoReelUrl', 'videoReelLabel', 'trustStats', 'clientReviews',
+        'enableMultiFunctionMenus', 'enableLinearWeddingFlow', 'presetFunctionLabels', 'allowMultiPackageSelect', 'allowPerCategoryCustomDishes', 'customDishPackageIds', 'enableTrustProof', 'googleMapsUrl', 'videoReelUrl', 'videoReelLabel', 'trustStats', 'clientReviews',
         'showPackageInclusionsInline', 'enablePackageCompare', 'enableHindiPdf', 'pdfLetterhead', 'enableEventDaysMultiplier', 'enableThemeSwatches',
         'themeSwatches', 'showBookingTerms', 'bookingTerms', 'enableBookingConfirmation', 'confirmationNote', 'responseSlaLabel',
         'enableAdvanceUpi', 'upiId', 'upiPayeeName', 'upiTokenLabel', 'upiQrUrl', 'updatedAt'
@@ -99,7 +99,7 @@ service cloud.firestore {
         'addOns', 'catalogType', 'allowSplitDietGuests', 'allowMultiSession', 'enablePdfSlip', 'enableDishImages', 'sectionImages',
         'isPureVeg', 'dietOptionLabel', 'defaultGuestCount', 'lockMinGuests', 'strictPackageMinGuests', 'packageGuestLockNote',
         'slipLanguage', 'slipSections', 'bulkItems', 'sheetWebhookUrl', 'customInfoFields', 'customerFormConfig', 'managePermissions',
-        'enableMultiFunctionMenus', 'presetFunctionLabels', 'allowMultiPackageSelect', 'allowPerCategoryCustomDishes', 'customDishPackageIds', 'enableTrustProof', 'googleMapsUrl', 'videoReelUrl', 'videoReelLabel', 'trustStats', 'clientReviews',
+        'enableMultiFunctionMenus', 'enableLinearWeddingFlow', 'presetFunctionLabels', 'allowMultiPackageSelect', 'allowPerCategoryCustomDishes', 'customDishPackageIds', 'enableTrustProof', 'googleMapsUrl', 'videoReelUrl', 'videoReelLabel', 'trustStats', 'clientReviews',
         'showPackageInclusionsInline', 'enablePackageCompare', 'enableHindiPdf', 'pdfLetterhead', 'enableEventDaysMultiplier', 'enableThemeSwatches',
         'themeSwatches', 'showBookingTerms', 'bookingTerms', 'enableBookingConfirmation', 'confirmationNote', 'responseSlaLabel',
         'enableAdvanceUpi', 'upiId', 'upiPayeeName', 'upiTokenLabel', 'upiQrUrl', 'ownerId', 'createdAt', 'updatedAt'
@@ -132,6 +132,7 @@ service cloud.firestore {
         (!('customerFormConfig' in data) || data.customerFormConfig is map) &&
         (!('managePermissions' in data) || data.managePermissions is map) &&
         (!('enableMultiFunctionMenus' in data) || data.enableMultiFunctionMenus is bool) &&
+        (!('enableLinearWeddingFlow' in data) || data.enableLinearWeddingFlow is bool) &&
         (!('enableTrustProof' in data) || data.enableTrustProof is bool) &&
         (!('googleMapsUrl' in data) || (data.googleMapsUrl is string && data.googleMapsUrl.size() <= 500)) &&
         (!('videoReelUrl' in data) || (data.videoReelUrl is string && data.videoReelUrl.size() <= 500)) &&

@@ -44,9 +44,16 @@ export function buildSubmissionPayload(
   selection?: SelectionState
 ): MenuSlipSubmission {
   const multi = selection ? computeMultiFunctionGrandTotal(config, selection) : null;
-  const hasMultiFunctions = Boolean(multi && multi.entries.length > 1);
+  const hasMultiFunctions = Boolean(
+    multi &&
+      (config.enableLinearWeddingFlow
+        ? multi.entries.length >= 1
+        : multi.entries.length > 1)
+  );
   const guestsText =
-    config.slipSections?.showGuestCount === false || config.businessType === 'tent-decor'
+    config.enableLinearWeddingFlow ||
+    config.slipSections?.showGuestCount === false ||
+    config.businessType === 'tent-decor'
       ? ''
       : estimate.isSplitDiet
         ? `${estimate.enteredGuests} (${estimate.vegGuests ?? 0} Veg + ${estimate.nonVegGuests ?? 0} Non-Veg)`
@@ -210,7 +217,9 @@ export function buildSubmissionPayload(
         ? ''
         : formatDietLabel(context.diet, false, config.dietOptionLabel),
     packageName:
-      config.slipSections?.showPackages === false || estimate.bulkOrderMode
+      config.enableLinearWeddingFlow ||
+      config.slipSections?.showPackages === false ||
+      estimate.bulkOrderMode
         ? ''
         : activePackage?.name || '',
     estimateText,

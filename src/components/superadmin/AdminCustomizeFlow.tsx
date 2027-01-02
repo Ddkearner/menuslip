@@ -201,6 +201,7 @@ export function AdminCustomizeFlow({
   ].filter(Boolean).length;
 
   const cateringCount = [
+    business.enableLinearWeddingFlow,
     business.enableMultiFunctionMenus,
     business.allowMultiPackageSelect,
     business.strictPackageMinGuests,
@@ -567,6 +568,29 @@ export function AdminCustomizeFlow({
           badge={cateringCount > 0 ? `${cateringCount} on` : undefined}
         >
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            <label className="flex items-start gap-2.5 rounded-[12px] border border-[#0071e3]/35 bg-[#f5f9ff] p-3 cursor-pointer sm:col-span-2">
+              <input
+                type="checkbox"
+                checked={Boolean(business.enableLinearWeddingFlow)}
+                onChange={(e) =>
+                  onChange({
+                    ...business,
+                    enableLinearWeddingFlow: e.target.checked,
+                  })
+                }
+                className="mt-0.5 h-4 w-4 shrink-0 accent-[#0066cc]"
+              />
+              <span>
+                <span className="block text-[13px] font-semibold text-[#1d1d1f]">
+                  Simple Day-by-Day Wedding Scroll Flow (Tier-2 / Tier-3 Mode)
+                </span>
+                <span className="block text-[11.5px] text-[#555559]">
+                  Replaces Multi-Function tabs &amp; Package grid with a diary-style scroll list: Day 1 (Date) → tap Meals (Breakfast, Lunch, Dinner) with per-meal Guests &amp; dishes → + Add Next Day.
+                </span>
+              </span>
+            </label>
+
+            {!business.enableLinearWeddingFlow && (
             <div className="rounded-[12px] border border-[#ececef] bg-[#fafafc] p-3 space-y-2 sm:col-span-2">
               <label className="flex items-start gap-2.5 cursor-pointer">
                 <input
@@ -636,6 +660,7 @@ export function AdminCustomizeFlow({
                 </div>
               )}
             </div>
+            )}
 
             {!business.enableMultiFunctionMenus && (
               <label className="flex items-start gap-2.5 rounded-[12px] border border-[#ececef] bg-[#fafafc] p-3 cursor-pointer">

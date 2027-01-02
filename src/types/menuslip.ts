@@ -305,6 +305,20 @@ export interface FunctionPlanTab {
   customCategoryDishes?: Record<string, string[]>;
 }
 
+export interface LinearDayMealPlan {
+  packageId: string;
+  guestCount: number;
+  selectedDishIds: string[];
+  customCategoryDishes?: Record<string, string[]>;
+}
+
+export interface LinearDayPlan {
+  id: string;
+  label: string;
+  date: string;
+  meals: Record<string, LinearDayMealPlan>;
+}
+
 export interface CatererConfig {
   businessType?: BusinessType;
   brandName: string;
@@ -339,6 +353,7 @@ export interface CatererConfig {
   customerFormConfig?: CustomerFormConfig;
   managePermissions?: ManagePermissions;
   enableMultiFunctionMenus?: boolean;
+  enableLinearWeddingFlow?: boolean;
   presetFunctionLabels?: string[];
   allowMultiPackageSelect?: boolean;
   allowPerCategoryCustomDishes?: boolean;
@@ -497,6 +512,7 @@ export interface SelectionState {
   unitAddOnQuantities: Record<string, number>;
   functions?: FunctionPlanTab[];
   activeFunctionId?: string;
+  linearDays?: LinearDayPlan[];
 }
 
 export interface SlotBreakdown {

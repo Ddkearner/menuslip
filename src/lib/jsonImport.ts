@@ -1187,6 +1187,9 @@ export function parseBusinessJson(
     ...(typeof root.enableMultiFunctionMenus === 'boolean'
       ? { enableMultiFunctionMenus: root.enableMultiFunctionMenus }
       : {}),
+    ...(typeof root.enableLinearWeddingFlow === 'boolean'
+      ? { enableLinearWeddingFlow: root.enableLinearWeddingFlow }
+      : {}),
     ...(Array.isArray(root.presetFunctionLabels)
       ? {
           presetFunctionLabels: root.presetFunctionLabels

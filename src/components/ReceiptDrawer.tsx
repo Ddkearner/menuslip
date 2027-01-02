@@ -112,7 +112,10 @@ export function ReceiptDrawer({
 
   const extraSessions = context.extraSessions ?? [];
   const resolvedFormConfig = resolveCustomerFormConfig(config);
-  const enabledFormFields = resolvedFormConfig.fields.filter((f) => f.enabled);
+  const isLinearFlow = Boolean(config.enableLinearWeddingFlow);
+  const enabledFormFields = resolvedFormConfig.fields.filter(
+    (f) => f.enabled && (!isLinearFlow || (f.id !== 'date' && f.id !== 'mealSlot'))
+  );
   const customFieldValues = context.customFieldValues ?? {};
 
   const validateRequiredFields = (): boolean => {
@@ -890,11 +893,18 @@ export function ReceiptDrawer({
                 </div>
               )}
 
-              {/* Multi-Function Combined Summary (opt-in) */}
-              {multiFunctionSummary && multiFunctionSummary.entries.length > 1 && (
-                <div className="rounded-[6px] border border-[var(--accent)]/35 bg-[var(--accent-soft)]/45 px-3 py-2.5 space-y-1.5 text-[12.5px]">
+              {/* Multi-Function / Day-by-Day Combined Summary (opt-in) */}
+              {multiFunctionSummary &&
+                (isLinearFlow
+                  ? multiFunctionSummary.entries.length >= 1
+                  : multiFunctionSummary.entries.length > 1) && (
+                <div className="rounded-[6px] border border-[var(--accent)]/35 bg-[var(--accent-soft)]/45 px-3 py-2.5 space-y-2 text-[12.5px]">
                   <div className="flex items-center justify-between font-semibold text-[var(--ink-primary)]">
-                    <span>All Functions ({multiFunctionSummary.entries.length})</span>
+                    <span>
+                      {isLinearFlow
+                        ? `Selected Programme (${multiFunctionSummary.entries.length})`
+                        : `All Functions (${multiFunctionSummary.entries.length})`}
+                    </span>
                     {config.operatingMode === 'A' && multiFunctionSummary.grandExactTotal > 0 && (
                       <span className="tabular-nums text-[var(--accent)]">
                         {formatINR(multiFunctionSummary.grandExactTotal)} Total
@@ -908,18 +918,32 @@ export function ReceiptDrawer({
                   </div>
                   <div className="divide-y divide-[var(--slip-divider)] text-[11.5px] text-[var(--ink-secondary)]">
                     {multiFunctionSummary.entries.map(({ fn, estimate: fnEst }) => (
-                      <div key={fn.id} className="flex items-center justify-between gap-2 py-1">
-                        <span className="truncate font-medium text-[var(--ink-primary)]">
-                          {fn.label}
-                          {fnEst.enteredGuests > 1 ? ` · ${fnEst.enteredGuests}g` : ''}
-                        </span>
-                        <span className="shrink-0 tabular-nums">
-                          {config.operatingMode === 'A' && fnEst.exactTotal > 0
-                            ? formatINR(fnEst.exactTotal)
-                            : fnEst.totalSelectedDishes > 0
-                              ? `${fnEst.totalSelectedDishes} picked`
-                              : 'Pending'}
-                        </span>
+                      <div key={fn.id} className="py-1.5 space-y-0.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="truncate font-semibold text-[var(--ink-primary)]">
+                            {fn.label}
+                            {fn.date ? ` · ${formatEventDate(fn.date)}` : ''}
+                            {fnEst.enteredGuests > 0 ? ` · ${fnEst.enteredGuests}g` : ''}
+                          </span>
+                          <span className="shrink-0 tabular-nums font-medium">
+                            {config.operatingMode === 'A' && fnEst.exactTotal > 0
+                              ? formatINR(fnEst.exactTotal)
+                              : fnEst.totalSelectedDishes > 0
+                                ? `${fnEst.totalSelectedDishes} picked`
+                                : 'Pending'}
+                          </span>
+                        </div>
+                        {isLinearFlow && (
+                          <p className="text-[11px] leading-[1.35] text-[var(--ink-secondary)]">
+                            {fnEst.slotBreakdowns
+                              .filter((s) => s.selectedDishes.length > 0)
+                              .map(
+                                (s) =>
+                                  `${s.shortLabel ?? s.label}: ${s.selectedDishes.map((d) => d.name).join(', ')}`
+                              )
+                              .join(' · ')}
+                          </p>
+                        )}
                       </div>
                     ))}
                   </div>
@@ -927,7 +951,22 @@ export function ReceiptDrawer({
               )}
 
               {/* Selected Items / Dishes Summary */}
-              {estimate.bulkOrderMode ? (
+              {isLinearFlow ? (
+                (!multiFunctionSummary || multiFunctionSummary.entries.length === 0) && (
+                  <div className="flex items-center justify-between gap-2 rounded-[6px] border border-[var(--accent)]/25 bg-[var(--accent-soft)] px-3 py-2.5 text-[12.5px] leading-[1.4] text-[var(--accent)]">
+                    <span>
+                      No dishes picked yet — tap any meal inside Day 1 to select items.
+                    </span>
+                    <button
+                      type="button"
+                      onClick={onClose}
+                      className="shrink-0 font-semibold underline underline-offset-2 cursor-pointer"
+                    >
+                      Pick items
+                    </button>
+                  </div>
+                )
+              ) : estimate.bulkOrderMode ? (
                 <>
                   {(estimate.selectedBulkItems?.length ?? 0) === 0 ? (
                     <div className="flex items-center justify-between gap-2 rounded-[6px] border border-[var(--accent)]/25 bg-[var(--accent-soft)] px-3 py-2.5 text-[12.5px] leading-[1.4] text-[var(--accent)]">
