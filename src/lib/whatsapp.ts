@@ -15,7 +15,7 @@ import { extractLegacyCustomFields, resolveCustomerFormConfig } from './customer
 import { isUnlimitedSlotLimit, resolveDietOptionLabel } from './slipSections';
 import { configHasNonVegOrEgg } from './urlState';
 
-const MAX_WHATSAPP_ENCODED_LEN = 1850;
+const MAX_WHATSAPP_ENCODED_LEN = 7200;
 
 export function formatDietLabel(
   diet: DietPreference,
@@ -458,8 +458,8 @@ function fitMessageToWhatsAppLimit(message: string): string {
   const lastLine = lines[lines.length - 1] ?? '';
   const hasLinkTail = /^(Link|लिंक):\s*https?:\/\//i.test(lastLine.trim());
   const tailNote = hasLinkTail
-    ? '\n… (open link below for full selection)\n\n' + lastLine
-    : '\n… (full selection in slip)';
+    ? '\n… (open link below for remaining items)\n\n' + lastLine
+    : '\n… (remaining items in PDF)';
   const limitIdx = hasLinkTail ? lines.length - 1 : lines.length;
   const tailEncodedLen = encodeURIComponent(tailNote).length;
   const budget = Math.max(200, MAX_WHATSAPP_ENCODED_LEN - tailEncodedLen);
