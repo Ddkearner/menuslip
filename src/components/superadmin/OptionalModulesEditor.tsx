@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Plus, Trash2 } from 'lucide-react';
+import { ChevronDown, Plus, Trash2 } from 'lucide-react';
 import { resolveManagePermissions } from '../../lib/managePermissions';
 import { UnifiedImageInput } from '../UnifiedImageInput';
 import type {
@@ -34,6 +34,15 @@ export function OptionalModulesEditor({
   const [presetDraft, setPresetDraft] = useState(() =>
     (business.presetFunctionLabels ?? []).join(', ')
   );
+  const isTentDecor = business.businessType === 'tent-decor';
+  const [cateringOpen, setCateringOpen] = useState(!isTentDecor);
+  const [tentOpen, setTentOpen] = useState(isTentDecor);
+  const [trustGroupOpen, setTrustGroupOpen] = useState(false);
+
+  useEffect(() => {
+    setCateringOpen(!isTentDecor);
+    setTentOpen(isTentDecor);
+  }, [isTentDecor]);
 
   useEffect(() => {
     setPresetDraft((business.presetFunctionLabels ?? []).join(', '));
@@ -69,18 +78,63 @@ export function OptionalModulesEditor({
     onChange({ ...business, themeSwatches: next });
   };
 
-  return (
-    <div className="rounded-[18px] border border-[#e0e0e0] bg-white p-5 space-y-4">
-      <div>
-        <p className="text-[14px] font-semibold text-[#1d1d1f]">
-          Optional Customer Conversion Add-Ons (All Opt-In)
-        </p>
-        <p className="mt-0.5 text-[12px] text-[#6e6e73]">
-          Enable only what this business needs — disabled modules never show on customer links.
-        </p>
-      </div>
+  const cateringActiveCount = [
+    business.enableMultiFunctionMenus,
+    business.allowMultiPackageSelect,
+    business.allowPerCategoryCustomDishes,
+    business.showPackageInclusionsInline,
+    business.enablePackageCompare,
+  ].filter(Boolean).length;
 
-      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+  const tentActiveCount = [
+    business.enableEventDaysMultiplier,
+    business.enableThemeSwatches,
+  ].filter(Boolean).length;
+
+  const trustActiveCount = [
+    business.enableHindiPdf,
+    business.enableBookingConfirmation,
+    business.enableTrustProof,
+    business.showBookingTerms,
+    business.enableAdvanceUpi,
+  ].filter(Boolean).length;
+
+  return (
+    <div className="space-y-3">
+      {/* 1. Catering & Menu Features (expanded for Catering, collapsed for Tent) */}
+      {(canMultiFn || canCompare || business.packages.length > 0) && (
+        <div className="rounded-[18px] border border-[#e0e0e0] bg-white overflow-hidden">
+          <button
+            type="button"
+            onClick={() => setCateringOpen((v) => !v)}
+            aria-expanded={cateringOpen}
+            className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left hover:bg-[#fafafc] cursor-pointer"
+          >
+            <div>
+              <p className="text-[14px] font-semibold text-[#1d1d1f]">
+                Catering &amp; Package Options
+              </p>
+              <p className="mt-0.5 text-[12px] text-[#6e6e73]">
+                {isTentDecor
+                  ? 'Collapsed for Tent & Decor — open if this client also does catering.'
+                  : 'Event tabs, combined packages, extra dish boxes & package compare.'}
+              </p>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              {cateringActiveCount > 0 && (
+                <span className="rounded-full bg-[#e8f2ff] px-2.5 py-0.5 text-[11.5px] font-semibold text-[#0066cc]">
+                  {cateringActiveCount} on
+                </span>
+              )}
+              <ChevronDown
+                className={`h-4 w-4 text-[#6e6e73] transition-transform ${cateringOpen ? 'rotate-180' : ''}`}
+                aria-hidden="true"
+              />
+            </div>
+          </button>
+
+          {cateringOpen && (
+            <div className="border-t border-[#f0f0f0] p-5 pt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
         {canMultiFn && (
           <div className="rounded-[12px] border border-[#ececef] bg-[#fafafc] p-3 space-y-2.5 sm:col-span-2">
             <label className="flex items-start gap-2.5 cursor-pointer">
@@ -253,10 +307,10 @@ export function OptionalModulesEditor({
               />
               <span>
                 <span className="block text-[13px] font-semibold text-[#1d1d1f]">
-                  Inline Included / Extra Summary
+                  Show Package Inclusions on Cards
                 </span>
                 <span className="block text-[11.5px] text-[#6e6e73]">
-                  Show package inclusions &amp; exclusions right under package cards.
+                  Show what&apos;s included &amp; extra right under package cards.
                 </span>
               </span>
             </label>
@@ -272,85 +326,159 @@ export function OptionalModulesEditor({
               />
               <span>
                 <span className="block text-[13px] font-semibold text-[#1d1d1f]">
-                  Side-by-Side Package Compare
+                  Compare Packages Button
                 </span>
                 <span className="block text-[11.5px] text-[#6e6e73]">
-                  Let families compare rates, limits &amp; inclusions cleanly.
+                  Let families compare package rates, limits &amp; inclusions side-by-side.
                 </span>
               </span>
             </label>
           </>
         )}
+            </div>
+          )}
+        </div>
+      )}
 
-        {isAdmin && (
-          <label className="flex items-start gap-2.5 rounded-[12px] border border-[#ececef] bg-[#fafafc] p-3 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={Boolean(business.enableHindiPdf)}
-              onChange={(e) =>
-                onChange({ ...business, enableHindiPdf: e.target.checked })
-              }
-              className="mt-0.5 h-4 w-4 shrink-0 accent-[#0066cc]"
-            />
-            <span>
-              <span className="block text-[13px] font-semibold text-[#1d1d1f]">
-                Regional Language PDF Rendering (All-India)
-              </span>
-              <span className="block text-[11.5px] text-[#6e6e73]">
-                Crisp Hindi, Gujarati, Marathi, Tamil, Telugu, Bengali &amp; Punjabi text in PDFs.
-              </span>
-            </span>
-          </label>
-        )}
+      {/* 2. Tent, Rental & Decor Features (expanded for Tent, collapsed for Catering) */}
+      {(canDays || canSwatches) && (
+        <div className="rounded-[18px] border border-[#e0e0e0] bg-white overflow-hidden">
+          <button
+            type="button"
+            onClick={() => setTentOpen((v) => !v)}
+            aria-expanded={tentOpen}
+            className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left hover:bg-[#fafafc] cursor-pointer"
+          >
+            <div>
+              <p className="text-[14px] font-semibold text-[#1d1d1f]">
+                Tent, Rental &amp; Decor Options
+              </p>
+              <p className="mt-0.5 text-[12px] text-[#6e6e73]">
+                {isTentDecor
+                  ? 'Multi-day rental pricing & visual colour/setup swatches.'
+                  : 'Collapsed for Catering — open if this client also rents tents or decor.'}
+              </p>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              {tentActiveCount > 0 && (
+                <span className="rounded-full bg-[#e8f2ff] px-2.5 py-0.5 text-[11.5px] font-semibold text-[#0066cc]">
+                  {tentActiveCount} on
+                </span>
+              )}
+              <ChevronDown
+                className={`h-4 w-4 text-[#6e6e73] transition-transform ${tentOpen ? 'rotate-180' : ''}`}
+                aria-hidden="true"
+              />
+            </div>
+          </button>
 
-        {canDays && (
-          <label className="flex items-start gap-2.5 rounded-[12px] border border-[#ececef] bg-[#fafafc] p-3 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={Boolean(business.enableEventDaysMultiplier)}
-              onChange={(e) =>
-                onChange({
-                  ...business,
-                  enableEventDaysMultiplier: e.target.checked,
-                })
-              }
-              className="mt-0.5 h-4 w-4 shrink-0 accent-[#0066cc]"
-            />
-            <span>
-              <span className="block text-[13px] font-semibold text-[#1d1d1f]">
-                Multi-Day Duration Multiplier
-              </span>
-              <span className="block text-[11.5px] text-[#6e6e73]">
-                Multiply tent / lighting / setup rental items by selected Event Days.
-              </span>
-            </span>
-          </label>
-        )}
+          {tentOpen && (
+            <div className="border-t border-[#f0f0f0] p-5 pt-4 space-y-3">
+              {canDays && (
+                <label className="flex items-start gap-2.5 rounded-[12px] border border-[#ececef] bg-[#fafafc] p-3 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(business.enableEventDaysMultiplier)}
+                    onChange={(e) =>
+                      onChange({
+                        ...business,
+                        enableEventDaysMultiplier: e.target.checked,
+                      })
+                    }
+                    className="mt-0.5 h-4 w-4 shrink-0 accent-[#0066cc]"
+                  />
+                  <span>
+                    <span className="block text-[13px] font-semibold text-[#1d1d1f]">
+                      Multi-Day Rental Multiplier
+                    </span>
+                    <span className="block text-[11.5px] text-[#6e6e73]">
+                      Multiply tent, lighting &amp; setup rates by number of Event Days.
+                    </span>
+                  </span>
+                </label>
+              )}
+            </div>
+          )}
+        </div>
+      )}
 
-        {isAdmin && (
-          <label className="flex items-start gap-2.5 rounded-[12px] border border-[#ececef] bg-[#fafafc] p-3 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={Boolean(business.enableBookingConfirmation)}
-              onChange={(e) =>
-                onChange({
-                  ...business,
-                  enableBookingConfirmation: e.target.checked,
-                })
-              }
-              className="mt-0.5 h-4 w-4 shrink-0 accent-[#0066cc]"
+      {/* 3. Trust Proof, PDF Language, Booking Terms & UPI (collapsed by default to stay clean) */}
+      <div className="rounded-[18px] border border-[#e0e0e0] bg-white overflow-hidden">
+        <button
+          type="button"
+          onClick={() => setTrustGroupOpen((v) => !v)}
+          aria-expanded={trustGroupOpen}
+          className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left hover:bg-[#fafafc] cursor-pointer"
+        >
+          <div>
+            <p className="text-[14px] font-semibold text-[#1d1d1f]">
+              PDF Language, Trust Proof, Terms &amp; Advance Payment
+            </p>
+            <p className="mt-0.5 text-[12px] text-[#6e6e73]">
+              Regional language PDFs, Google Maps, reviews, booking terms &amp; UPI QR.
+            </p>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            {trustActiveCount > 0 && (
+              <span className="rounded-full bg-[#e8f2ff] px-2.5 py-0.5 text-[11.5px] font-semibold text-[#0066cc]">
+                {trustActiveCount} on
+              </span>
+            )}
+            <ChevronDown
+              className={`h-4 w-4 text-[#6e6e73] transition-transform ${trustGroupOpen ? 'rotate-180' : ''}`}
+              aria-hidden="true"
             />
-            <span>
-              <span className="block text-[13px] font-semibold text-[#1d1d1f]">
-                Post-Send Confirmation Card
-              </span>
-              <span className="block text-[11.5px] text-[#6e6e73]">
-                Show confirmed reference number &amp; callback SLA after inquiry send.
-              </span>
-            </span>
-          </label>
-        )}
-      </div>
+          </div>
+        </button>
+
+        {trustGroupOpen && (
+          <div className="border-t border-[#f0f0f0] p-5 pt-4 space-y-3">
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+              {isAdmin && (
+                <label className="flex items-start gap-2.5 rounded-[12px] border border-[#ececef] bg-[#fafafc] p-3 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(business.enableHindiPdf)}
+                    onChange={(e) =>
+                      onChange({ ...business, enableHindiPdf: e.target.checked })
+                    }
+                    className="mt-0.5 h-4 w-4 shrink-0 accent-[#0066cc]"
+                  />
+                  <span>
+                    <span className="block text-[13px] font-semibold text-[#1d1d1f]">
+                      Regional Language PDF (Hindi / Gujarati / etc.)
+                    </span>
+                    <span className="block text-[11.5px] text-[#6e6e73]">
+                      Enable crisp Indian script rendering when downloading PDFs.
+                    </span>
+                  </span>
+                </label>
+              )}
+
+              {isAdmin && (
+                <label className="flex items-start gap-2.5 rounded-[12px] border border-[#ececef] bg-[#fafafc] p-3 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(business.enableBookingConfirmation)}
+                    onChange={(e) =>
+                      onChange({
+                        ...business,
+                        enableBookingConfirmation: e.target.checked,
+                      })
+                    }
+                    className="mt-0.5 h-4 w-4 shrink-0 accent-[#0066cc]"
+                  />
+                  <span>
+                    <span className="block text-[13px] font-semibold text-[#1d1d1f]">
+                      Post-Send Confirmation Card
+                    </span>
+                    <span className="block text-[11.5px] text-[#6e6e73]">
+                      Show reference code &amp; callback badge after inquiry send.
+                    </span>
+                  </span>
+                </label>
+              )}
+            </div>
 
       {/* Confirmation Details */}
       {business.enableBookingConfirmation && (
@@ -781,6 +909,9 @@ export function OptionalModulesEditor({
           )}
         </div>
       )}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

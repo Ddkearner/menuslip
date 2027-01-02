@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   ArrowRight,
   Check,
+  ChevronDown,
   Copy,
   ExternalLink,
   FileJson,
@@ -45,7 +46,6 @@ import { GalleryEditorSection } from './GalleryEditorSection';
 import { SectionCustomizerCard } from './SectionCustomizerCard';
 import { CustomInfoFieldsEditor } from './CustomInfoFieldsEditor';
 import { BusinessPatchModal } from './BusinessPatchModal';
-import { AdminCustomizeStudio } from './AdminCustomizeStudio';
 import { DishImporterModal } from './DishImporterModal';
 import { ImageImporterModal } from './ImageImporterModal';
 import { OptionalModulesEditor } from './OptionalModulesEditor';
@@ -114,6 +114,7 @@ export function BusinessEditor({
   const [imageImporterOpen, setImageImporterOpen] = useState(false);
   const [tentImporterOpen, setTentImporterOpen] = useState(false);
   const [patchModalOpen, setPatchModalOpen] = useState(false);
+  const [permsOpen, setPermsOpen] = useState(false);
   const [dishImportSummary, setDishImportSummary] = useState<string | null>(null);
   const [visibleDishCount, setVisibleDishCount] = useState(DISH_PAGE_SIZE);
   const [editingBulkId, setEditingBulkId] = useState<string | null>(null);
@@ -3372,24 +3373,17 @@ export function BusinessEditor({
       {step === 7 && portalMode && <StaffPrefillBuilder business={business} />}
 
       {/* STEP 8: Unified Customize, Features, Permissions & Branding */}
-      {step === 8 && !portalMode && (
-        <AdminCustomizeStudio
-          business={business}
-          onChange={onChange}
-          onSelectBulkTab={() => setMenuSubTab('bulk')}
-        />
-      )}
-      {step === 8 && portalMode && (
+      {step === 8 && (
         <section className="py-5 sm:py-7">
           <div className="mx-auto max-w-[820px] px-4 space-y-4">
             {!portalMode && (
               <div className="rounded-[18px] border border-[#e0e0e0] bg-white p-5 space-y-3">
                 <div>
                   <p className="text-[14px] font-semibold text-[#1d1d1f]">
-                    Business Type (ICP)
+                    Business Type
                   </p>
                   <p className="mt-0.5 text-[12px] text-[#7a7a7a]">
-                    Choose Catering or Tent &amp; Decoration (hides Veg/Jain filters, shows Work Proof Slider).
+                    Pick Catering or Tent &amp; Decoration — unrelated options auto-collapse so nothing gets in your way.
                   </p>
                 </div>
                 <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
@@ -3398,12 +3392,12 @@ export function BusinessEditor({
                       {
                         id: 'catering' as const,
                         title: 'Catering Business',
-                        desc: 'Per-plate packages, bulk food, Veg/Jain diet filters & guest counters',
+                        desc: 'Per-plate packages, bulk food, Veg/Jain filters & guest counters',
                       },
                       {
                         id: 'tent-decor' as const,
                         title: 'Tent & Decoration',
-                        desc: 'Work proof slider, decor designs, custom sizes & inquiry form',
+                        desc: 'Setup photo slider, decor designs, custom sizes & inquiry form',
                       },
                     ]
                   ).map((opt) => {
@@ -3454,44 +3448,6 @@ export function BusinessEditor({
                   <label className="flex items-start gap-2.5 rounded-[12px] border border-[#ececef] bg-[#fafafc] p-3 cursor-pointer">
                     <input
                       type="checkbox"
-                      checked={Boolean(business.allowSplitDietGuests)}
-                      onChange={(e) =>
-                        onChange({ ...business, allowSplitDietGuests: e.target.checked })
-                      }
-                      className="mt-0.5 h-4 w-4 shrink-0 accent-[#0066cc]"
-                    />
-                    <span>
-                      <span className="block text-[13px] font-semibold text-[#1d1d1f]">
-                        Split Veg / Non-Veg Guest Count
-                      </span>
-                      <span className="block text-[11.5px] text-[#6e6e73]">
-                        Enter Veg + Non-Veg plates separately.
-                      </span>
-                    </span>
-                  </label>
-
-                  <label className="flex items-start gap-2.5 rounded-[12px] border border-[#ececef] bg-[#fafafc] p-3 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={Boolean(business.allowMultiSession)}
-                      onChange={(e) =>
-                        onChange({ ...business, allowMultiSession: e.target.checked })
-                      }
-                      className="mt-0.5 h-4 w-4 shrink-0 accent-[#0066cc]"
-                    />
-                    <span>
-                      <span className="block text-[13px] font-semibold text-[#1d1d1f]">
-                        Extra Function Notes (Simple)
-                      </span>
-                      <span className="block text-[11.5px] text-[#6e6e73]">
-                        Add Mehendi/Sangeet date &amp; guest notes inside Review Drawer.
-                      </span>
-                    </span>
-                  </label>
-
-                  <label className="flex items-start gap-2.5 rounded-[12px] border border-[#ececef] bg-[#fafafc] p-3 cursor-pointer">
-                    <input
-                      type="checkbox"
                       checked={Boolean(business.enablePdfSlip)}
                       onChange={(e) =>
                         onChange({ ...business, enablePdfSlip: e.target.checked })
@@ -3500,10 +3456,10 @@ export function BusinessEditor({
                     />
                     <span>
                       <span className="block text-[13px] font-semibold text-[#1d1d1f]">
-                        Branded PDF + Menu Code Mode
+                        Branded PDF + Slip Code
                       </span>
                       <span className="block text-[11.5px] text-[#6e6e73]">
-                        Customers download PDF &amp; send a short Menu Code on WhatsApp.
+                        Clients download a branded PDF &amp; send a short code on WhatsApp.
                       </span>
                     </span>
                   </label>
@@ -3519,13 +3475,55 @@ export function BusinessEditor({
                     />
                     <span>
                       <span className="block text-[13px] font-semibold text-[#1d1d1f]">
-                        Item &amp; Section Photos (Swiggy-style)
+                        Item &amp; Category Photos
                       </span>
                       <span className="block text-[11.5px] text-[#6e6e73]">
-                        Show lazy-loaded item &amp; section thumbnails on slip and in PDFs.
+                        Show dish/setup photos on the slip and inside PDFs.
                       </span>
                     </span>
                   </label>
+
+                  {(business.businessType ?? 'catering') !== 'tent-decor' && (
+                    <label className="flex items-start gap-2.5 rounded-[12px] border border-[#ececef] bg-[#fafafc] p-3 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(business.allowSplitDietGuests)}
+                        onChange={(e) =>
+                          onChange({ ...business, allowSplitDietGuests: e.target.checked })
+                        }
+                        className="mt-0.5 h-4 w-4 shrink-0 accent-[#0066cc]"
+                      />
+                      <span>
+                        <span className="block text-[13px] font-semibold text-[#1d1d1f]">
+                          Separate Veg &amp; Non-Veg Guest Count
+                        </span>
+                        <span className="block text-[11.5px] text-[#6e6e73]">
+                          Let clients enter Veg + Non-Veg plates separately.
+                        </span>
+                      </span>
+                    </label>
+                  )}
+
+                  {!business.enableMultiFunctionMenus && (
+                    <label className="flex items-start gap-2.5 rounded-[12px] border border-[#ececef] bg-[#fafafc] p-3 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(business.allowMultiSession)}
+                        onChange={(e) =>
+                          onChange({ ...business, allowMultiSession: e.target.checked })
+                        }
+                        className="mt-0.5 h-4 w-4 shrink-0 accent-[#0066cc]"
+                      />
+                      <span>
+                        <span className="block text-[13px] font-semibold text-[#1d1d1f]">
+                          Simple Extra Function Notes
+                        </span>
+                        <span className="block text-[11.5px] text-[#6e6e73]">
+                          Quick Mehendi/Sangeet date &amp; guest note inside Review &amp; Send.
+                        </span>
+                      </span>
+                    </label>
+                  )}
                 </div>
               </div>
             )}
@@ -3538,17 +3536,37 @@ export function BusinessEditor({
               />
             )}
 
-            {!portalMode && (
-              <div className="rounded-[18px] border border-[#e0e0e0] bg-white p-5 space-y-3">
-                <div>
-                  <p className="text-[14px] font-semibold text-[#1d1d1f]">
-                    /manage Portal Permissions (Client Access Control)
-                  </p>
-                  <p className="mt-0.5 text-[12px] text-[#6e6e73]">
-                    Control which features this client can see or edit inside their /manage portal.
-                  </p>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+            {!portalMode && (() => {
+              const resolvedPerms = resolveManagePermissions(business.managePermissions);
+              const permCount = Object.values(resolvedPerms).filter(Boolean).length;
+              return (
+              <div className="rounded-[18px] border border-[#e0e0e0] bg-white overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => setPermsOpen((v) => !v)}
+                  aria-expanded={permsOpen}
+                  className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left hover:bg-[#fafafc] cursor-pointer"
+                >
+                  <div>
+                    <p className="text-[14px] font-semibold text-[#1d1d1f]">
+                      Client /manage Access Control
+                    </p>
+                    <p className="mt-0.5 text-[12px] text-[#6e6e73]">
+                      Choose what the business owner can edit on their own /manage link.
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className="rounded-full bg-[#f5f5f7] px-2.5 py-0.5 text-[11.5px] font-semibold text-[#1d1d1f]">
+                      {permCount} allowed
+                    </span>
+                    <ChevronDown
+                      className={`h-4 w-4 text-[#6e6e73] transition-transform ${permsOpen ? 'rotate-180' : ''}`}
+                      aria-hidden="true"
+                    />
+                  </div>
+                </button>
+                {permsOpen && (
+                <div className="border-t border-[#f0f0f0] p-5 pt-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
                   {(
                     [
                       { key: 'allowDishImages', label: 'Dish & Section Photo Editor' },
@@ -3596,8 +3614,10 @@ export function BusinessEditor({
                     );
                   })}
                 </div>
+                )}
               </div>
-            )}
+              );
+            })()}
 
             <SectionCustomizerCard
               simplified={portalMode}
