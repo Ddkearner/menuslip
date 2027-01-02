@@ -266,6 +266,29 @@ export interface BookingTermsConfig {
   excluded?: string;
 }
 
+export type PdfSocialPlatform = 'instagram' | 'facebook' | 'youtube' | 'website';
+
+export interface PdfSocialHandle {
+  platform: PdfSocialPlatform;
+  handle: string;
+}
+
+export interface PdfLetterheadConfig {
+  topBlessing?: string;
+  brandPrimaryColor?: string;
+  brandSecondaryColor?: string;
+  fontStyle?: 'modern' | 'classic';
+  officeAddress?: string;
+  contactLines?: string[];
+  showQrCode?: boolean;
+  qrTargetUrl?: string;
+  qrCaption?: string;
+  socialHandles?: PdfSocialHandle[];
+  showVegBadge?: boolean;
+  watermarkOpacity?: number;
+  watermarkScale?: 'md' | 'lg' | 'xl';
+}
+
 export interface FunctionPlanTab {
   id: string;
   label: string;
@@ -329,6 +352,7 @@ export interface CatererConfig {
   showPackageInclusionsInline?: boolean;
   enablePackageCompare?: boolean;
   enableHindiPdf?: boolean;
+  pdfLetterhead?: PdfLetterheadConfig;
   enableEventDaysMultiplier?: boolean;
   enableThemeSwatches?: boolean;
   themeSwatches?: ThemeSwatchOption[];
@@ -389,6 +413,8 @@ export interface MenuSlipSubmission {
   city: string;
   headerTagline?: string;
   headerCredentials?: HeaderCredential[];
+  headerCustomButtons?: HeaderCustomButton[];
+  isPureVeg?: boolean;
   displayPhone: string;
   whatsappNumber?: string;
   brandLogoUrl?: string;
@@ -412,6 +438,7 @@ export interface MenuSlipSubmission {
   notes?: string;
   disclaimer?: string;
   enableHindiPdf?: boolean;
+  pdfLetterhead?: PdfLetterheadConfig;
   businessType?: BusinessType;
   eventDays?: number;
   selectedThemeSwatch?: string;

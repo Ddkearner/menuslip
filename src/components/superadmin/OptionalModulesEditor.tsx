@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { ChevronDown, Plus, Trash2 } from 'lucide-react';
 import { resolveManagePermissions } from '../../lib/managePermissions';
 import { UnifiedImageInput } from '../UnifiedImageInput';
+import { PdfLetterheadEditor } from './PdfLetterheadEditor';
 import type {
   CatererBusiness,
   ClientReview,
@@ -402,7 +403,10 @@ export function OptionalModulesEditor({
         </div>
       )}
 
-      {/* 3. Trust Proof, PDF Language, Booking Terms & UPI (collapsed by default to stay clean) */}
+      {/* 3. A4 PDF Letterhead & QR Branding (Admin only) */}
+      {isAdmin && <PdfLetterheadEditor business={business} onChange={onChange} />}
+
+      {/* 4. Trust Proof, PDF Language, Booking Terms & UPI (collapsed by default to stay clean) */}
       <div className="rounded-[18px] border border-[#e0e0e0] bg-white overflow-hidden">
         <button
           type="button"

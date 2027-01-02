@@ -186,6 +186,11 @@ export function buildSubmissionPayload(
     ...(config.headerCredentials && config.headerCredentials.length > 0
       ? { headerCredentials: config.headerCredentials }
       : {}),
+    ...(config.headerCustomButtons && config.headerCustomButtons.length > 0
+      ? { headerCustomButtons: config.headerCustomButtons }
+      : {}),
+    ...(config.isPureVeg ? { isPureVeg: true } : {}),
+    ...(config.pdfLetterhead ? { pdfLetterhead: config.pdfLetterhead } : {}),
     displayPhone: config.displayPhone || config.whatsappNumber,
     whatsappNumber: config.whatsappNumber,
     brandLogoUrl:

@@ -1,7 +1,23 @@
 import { GState, jsPDF } from 'jspdf';
-import type { MenuSlipSubmission } from '../types/menuslip';
+import QRCode from 'qrcode';
+import type {
+  HeaderCustomButton,
+  MenuSlipSubmission,
+  PdfSocialHandle,
+  PdfSocialPlatform,
+} from '../types/menuslip';
 
 const NON_LATIN_INDIA_RE = /[^\u0000-\u024F]/;
+
+function hexToRgb(hex: string | undefined, fallback: [number, number, number]): [number, number, number] {
+  if (!hex || !/^#[0-9A-Fa-f]{6}$/.test(hex.trim())) return fallback;
+  const h = hex.trim().slice(1);
+  return [
+    Number.parseInt(h.slice(0, 2), 16),
+    Number.parseInt(h.slice(2, 4), 16),
+    Number.parseInt(h.slice(4, 6), 16),
+  ];
+}
 
 async function ensureRegionalFonts(): Promise<void> {
   if (typeof document === 'undefined') return;
@@ -56,22 +72,22 @@ function drawSmartText(
       doc.text(clean, x, y);
       return;
     }
-    const pxPerPt = 3.2;
+    const pxPerPt = 3.5;
     const fontPx = Math.round(fontSizePt * pxPerPt);
     const weight = opts.bold ? '700' : '400';
     const fontStr = `${weight} ${fontPx}px "Noto Sans Devanagari", "Noto Sans Gujarati", "Noto Sans Tamil", "Noto Sans Telugu", "Noto Sans Bengali", "Noto Sans Kannada", "Nirmala UI", "Kohinoor Devanagari", system-ui, sans-serif`;
     ctx.font = fontStr;
     const measured = Math.ceil(ctx.measureText(clean).width);
-    const maxPx = opts.maxWidthMm ? Math.round(opts.maxWidthMm * 9) : measured + 20;
+    const maxPx = opts.maxWidthMm ? Math.round(opts.maxWidthMm * 9.8) : measured + 20;
     canvas.width = Math.max(20, Math.min(measured + 16, maxPx + 16));
     canvas.height = Math.round(fontPx * 1.45);
     ctx.font = fontStr;
-    ctx.fillStyle = opts.color || '#1E293B';
+    ctx.fillStyle = opts.color || '#111111';
     ctx.textBaseline = 'middle';
     ctx.fillText(clean, 2, canvas.height / 2, canvas.width - 4);
     const dataUrl = canvas.toDataURL('image/png');
-    const widthMm = canvas.width / 9;
-    const heightMm = canvas.height / 9;
+    const widthMm = canvas.width / 9.8;
+    const heightMm = canvas.height / 9.8;
     let drawX = x;
     if (opts.align === 'center') drawX = x - widthMm / 2;
     else if (opts.align === 'right') drawX = x - widthMm;
@@ -83,67 +99,48 @@ function drawSmartText(
 
 async function loadImageAsDataUrl(
   src: string,
-  timeoutMs = 3500
-): Promise<{ dataUrl: string; width: number; height: number } | null> {
+  opts: { preservePng?: boolean; maxPx?: number; timeoutMs?: number } = {}
+): Promise<{ dataUrl: string; format: 'PNG' | 'JPEG'; width: number; height: number } | null> {
   if (!src) return null;
-  if (src.startsWith('data:image/')) {
-    return new Promise((resolve) => {
-      const img = new Image();
-      img.onload = () => {
-        try {
-          const canvas = document.createElement('canvas');
-          canvas.width = Math.min(img.width || 240, 400);
-          canvas.height = Math.round(
-            ((img.height || 240) / Math.max(img.width || 240, 1)) * canvas.width
-          );
-          const ctx = canvas.getContext('2d');
-          if (!ctx) {
-            resolve({ dataUrl: src, width: img.width, height: img.height });
-            return;
-          }
-          ctx.fillStyle = '#FFFFFF';
-          ctx.fillRect(0, 0, canvas.width, canvas.height);
-          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-          resolve({
-            dataUrl: canvas.toDataURL('image/jpeg', 0.86),
-            width: canvas.width,
-            height: canvas.height,
-          });
-        } catch {
-          resolve({ dataUrl: src, width: img.width, height: img.height });
-        }
-      };
-      img.onerror = () => resolve(null);
-      img.src = src;
-    });
-  }
+  const maxPx = opts.maxPx ?? 360;
+  const preservePng = Boolean(opts.preservePng);
+  const timeoutMs = opts.timeoutMs ?? 3500;
+
+  const rasterize = (img: HTMLImageElement): { dataUrl: string; format: 'PNG' | 'JPEG'; width: number; height: number } | null => {
+    try {
+      const natW = img.naturalWidth || img.width || 300;
+      const natH = img.naturalHeight || img.height || 300;
+      const targetW = Math.min(natW, maxPx);
+      const targetH = Math.max(1, Math.round((natH / Math.max(natW, 1)) * targetW));
+      const canvas = document.createElement('canvas');
+      canvas.width = targetW;
+      canvas.height = targetH;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return null;
+      if (!preservePng) {
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(0, 0, targetW, targetH);
+      }
+      ctx.drawImage(img, 0, 0, targetW, targetH);
+      const format = preservePng ? 'PNG' : 'JPEG';
+      const dataUrl = preservePng
+        ? canvas.toDataURL('image/png')
+        : canvas.toDataURL('image/jpeg', 0.9);
+      return { dataUrl, format, width: targetW, height: targetH };
+    } catch {
+      return null;
+    }
+  };
 
   return new Promise((resolve) => {
     const timer = window.setTimeout(() => resolve(null), timeoutMs);
     const img = new Image();
-    img.crossOrigin = 'anonymous';
+    if (!src.startsWith('data:')) {
+      img.crossOrigin = 'anonymous';
+    }
     img.onload = () => {
       window.clearTimeout(timer);
-      try {
-        const canvas = document.createElement('canvas');
-        canvas.width = Math.min(img.width || 200, 400);
-        canvas.height = Math.round(
-          ((img.height || 200) / Math.max(img.width || 200, 1)) * canvas.width
-        );
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
-          resolve(null);
-          return;
-        }
-        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        resolve({
-          dataUrl: canvas.toDataURL('image/png'),
-          width: canvas.width,
-          height: canvas.height,
-        });
-      } catch {
-        resolve(null);
-      }
+      resolve(rasterize(img));
     };
     img.onerror = () => {
       window.clearTimeout(timer);
@@ -153,50 +150,155 @@ async function loadImageAsDataUrl(
   });
 }
 
-function drawLetterheadFrameAndWatermark(
+async function generateQrDataUrl(url: string): Promise<string | null> {
+  if (!url) return null;
+  try {
+    return await QRCode.toDataURL(url, {
+      width: 440,
+      margin: 1,
+      errorCorrectionLevel: 'M',
+      color: { dark: '#111111', light: '#FFFFFF' },
+    });
+  } catch {
+    return null;
+  }
+}
+
+function cleanSocialHandle(urlOrHandle: string): string {
+  const raw = (urlOrHandle || '').trim();
+  if (!raw) return '';
+  if (!/^https?:\/\//i.test(raw)) return raw;
+  try {
+    const u = new URL(raw);
+    const host = u.hostname.replace(/^www\./i, '');
+    const path = u.pathname.replace(/^\/+|\/+$/g, '');
+    if (!path) return host;
+    if (/youtube\.com|youtu\.be/i.test(host) || /instagram\.com|facebook\.com|fb\.com/i.test(host)) {
+      return path.split('/')[0] || host;
+    }
+    return `${host}/${path}`.slice(0, 42);
+  } catch {
+    return raw.slice(0, 42);
+  }
+}
+
+function resolvePdfSocialHandles(
+  explicit: PdfSocialHandle[] | undefined,
+  buttons: HeaderCustomButton[] | undefined
+): PdfSocialHandle[] {
+  if (explicit && explicit.length > 0) {
+    return explicit.filter((s) => s.handle?.trim()).slice(0, 4);
+  }
+  const derived: PdfSocialHandle[] = [];
+  for (const btn of buttons ?? []) {
+    if (!btn.url?.trim()) continue;
+    let platform: PdfSocialPlatform | null = null;
+    if (btn.icon === 'instagram') platform = 'instagram';
+    else if (btn.icon === 'facebook') platform = 'facebook';
+    else if (btn.icon === 'youtube') platform = 'youtube';
+    else if (btn.icon === 'globe') platform = 'website';
+    if (!platform) continue;
+    const handle = cleanSocialHandle(btn.url);
+    if (handle) derived.push({ platform, handle });
+    if (derived.length >= 4) break;
+  }
+  return derived;
+}
+
+function drawSocialBadge(doc: jsPDF, platform: PdfSocialPlatform, x: number, yCenter: number) {
+  const s = 2.5;
+  const topY = yCenter - s / 2;
+  doc.setLineWidth(0.25);
+  if (platform === 'instagram') {
+    doc.setDrawColor(140, 35, 95);
+    doc.roundedRect(x, topY, s, s, 0.5, 0.5, 'S');
+    doc.circle(x + s / 2, yCenter, 0.55, 'S');
+  } else if (platform === 'facebook') {
+    doc.setFillColor(35, 85, 165);
+    doc.roundedRect(x, topY, s, s, 0.4, 0.4, 'F');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(5.5);
+    doc.setTextColor(255, 255, 255);
+    doc.text('f', x + s / 2, yCenter + 0.65, { align: 'center' });
+  } else if (platform === 'youtube') {
+    doc.setFillColor(185, 28, 28);
+    doc.roundedRect(x, topY + 0.25, s, s - 0.5, 0.4, 0.4, 'F');
+    doc.setFillColor(255, 255, 255);
+    doc.triangle(x + 0.9, yCenter - 0.5, x + 0.9, yCenter + 0.5, x + 1.9, yCenter, 'F');
+  } else {
+    doc.setDrawColor(40, 40, 40);
+    doc.circle(x + s / 2, yCenter, s / 2, 'S');
+  }
+}
+
+function drawVegSeal(doc: jsPDF, cx: number, cy: number) {
+  doc.setDrawColor(22, 101, 52);
+  doc.setLineWidth(0.45);
+  doc.circle(cx, cy, 5.4, 'S');
+  doc.setLineWidth(0.2);
+  doc.circle(cx, cy, 4.3, 'S');
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(5.8);
+  doc.setTextColor(22, 101, 52);
+  doc.text('100%', cx, cy - 0.3, { align: 'center' });
+  doc.setFontSize(4.1);
+  doc.text('PURE VEG', cx, cy + 2.1, { align: 'center' });
+}
+
+function splitBrandTitleForHeader(brandName: string): { main: string; sub: string } {
+  const upper = (brandName || 'CATERING').trim().toUpperCase();
+  const match = upper.match(
+    /^(.+?)\s+(CATERERS|CATERING|HALWAI|CATERERS\s*&\s*HALWAI|TENT\s*HOUSE|DECORATORS|EVENTS)$/i
+  );
+  if (match && match[1].trim().length >= 3) {
+    return { main: match[1].trim(), sub: match[2].trim() };
+  }
+  const words = upper.split(/\s+/);
+  if (words.length >= 2 && upper.length > 13) {
+    return { main: words[0], sub: words.slice(1).join(' ') };
+  }
+  return { main: upper, sub: '' };
+}
+
+function drawHugePageWatermark(
   doc: jsPDF,
   brandName: string,
-  logoInfo: { dataUrl: string; width: number; height: number } | null
+  logoInfo: { dataUrl: string; format: 'PNG' | 'JPEG'; width: number; height: number } | null,
+  opts: { scale?: 'md' | 'lg' | 'xl'; opacity?: number; fontFamily: 'helvetica' | 'times'; primaryRgb: [number, number, number] }
 ) {
   const w = doc.internal.pageSize.getWidth();
   const h = doc.internal.pageSize.getHeight();
+  const opacity = opts.opacity ?? 0.085;
+  const targetW = opts.scale === 'md' ? 72 : opts.scale === 'lg' ? 98 : 132;
 
-  // Subtle center letterhead watermark
   try {
     doc.saveGraphicsState();
-    doc.setGState(new GState({ opacity: 0.055 }));
+    doc.setGState(new GState({ opacity }));
     if (logoInfo) {
-      const wmW = 68;
-      const wmH = wmW * (logoInfo.height / Math.max(logoInfo.width, 1));
-      doc.addImage(
-        logoInfo.dataUrl,
-        'PNG',
-        (w - wmW) / 2,
-        (h - wmH) / 2,
-        wmW,
-        wmH
-      );
+      let wmW = targetW;
+      let wmH = wmW * (logoInfo.height / Math.max(logoInfo.width, 1));
+      if (wmH > 145) {
+        wmH = 145;
+        wmW = wmH * (logoInfo.width / Math.max(logoInfo.height, 1));
+      }
+      const wmX = (w - wmW) / 2;
+      const wmY = Math.max(66, (h + 46 - wmH) / 2);
+      doc.addImage(logoInfo.dataUrl, logoInfo.format, wmX, wmY, wmW, wmH);
     } else {
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(28);
-      doc.setTextColor(15, 23, 42);
-      doc.text(brandName.toUpperCase(), w / 2, h / 2, {
-        align: 'center',
-        angle: 28,
-      });
+      const { main, sub } = splitBrandTitleForHeader(brandName);
+      doc.setFont(opts.fontFamily, 'bold');
+      doc.setFontSize(sub ? 44 : 38);
+      doc.setTextColor(opts.primaryRgb[0], opts.primaryRgb[1], opts.primaryRgb[2]);
+      doc.text(main, w / 2, h / 2 + 8, { align: 'center', maxWidth: 180 });
+      if (sub) {
+        doc.setFontSize(22);
+        doc.text(sub, w / 2, h / 2 + 20, { align: 'center', maxWidth: 180 });
+      }
     }
     doc.restoreGraphicsState();
   } catch {
     // Ignore graphics-state fallback
   }
-
-  // Crisp classic A4 double border
-  doc.setDrawColor(30, 41, 59);
-  doc.setLineWidth(0.55);
-  doc.rect(7.5, 7.5, w - 15, h - 15);
-  doc.setDrawColor(148, 163, 184);
-  doc.setLineWidth(0.2);
-  doc.rect(9.2, 9.2, w - 18.4, h - 18.4);
 }
 
 export async function generateBrandedMenuPdf(
@@ -209,119 +311,297 @@ export async function generateBrandedMenuPdf(
     await ensureRegionalFonts();
   }
 
+  const lh = submission.pdfLetterhead ?? {};
+  const fontFamily: 'helvetica' | 'times' =
+    lh.fontStyle === 'classic' ? 'times' : 'helvetica';
+  const primaryRgb = hexToRgb(lh.brandPrimaryColor, [17, 17, 17]);
+  const secondaryRgb = hexToRgb(lh.brandSecondaryColor, [55, 55, 55]);
+
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();
-  const marginX = 14;
-  const contentWidth = pageWidth - marginX * 2;
-  const bottomLimit = pageHeight - 17;
-
-  const logoInfo = submission.brandLogoUrl
-    ? await loadImageAsDataUrl(submission.brandLogoUrl)
-    : null;
-
-  drawLetterheadFrameAndWatermark(doc, submission.brandName, logoInfo);
-
-  // ===== CLASSIC A4 LETTERHEAD HEADER =====
-  let topY = 15;
+  const marginX = 12;
   const rightX = pageWidth - marginX;
+  const contentWidth = rightX - marginX;
+  const bottomLimit = pageHeight - 16;
 
-  // Left: Logo (if available) + Credentials (FSSAI / MSME)
-  let leftBottomY = topY;
-  if (logoInfo) {
-    const logoH = 14;
-    const ratio = logoInfo.width / Math.max(logoInfo.height, 1);
-    const logoW = Math.min(28, logoH * ratio);
-    try {
-      doc.addImage(logoInfo.dataUrl, 'PNG', marginX, topY - 2, logoW, logoH);
-      leftBottomY = topY + logoH + 1;
-    } catch {
-      leftBottomY = topY;
+  const liveMenuUrl =
+    lh.qrTargetUrl?.trim() ||
+    (typeof window !== 'undefined' && window.location?.origin
+      ? `${window.location.origin}/${submission.slug}`
+      : `https://menuslip.vercel.app/${submission.slug}`);
+
+  const [logoInfo, qrDataUrl] = await Promise.all([
+    submission.brandLogoUrl
+      ? loadImageAsDataUrl(submission.brandLogoUrl, { preservePng: true, maxPx: 1000 })
+      : Promise.resolve(null),
+    lh.showQrCode === false ? Promise.resolve(null) : generateQrDataUrl(liveMenuUrl),
+  ]);
+
+  // Subtle HUGE Watermark on Page 1 (Zero outer box border!)
+  drawHugePageWatermark(doc, submission.brandName, logoInfo, {
+    scale: lh.watermarkScale ?? 'xl',
+    opacity: lh.watermarkOpacity ?? 0.085,
+    fontFamily,
+    primaryRgb,
+  });
+
+  // ===== REAL WORD/PRINT-STYLE LETTERHEAD HEADER =====
+  let topY = 11.5;
+
+  if (lh.topBlessing?.trim()) {
+    doc.setFont(fontFamily, 'normal');
+    doc.setFontSize(7.5);
+    doc.setTextColor(70, 70, 70);
+    drawSmartText(doc, lh.topBlessing.trim(), pageWidth / 2, 8.5, {
+      fontSize: 7.5,
+      color: '#464646',
+      align: 'center',
+      maxWidthMm: contentWidth,
+      allowUnicode: hasHindiText,
+    });
+    topY = 13.5;
+  }
+
+  // Contacts split left & right
+  const customContacts = (lh.contactLines ?? []).filter((l) => l.trim());
+  const leftSplitCount = customContacts.length > 1 ? Math.ceil(customContacts.length / 2) : 0;
+  const leftContacts = leftSplitCount > 0 ? customContacts.slice(0, leftSplitCount) : [];
+  const rightContacts =
+    leftSplitCount > 0
+      ? customContacts.slice(leftSplitCount)
+      : customContacts.length === 1
+        ? customContacts
+        : submission.displayPhone
+          ? [`Ph: ${submission.displayPhone}`]
+          : [];
+
+  // LEFT COLUMN: Contacts + Optional 100% Veg Seal + FSSAI / MSME Licenses
+  let leftY = topY;
+  for (const line of leftContacts.slice(0, 3)) {
+    const colonIdx = line.indexOf(':');
+    if (colonIdx > 0 && colonIdx < 28) {
+      const namePart = line.slice(0, colonIdx).trim();
+      const numPart = line.slice(colonIdx + 1).trim();
+      doc.setFont(fontFamily, 'bold');
+      doc.setFontSize(8);
+      doc.setTextColor(primaryRgb[0], primaryRgb[1], primaryRgb[2]);
+      doc.text(namePart, marginX, leftY);
+      leftY += 3.5;
+      doc.setFont(fontFamily, 'bold');
+      doc.setFontSize(7.8);
+      doc.setTextColor(25, 25, 25);
+      doc.text(numPart, marginX, leftY);
+      leftY += 3.8;
+    } else {
+      doc.setFont(fontFamily, 'bold');
+      doc.setFontSize(7.8);
+      doc.setTextColor(25, 25, 25);
+      doc.text(line.slice(0, 36), marginX, leftY);
+      leftY += 3.8;
     }
+  }
+
+  const showVegBadge = lh.showVegBadge ?? Boolean(submission.isPureVeg);
+  if (showVegBadge) {
+    const sealY = Math.max(leftY + 3.5, topY + 5);
+    drawVegSeal(doc, marginX + 5.8, sealY);
+    leftY = sealY + 7.2;
   }
 
   const creds = (submission.headerCredentials ?? []).slice(0, 3);
   if (creds.length > 0) {
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(7.2);
-    doc.setTextColor(71, 85, 105);
-    let cy = leftBottomY + 2;
+    let credY = Math.max(leftY + 1, topY + (showVegBadge ? 14 : 2));
+    doc.setFont(fontFamily, 'bold');
+    doc.setFontSize(7.1);
+    doc.setTextColor(35, 35, 35);
     for (const c of creds) {
-      const line = c.number ? `${c.label}: ${c.number}` : c.label;
-      doc.text(line.slice(0, 42), marginX, cy);
-      cy += 3.4;
+      const label = c.number ? `${c.label.toUpperCase()} - ${c.number}` : c.label;
+      doc.text(label.slice(0, 48), marginX, credY);
+      credY += 3.4;
     }
-    leftBottomY = cy;
+    leftY = credY;
   }
 
-  // Right: Ref No / Code, Date, Phone
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(8.5);
-  doc.setTextColor(15, 23, 42);
-  doc.text(`Ref. No.: ${submission.code}`, rightX, topY, { align: 'right' });
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8.2);
-  doc.setTextColor(51, 65, 85);
-  let rightBottomY = topY + 4;
-  if (submission.eventDate && submission.eventDate !== 'To be decided') {
-    doc.text(`Event Date: ${submission.eventDate}`, rightX, rightBottomY, {
-      align: 'right',
-    });
-    rightBottomY += 4;
-  }
-  if (submission.displayPhone) {
-    doc.text(`Ph: ${submission.displayPhone}`, rightX, rightBottomY, {
-      align: 'right',
-    });
-    rightBottomY += 4;
+  // RIGHT COLUMN: Contact Phones + Scannable Live Menu QR + Social Media Handles
+  let rightY = topY;
+  for (const line of rightContacts.slice(0, 3)) {
+    const colonIdx = line.indexOf(':');
+    if (colonIdx > 0 && colonIdx < 28) {
+      const namePart = line.slice(0, colonIdx).trim();
+      const numPart = line.slice(colonIdx + 1).trim();
+      doc.setFont(fontFamily, 'bold');
+      doc.setFontSize(8);
+      doc.setTextColor(primaryRgb[0], primaryRgb[1], primaryRgb[2]);
+      doc.text(namePart, rightX, rightY, { align: 'right' });
+      rightY += 3.5;
+      doc.setFont(fontFamily, 'bold');
+      doc.setFontSize(7.8);
+      doc.setTextColor(25, 25, 25);
+      doc.text(numPart, rightX, rightY, { align: 'right' });
+      rightY += 3.8;
+    } else {
+      doc.setFont(fontFamily, 'bold');
+      doc.setFontSize(8);
+      doc.setTextColor(25, 25, 25);
+      doc.text(line.slice(0, 36), rightX, rightY, { align: 'right' });
+      rightY += 4;
+    }
   }
 
-  // Center: Brand Name, City, Tagline
-  let centerY = topY + 3.5;
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(18.5);
-  doc.setTextColor(15, 23, 42);
-  const centerMaxW = contentWidth - 70;
-  doc.text(submission.brandName.toUpperCase(), pageWidth / 2, centerY, {
-    align: 'center',
-    maxWidth: centerMaxW,
-  });
-  centerY += 6;
+  if (qrDataUrl) {
+    const qrSize = 17.5;
+    const qrX = rightX - qrSize;
+    const qrY = rightY - 1;
+    doc.addImage(qrDataUrl, 'PNG', qrX, qrY, qrSize, qrSize);
+    rightY = qrY + qrSize + 2.5;
+    if (lh.qrCaption?.trim()) {
+      doc.setFont(fontFamily, 'normal');
+      doc.setFontSize(6.3);
+      doc.setTextColor(80, 80, 80);
+      doc.text(lh.qrCaption.trim(), rightX - qrSize / 2, rightY, { align: 'center' });
+      rightY += 2.8;
+    }
+  }
 
-  if (submission.city) {
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(9);
-    doc.setTextColor(71, 85, 105);
-    doc.text(submission.city, pageWidth / 2, centerY, {
-      align: 'center',
-      maxWidth: centerMaxW,
-    });
-    centerY += 4.2;
+  const socialHandles = resolvePdfSocialHandles(
+    lh.socialHandles,
+    submission.headerCustomButtons
+  );
+  if (socialHandles.length > 0) {
+    rightY += 0.5;
+    for (const sh of socialHandles) {
+      doc.setFont(fontFamily, 'normal');
+      doc.setFontSize(7.2);
+      doc.setTextColor(35, 35, 35);
+      const handleTxt = sh.handle.slice(0, 28);
+      const txtW = doc.getTextWidth(handleTxt);
+      const iconX = rightX - txtW - 3.6;
+      drawSocialBadge(doc, sh.platform, iconX, rightY - 0.9);
+      doc.setFont(fontFamily, 'normal');
+      doc.setFontSize(7.2);
+      doc.setTextColor(35, 35, 35);
+      doc.text(handleTxt, rightX, rightY, { align: 'right' });
+      rightY += 3.3;
+    }
+  }
+
+  // CENTER HERO: Crisp Logo + Large Bold Brand Title + Tagline
+  const { main: mainTitle, sub: subTitle } = splitBrandTitleForHeader(submission.brandName);
+  const centerZoneLeft = marginX + (leftContacts.length > 0 || showVegBadge ? 34 : 0);
+  const centerZoneRight = rightX - (qrDataUrl || socialHandles.length > 0 ? 36 : 26);
+  const centerZoneMid = (centerZoneLeft + centerZoneRight) / 2;
+  const centerAvailW = Math.max(76, centerZoneRight - centerZoneLeft);
+
+  // Measure title font size cleanly so it stays huge and never clips
+  let titlePt = mainTitle.length <= 11 ? 23 : mainTitle.length <= 16 ? 19.5 : 16.5;
+  doc.setFont(fontFamily, 'bold');
+  doc.setFontSize(titlePt);
+  const logoH = logoInfo ? 17 : 0;
+  const logoW = logoInfo
+    ? Math.min(24, logoH * (logoInfo.width / Math.max(logoInfo.height, 1)))
+    : 0;
+  const logoGap = logoInfo ? 3.5 : 0;
+
+  while (titlePt > 13 && doc.getTextWidth(mainTitle) + logoW + logoGap > centerAvailW) {
+    titlePt -= 1;
+    doc.setFontSize(titlePt);
+  }
+  const titleW = doc.getTextWidth(mainTitle);
+  const lockupW = logoW + logoGap + titleW;
+  const lockupStartX = centerZoneMid - lockupW / 2;
+
+  let centerY = topY + 6.5;
+  if (logoInfo) {
+    try {
+      doc.addImage(
+        logoInfo.dataUrl,
+        logoInfo.format,
+        lockupStartX,
+        topY - 0.5,
+        logoW,
+        logoH
+      );
+    } catch {
+      // Ignore logo fallback
+    }
+  }
+
+  const titleCenterX = logoInfo
+    ? lockupStartX + logoW + logoGap + titleW / 2
+    : centerZoneMid;
+
+  doc.setFont(fontFamily, 'bold');
+  doc.setFontSize(titlePt);
+  doc.setTextColor(primaryRgb[0], primaryRgb[1], primaryRgb[2]);
+  doc.text(mainTitle, titleCenterX, centerY, { align: 'center' });
+  centerY += 5.4;
+
+  if (subTitle) {
+    doc.setFont(fontFamily, 'bold');
+    doc.setFontSize(12.5);
+    doc.setTextColor(secondaryRgb[0], secondaryRgb[1], secondaryRgb[2]);
+    doc.text(subTitle, titleCenterX, centerY, { align: 'center' });
+    centerY += 4.6;
   }
 
   if (submission.headerTagline) {
-    doc.setFont('helvetica', 'italic');
-    doc.setFontSize(8.3);
-    doc.setTextColor(100, 116, 139);
-    doc.text(submission.headerTagline, pageWidth / 2, centerY, {
+    doc.setFont(fontFamily, 'italic');
+    doc.setFontSize(7.8);
+    doc.setTextColor(85, 85, 85);
+    doc.text(submission.headerTagline, centerZoneMid, centerY, {
       align: 'center',
-      maxWidth: centerMaxW,
+      maxWidth: centerAvailW,
     });
     centerY += 4;
   }
 
-  let y = Math.max(leftBottomY, rightBottomY, centerY) + 1.5;
+  // Office Address Line anchored cleanly near bottom of letterhead block (matching right-side social handles)
+  const officeAddr = (lh.officeAddress || submission.city || '').trim();
+  const addressY = Math.max(leftY + 2, centerY + 2, rightY - 2.5, topY + 20);
+  let headerBottomY = Math.max(addressY + 2, rightY);
 
-  // Classic double letterhead rule
-  doc.setDrawColor(15, 23, 42);
-  doc.setLineWidth(0.7);
+  if (officeAddr) {
+    const addrMaxW = socialHandles.length > 0 || qrDataUrl ? contentWidth - 46 : contentWidth;
+    doc.setFont(fontFamily, 'bold');
+    doc.setFontSize(8);
+    doc.setTextColor(25, 25, 25);
+    doc.text('Office : ', marginX, addressY);
+    const prefixW = doc.getTextWidth('Office : ');
+    doc.setFont(fontFamily, 'normal');
+    const addrLines = doc.splitTextToSize(officeAddr, Math.max(40, addrMaxW - prefixW));
+    doc.text(addrLines[0] || officeAddr, marginX + prefixW, addressY);
+    if (addrLines[1]) {
+      doc.text(addrLines[1], marginX + prefixW, addressY + 3.5);
+      headerBottomY = Math.max(headerBottomY, addressY + 5);
+    } else {
+      headerBottomY = Math.max(headerBottomY, addressY + 2);
+    }
+  } else {
+    headerBottomY += 1.5;
+  }
+
+  // Single crisp horizontal divider under Letterhead (NO boxy page border!)
+  let y = headerBottomY + 1;
+  doc.setDrawColor(primaryRgb[0], primaryRgb[1], primaryRgb[2]);
+  doc.setLineWidth(0.65);
   doc.line(marginX, y, rightX, y);
-  doc.setDrawColor(148, 163, 184);
-  doc.setLineWidth(0.2);
-  doc.line(marginX, y + 1.1, rightX, y + 1.1);
   y += 5;
 
-  // ===== PARTY & EVENT DETAILS TABLE (CRISP WORD-STYLE GRID) =====
+  // ===== REF NO. & DATE LINE (STATIONERY STYLE) =====
+  doc.setFont(fontFamily, 'bold');
+  doc.setFontSize(8.5);
+  doc.setTextColor(17, 17, 17);
+  doc.text(`Ref. No. : ${submission.code}`, marginX, y);
+  doc.text(
+    `Date : ${submission.eventDate && submission.eventDate !== 'To be decided' ? submission.eventDate : '-'}`,
+    rightX,
+    y,
+    { align: 'right' }
+  );
+  y += 3.2;
+
+  // ===== CRISP NEUTRAL PARTY & EVENT DETAILS TABLE =====
   const customFields = submission.customFields ?? [];
   const partyNameField = customFields.find((f) =>
     /^(customer\s*name|party\s*name|name)$/i.test(f.label.trim())
@@ -340,15 +620,14 @@ export async function generateBrandedMenuPdf(
   if (partyPhoneField?.value) {
     summaryRows.push(['Party Mobile', partyPhoneField.value]);
   }
-  summaryRows.push(['Occasion', submission.eventType]);
-  summaryRows.push([
-    'Date & Meal',
-    `${submission.eventDate}${submission.mealSlot ? ` (${submission.mealSlot})` : ''}`,
-  ]);
   if (submission.locality) {
     summaryRows.push(['Venue / Address', submission.locality]);
   }
   summaryRows.push(['Guests', submission.guestsText]);
+  summaryRows.push([
+    'Occasion',
+    `${submission.eventType}${submission.mealSlot ? ` (${submission.mealSlot})` : ''}`,
+  ]);
   if (submission.businessType !== 'tent-decor') {
     summaryRows.push(['Diet Preference', submission.dietLabel]);
   }
@@ -364,16 +643,15 @@ export async function generateBrandedMenuPdf(
     summaryRows.push([cf.label, cf.value]);
   }
 
-  const rowH = 6.2;
+  const rowH = 6;
   const totalRows = Math.ceil(summaryRows.length / 2);
   const tableH = totalRows * rowH;
   const halfW = contentWidth / 2;
 
-  doc.setDrawColor(203, 213, 225);
-  doc.setLineWidth(0.25);
+  doc.setDrawColor(204, 204, 204);
+  doc.setLineWidth(0.22);
   doc.rect(marginX, y, contentWidth, tableH);
   doc.line(marginX + halfW, y, marginX + halfW, y + tableH);
-
   for (let r = 1; r < totalRows; r++) {
     doc.line(marginX, y + r * rowH, rightX, y + r * rowH);
   }
@@ -382,24 +660,24 @@ export async function generateBrandedMenuPdf(
     const col = idx % 2;
     const row = Math.floor(idx / 2);
     const cellX = marginX + col * halfW + 2.5;
-    const cellY = y + row * rowH + 4.3;
+    const cellY = y + row * rowH + 4.1;
 
-    doc.setFont('helvetica', 'bold');
+    doc.setFont(fontFamily, 'bold');
     doc.setFontSize(7.8);
-    doc.setTextColor(71, 85, 105);
+    doc.setTextColor(75, 75, 75);
     const labelStr = `${lbl}:`;
     doc.text(labelStr, cellX, cellY);
     const labelW = doc.getTextWidth(labelStr) + 2;
 
-    doc.setFont('helvetica', 'normal');
+    doc.setFont(fontFamily, 'normal');
     doc.setFontSize(8.8);
-    doc.setTextColor(15, 23, 42);
-    const maxValW = halfW - labelW - 5;
+    doc.setTextColor(17, 17, 17);
+    const maxValW = halfW - labelW - 4.5;
     const clippedVal = doc.splitTextToSize(val || '-', maxValW)[0] || '-';
     drawSmartText(doc, clippedVal, cellX + labelW, cellY, {
       fontSize: 8.8,
       bold: false,
-      color: '#0F172A',
+      color: '#111111',
       maxWidthMm: maxValW,
       allowUnicode: hasHindiText,
     });
@@ -409,15 +687,20 @@ export async function generateBrandedMenuPdf(
 
   const addNewPage = () => {
     doc.addPage();
-    drawLetterheadFrameAndWatermark(doc, submission.brandName, logoInfo);
-    let ny = 15;
-    doc.setFont('helvetica', 'bold');
+    drawHugePageWatermark(doc, submission.brandName, logoInfo, {
+      scale: lh.watermarkScale ?? 'xl',
+      opacity: lh.watermarkOpacity ?? 0.085,
+      fontFamily,
+      primaryRgb,
+    });
+    const ny = 13;
+    doc.setFont(fontFamily, 'bold');
     doc.setFontSize(8.5);
-    doc.setTextColor(71, 85, 105);
+    doc.setTextColor(65, 65, 65);
     doc.text(submission.brandName.toUpperCase(), marginX, ny);
-    doc.text(`Ref. No.: ${submission.code}`, rightX, ny, { align: 'right' });
-    doc.setDrawColor(203, 213, 225);
-    doc.setLineWidth(0.3);
+    doc.text(`Ref. No. : ${submission.code}`, rightX, ny, { align: 'right' });
+    doc.setDrawColor(204, 204, 204);
+    doc.setLineWidth(0.25);
     doc.line(marginX, ny + 2, rightX, ny + 2);
     return ny + 7;
   };
@@ -430,14 +713,14 @@ export async function generateBrandedMenuPdf(
   // Extra Functions (legacy multi-session)
   if (submission.extraFunctions.length > 0) {
     ensureSpace(14);
-    doc.setFont('helvetica', 'bold');
+    doc.setFont(fontFamily, 'bold');
     doc.setFontSize(10);
-    doc.setTextColor(15, 23, 42);
+    doc.setTextColor(17, 17, 17);
     doc.text('Additional Functions', marginX, y);
     y += 4.5;
-    doc.setFont('helvetica', 'normal');
+    doc.setFont(fontFamily, 'normal');
     doc.setFontSize(9);
-    doc.setTextColor(51, 65, 85);
+    doc.setTextColor(40, 40, 40);
     for (const fnLine of submission.extraFunctions) {
       ensureSpace(5);
       doc.text(`• ${fnLine}`, marginX + 2, y);
@@ -452,7 +735,7 @@ export async function generateBrandedMenuPdf(
   const queueImg = (url?: string) => {
     if (!url || dishImagesMap.has(url)) return;
     imageJobs.push(
-      loadImageAsDataUrl(url, 2500).then((res) => {
+      loadImageAsDataUrl(url, { preservePng: false, maxPx: 360, timeoutMs: 2500 }).then((res) => {
         if (res) dishImagesMap.set(url, res.dataUrl);
       })
     );
@@ -469,8 +752,8 @@ export async function generateBrandedMenuPdf(
     await Promise.all(imageJobs);
   }
 
-  // ===== 2-COLUMN BALANCED WORD-STYLE CATEGORY GRID =====
-  const colGap = 7;
+  // ===== 2-COLUMN BALANCED WORD-STYLE CATEGORY GRID (PURE BLACK INK & NEUTRAL GRAY) =====
+  const colGap = 8;
   const colW = (contentWidth - colGap) / 2;
   const colX = [marginX, marginX + colW + colGap];
 
@@ -481,9 +764,8 @@ export async function generateBrandedMenuPdf(
     for (const cat of cats) {
       const hasThumb = cat.dishes.some((d) => d.imageUrl && dishImagesMap.has(d.imageUrl));
       const itemH = hasThumb ? 10.5 : 4.6;
-      const blockH = 7.5 + cat.dishes.length * itemH + 3.5;
+      const blockH = 7.2 + cat.dishes.length * itemH + 3.2;
 
-      // Pick shorter column; if neither fits on current page, move to next page
       let targetCol: 0 | 1 = colY[0] <= colY[1] ? 0 : 1;
       if (colY[targetCol] + Math.min(blockH, 24) > bottomLimit) {
         const otherCol: 0 | 1 = targetCol === 0 ? 1 : 0;
@@ -499,20 +781,21 @@ export async function generateBrandedMenuPdf(
       const x = colX[targetCol];
       let cy = colY[targetCol];
 
-      // Crisp Word-style shaded category header bar
-      doc.setFillColor(241, 245, 249);
-      doc.setDrawColor(203, 213, 225);
-      doc.setLineWidth(0.2);
-      doc.rect(x, cy - 3.6, colW, 5.4, 'FD');
+      // Crisp clean Word-style category heading with subtle neutral tint + sharp dark bottom rule
+      doc.setFillColor(245, 245, 245);
+      doc.rect(x, cy - 3.6, colW, 5.2, 'F');
+      doc.setDrawColor(60, 60, 60);
+      doc.setLineWidth(0.3);
+      doc.line(x, cy + 1.6, x + colW, cy + 1.6);
 
-      doc.setFont('helvetica', 'bold');
+      doc.setFont(fontFamily, 'bold');
       doc.setFontSize(9.5);
-      doc.setTextColor(15, 23, 42);
-      drawSmartText(doc, cat.label, x + 2, cy, {
+      doc.setTextColor(17, 17, 17);
+      drawSmartText(doc, cat.label, x + 1.5, cy, {
         fontSize: 9.5,
         bold: true,
-        color: '#0F172A',
-        maxWidthMm: colW - 4,
+        color: '#111111',
+        maxWidthMm: colW - 3,
         allowUnicode: hasHindiText,
       });
       cy += 5.4;
@@ -526,25 +809,25 @@ export async function generateBrandedMenuPdf(
           cy = nextPageY;
         }
 
-        let textX = x + 2;
+        let textX = x + 1.5;
         if (thumbData) {
           try {
-            doc.addImage(thumbData, 'JPEG', x + 1.5, cy - 3.2, 8.2, 8.2);
-            textX = x + 11.5;
+            doc.addImage(thumbData, 'JPEG', x + 1.2, cy - 3.2, 8.2, 8.2);
+            textX = x + 11;
           } catch {
             // Ignore broken image
           }
         }
 
-        doc.setFont('helvetica', 'normal');
+        doc.setFont(fontFamily, 'normal');
         doc.setFontSize(9);
-        doc.setTextColor(30, 41, 59);
+        doc.setTextColor(17, 17, 17);
         const dietTag =
           dish.diet === 'non-veg' ? ' [Non-Veg]' : dish.diet === 'egg' ? ' [Egg]' : '';
-        const textMaxW = colW - (textX - x) - 1.5;
+        const textMaxW = colW - (textX - x) - 1;
         drawSmartText(doc, `• ${dish.name}${dietTag}`, textX, cy + (thumbData ? 1.5 : 0), {
           fontSize: 9,
-          color: '#1E293B',
+          color: '#111111',
           maxWidthMm: textMaxW,
           allowUnicode: hasHindiText,
         });
@@ -560,29 +843,33 @@ export async function generateBrandedMenuPdf(
   if (submission.functionPlans && submission.functionPlans.length > 0) {
     for (const fn of submission.functionPlans) {
       ensureSpace(18);
-      doc.setFillColor(30, 41, 59);
-      doc.rect(marginX, y - 4, contentWidth, 6.8, 'F');
-      doc.setFont('helvetica', 'bold');
+      // Clean light neutral function banner (NO dark navy slab)
+      doc.setFillColor(238, 238, 238);
+      doc.setDrawColor(175, 175, 175);
+      doc.setLineWidth(0.25);
+      doc.rect(marginX, y - 4, contentWidth, 6.4, 'FD');
+
+      doc.setFont(fontFamily, 'bold');
       doc.setFontSize(9.5);
-      doc.setTextColor(255, 255, 255);
+      doc.setTextColor(17, 17, 17);
       const headerLine = `${fn.label.toUpperCase()}${fn.date ? ` · ${fn.date}` : ''}${fn.mealSlot ? ` (${fn.mealSlot})` : ''} · ${fn.guests} Guests${fn.packageName ? ` · ${fn.packageName}` : ''}${fn.estimateText ? ` — ${fn.estimateText}` : ''}`;
-      drawSmartText(doc, headerLine, marginX + 2.5, y + 0.4, {
+      drawSmartText(doc, headerLine, marginX + 2.5, y + 0.3, {
         fontSize: 9.2,
         bold: true,
-        color: '#FFFFFF',
+        color: '#111111',
         maxWidthMm: contentWidth - 5,
         allowUnicode: hasHindiText,
       });
-      y += 7.5;
+      y += 7.2;
       renderCategoryGrid(fn.categories);
       for (const bItem of fn.bulkItems) {
         ensureSpace(5);
-        doc.setFont('helvetica', 'normal');
+        doc.setFont(fontFamily, 'normal');
         doc.setFontSize(9);
-        doc.setTextColor(30, 41, 59);
+        doc.setTextColor(17, 17, 17);
         drawSmartText(doc, `• ${bItem.label} — ${bItem.quantityText}`, marginX + 2, y, {
           fontSize: 9,
-          color: '#1E293B',
+          color: '#111111',
           maxWidthMm: contentWidth - 4,
           allowUnicode: hasHindiText,
         });
@@ -600,14 +887,16 @@ export async function generateBrandedMenuPdf(
     !(submission.functionPlans && submission.functionPlans.length > 0)
   ) {
     ensureSpace(14);
-    doc.setFillColor(241, 245, 249);
-    doc.setDrawColor(203, 213, 225);
-    doc.rect(marginX, y - 3.6, contentWidth, 5.6, 'FD');
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(10);
-    doc.setTextColor(15, 23, 42);
+    doc.setFillColor(245, 245, 245);
+    doc.rect(marginX, y - 3.6, contentWidth, 5.4, 'F');
+    doc.setDrawColor(60, 60, 60);
+    doc.setLineWidth(0.3);
+    doc.line(marginX, y + 1.8, rightX, y + 1.8);
+    doc.setFont(fontFamily, 'bold');
+    doc.setFontSize(9.8);
+    doc.setTextColor(17, 17, 17);
     doc.text('Selected Items & Quantities', marginX + 2, y);
-    y += 5.5;
+    y += 5.6;
 
     for (const item of submission.bulkItems) {
       const thumbData = item.imageUrl ? dishImagesMap.get(item.imageUrl) : undefined;
@@ -622,9 +911,9 @@ export async function generateBrandedMenuPdf(
           // Ignore broken image
         }
       }
-      doc.setFont('helvetica', 'normal');
+      doc.setFont(fontFamily, 'normal');
       doc.setFontSize(9.2);
-      doc.setTextColor(30, 41, 59);
+      doc.setTextColor(17, 17, 17);
       drawSmartText(
         doc,
         `• ${item.label} — ${item.quantityText}`,
@@ -632,7 +921,7 @@ export async function generateBrandedMenuPdf(
         y + (thumbData ? 1.5 : 0),
         {
           fontSize: 9.2,
-          color: '#1E293B',
+          color: '#111111',
           maxWidthMm: contentWidth - (textX - marginX),
           allowUnicode: hasHindiText,
         }
@@ -645,18 +934,20 @@ export async function generateBrandedMenuPdf(
   // Add-Ons
   if (submission.addOns.length > 0) {
     ensureSpace(12);
-    doc.setFillColor(241, 245, 249);
-    doc.setDrawColor(203, 213, 225);
-    doc.rect(marginX, y - 3.6, contentWidth, 5.4, 'FD');
-    doc.setFont('helvetica', 'bold');
+    doc.setFillColor(245, 245, 245);
+    doc.rect(marginX, y - 3.6, contentWidth, 5.2, 'F');
+    doc.setDrawColor(60, 60, 60);
+    doc.setLineWidth(0.3);
+    doc.line(marginX, y + 1.6, rightX, y + 1.6);
+    doc.setFont(fontFamily, 'bold');
     doc.setFontSize(9.5);
-    doc.setTextColor(15, 23, 42);
+    doc.setTextColor(17, 17, 17);
     doc.text('Add-Ons & Live Counters', marginX + 2, y);
     y += 5.5;
 
-    doc.setFont('helvetica', 'normal');
+    doc.setFont(fontFamily, 'normal');
     doc.setFontSize(9);
-    doc.setTextColor(30, 41, 59);
+    doc.setTextColor(17, 17, 17);
     for (const ao of submission.addOns) {
       ensureSpace(5);
       doc.text(`• ${ao}`, marginX + 2, y);
@@ -671,18 +962,18 @@ export async function generateBrandedMenuPdf(
     (submission.bookingTerms.included || submission.bookingTerms.excluded)
   ) {
     ensureSpace(12);
-    doc.setFont('helvetica', 'bold');
+    doc.setFont(fontFamily, 'bold');
     doc.setFontSize(9.5);
-    doc.setTextColor(15, 23, 42);
+    doc.setTextColor(17, 17, 17);
     doc.text('Booking Terms', marginX, y);
     y += 4.5;
-    doc.setFont('helvetica', 'normal');
+    doc.setFont(fontFamily, 'normal');
     doc.setFontSize(8.8);
-    doc.setTextColor(51, 65, 85);
+    doc.setTextColor(45, 45, 45);
     if (submission.bookingTerms.included) {
       drawSmartText(doc, `Included: ${submission.bookingTerms.included}`, marginX + 2, y, {
         fontSize: 8.8,
-        color: '#334155',
+        color: '#2D2D2D',
         maxWidthMm: contentWidth - 4,
         allowUnicode: hasHindiText,
       });
@@ -696,7 +987,7 @@ export async function generateBrandedMenuPdf(
         y,
         {
           fontSize: 8.8,
-          color: '#334155',
+          color: '#2D2D2D',
           maxWidthMm: contentWidth - 4,
           allowUnicode: hasHindiText,
         }
@@ -709,14 +1000,14 @@ export async function generateBrandedMenuPdf(
   // Notes / Custom Dish
   if (submission.customDishRequest || submission.notes) {
     ensureSpace(12);
-    doc.setFont('helvetica', 'bold');
+    doc.setFont(fontFamily, 'bold');
     doc.setFontSize(9.5);
-    doc.setTextColor(15, 23, 42);
+    doc.setTextColor(17, 17, 17);
     doc.text('Special Requests & Notes', marginX, y);
     y += 4.5;
-    doc.setFont('helvetica', 'normal');
+    doc.setFont(fontFamily, 'normal');
     doc.setFontSize(8.8);
-    doc.setTextColor(51, 65, 85);
+    doc.setTextColor(45, 45, 45);
     if (submission.customDishRequest) {
       const lines = doc.splitTextToSize(
         `Custom Dish: ${submission.customDishRequest}`,
@@ -742,14 +1033,17 @@ export async function generateBrandedMenuPdf(
   const totalPages = doc.getNumberOfPages();
   for (let p = 1; p <= totalPages; p++) {
     doc.setPage(p);
-    doc.setFont('helvetica', 'normal');
+    doc.setDrawColor(220, 220, 220);
+    doc.setLineWidth(0.2);
+    doc.line(marginX, pageHeight - 13.5, rightX, pageHeight - 13.5);
+    doc.setFont(fontFamily, 'normal');
     doc.setFontSize(7.5);
-    doc.setTextColor(100, 116, 139);
+    doc.setTextColor(95, 95, 95);
     if (submission.disclaimer && p === totalPages) {
-      const discLines = doc.splitTextToSize(submission.disclaimer, contentWidth - 22);
-      doc.text(discLines[0] || '', marginX, pageHeight - 11.5);
+      const discLines = doc.splitTextToSize(submission.disclaimer, contentWidth - 24);
+      doc.text(discLines[0] || '', marginX, pageHeight - 9.2);
     }
-    doc.text(`Page ${p} of ${totalPages}`, rightX, pageHeight - 11.5, {
+    doc.text(`Page ${p} of ${totalPages}`, rightX, pageHeight - 9.2, {
       align: 'right',
     });
   }

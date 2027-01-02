@@ -82,7 +82,7 @@ service cloud.firestore {
         'isPureVeg', 'dietOptionLabel', 'defaultGuestCount', 'lockMinGuests',
         'slipLanguage', 'slipSections', 'bulkItems', 'sheetWebhookUrl', 'customInfoFields', 'customerFormConfig', 'managePermissions',
         'enableMultiFunctionMenus', 'presetFunctionLabels', 'allowMultiPackageSelect', 'allowPerCategoryCustomDishes', 'customDishPackageIds', 'enableTrustProof', 'googleMapsUrl', 'videoReelUrl', 'videoReelLabel', 'trustStats', 'clientReviews',
-        'showPackageInclusionsInline', 'enablePackageCompare', 'enableHindiPdf', 'enableEventDaysMultiplier', 'enableThemeSwatches',
+        'showPackageInclusionsInline', 'enablePackageCompare', 'enableHindiPdf', 'pdfLetterhead', 'enableEventDaysMultiplier', 'enableThemeSwatches',
         'themeSwatches', 'showBookingTerms', 'bookingTerms', 'enableBookingConfirmation', 'confirmationNote', 'responseSlaLabel',
         'enableAdvanceUpi', 'upiId', 'upiPayeeName', 'upiTokenLabel', 'upiQrUrl', 'updatedAt'
       ];
@@ -100,7 +100,7 @@ service cloud.firestore {
         'isPureVeg', 'dietOptionLabel', 'defaultGuestCount', 'lockMinGuests',
         'slipLanguage', 'slipSections', 'bulkItems', 'sheetWebhookUrl', 'customInfoFields', 'customerFormConfig', 'managePermissions',
         'enableMultiFunctionMenus', 'presetFunctionLabels', 'allowMultiPackageSelect', 'allowPerCategoryCustomDishes', 'customDishPackageIds', 'enableTrustProof', 'googleMapsUrl', 'videoReelUrl', 'videoReelLabel', 'trustStats', 'clientReviews',
-        'showPackageInclusionsInline', 'enablePackageCompare', 'enableHindiPdf', 'enableEventDaysMultiplier', 'enableThemeSwatches',
+        'showPackageInclusionsInline', 'enablePackageCompare', 'enableHindiPdf', 'pdfLetterhead', 'enableEventDaysMultiplier', 'enableThemeSwatches',
         'themeSwatches', 'showBookingTerms', 'bookingTerms', 'enableBookingConfirmation', 'confirmationNote', 'responseSlaLabel',
         'enableAdvanceUpi', 'upiId', 'upiPayeeName', 'upiTokenLabel', 'upiQrUrl', 'ownerId', 'createdAt', 'updatedAt'
       ];
@@ -141,6 +141,7 @@ service cloud.firestore {
         (!('showPackageInclusionsInline' in data) || data.showPackageInclusionsInline is bool) &&
         (!('enablePackageCompare' in data) || data.enablePackageCompare is bool) &&
         (!('enableHindiPdf' in data) || data.enableHindiPdf is bool) &&
+        (!('pdfLetterhead' in data) || data.pdfLetterhead is map) &&
         (!('enableEventDaysMultiplier' in data) || data.enableEventDaysMultiplier is bool) &&
         (!('enableThemeSwatches' in data) || data.enableThemeSwatches is bool) &&
         (!('themeSwatches' in data) || isBoundedMapList(data.themeSwatches, 16)) &&

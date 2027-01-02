@@ -30,6 +30,9 @@ import type {
   ManagePermissions,
   OnboardingRequest,
   PackageDefinition,
+  PdfLetterheadConfig,
+  PdfSocialHandle,
+  PdfSocialPlatform,
   ThemeSwatchOption,
   TrustStat,
 } from '../types/menuslip';
@@ -934,6 +937,69 @@ function sanitizeBookingTerms(raw: unknown): BookingTermsConfig | undefined {
   };
 }
 
+function sanitizePdfLetterhead(raw: unknown): PdfLetterheadConfig | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const obj = raw as Record<string, unknown>;
+  const out: PdfLetterheadConfig = {};
+  if (typeof obj.topBlessing === 'string' && obj.topBlessing.trim()) {
+    out.topBlessing = obj.topBlessing.trim().slice(0, 120);
+  }
+  if (typeof obj.brandPrimaryColor === 'string' && /^#[0-9A-Fa-f]{6}$/.test(obj.brandPrimaryColor.trim())) {
+    out.brandPrimaryColor = obj.brandPrimaryColor.trim();
+  }
+  if (typeof obj.brandSecondaryColor === 'string' && /^#[0-9A-Fa-f]{6}$/.test(obj.brandSecondaryColor.trim())) {
+    out.brandSecondaryColor = obj.brandSecondaryColor.trim();
+  }
+  if (obj.fontStyle === 'modern' || obj.fontStyle === 'classic') {
+    out.fontStyle = obj.fontStyle;
+  }
+  if (typeof obj.officeAddress === 'string' && obj.officeAddress.trim()) {
+    out.officeAddress = obj.officeAddress.trim().slice(0, 240);
+  }
+  if (Array.isArray(obj.contactLines)) {
+    const lines = obj.contactLines
+      .filter((s): s is string => typeof s === 'string')
+      .map((s) => s.trim().slice(0, 80))
+      .filter(Boolean)
+      .slice(0, 6);
+    if (lines.length > 0) out.contactLines = lines;
+  }
+  if (typeof obj.showQrCode === 'boolean') {
+    out.showQrCode = obj.showQrCode;
+  }
+  if (typeof obj.qrTargetUrl === 'string' && obj.qrTargetUrl.trim()) {
+    const trimmed = obj.qrTargetUrl.trim().slice(0, 300);
+    if (/^https?:\/\//i.test(trimmed)) out.qrTargetUrl = trimmed;
+  }
+  if (typeof obj.qrCaption === 'string' && obj.qrCaption.trim()) {
+    out.qrCaption = obj.qrCaption.trim().slice(0, 40);
+  }
+  if (Array.isArray(obj.socialHandles)) {
+    const validPlatforms = new Set<PdfSocialPlatform>(['instagram', 'facebook', 'youtube', 'website']);
+    const handles: PdfSocialHandle[] = obj.socialHandles
+      .filter((h): h is Record<string, unknown> => Boolean(h) && typeof h === 'object')
+      .map((h) => ({
+        platform: validPlatforms.has(h.platform as PdfSocialPlatform)
+          ? (h.platform as PdfSocialPlatform)
+          : 'instagram',
+        handle: typeof h.handle === 'string' ? h.handle.trim().slice(0, 80) : '',
+      }))
+      .filter((h) => h.handle)
+      .slice(0, 6);
+    if (handles.length > 0) out.socialHandles = handles;
+  }
+  if (typeof obj.showVegBadge === 'boolean') {
+    out.showVegBadge = obj.showVegBadge;
+  }
+  if (typeof obj.watermarkOpacity === 'number' && Number.isFinite(obj.watermarkOpacity)) {
+    out.watermarkOpacity = Math.min(0.2, Math.max(0.03, obj.watermarkOpacity));
+  }
+  if (obj.watermarkScale === 'md' || obj.watermarkScale === 'lg' || obj.watermarkScale === 'xl') {
+    out.watermarkScale = obj.watermarkScale;
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
 function sanitizeCustomInfoFields(raw: unknown): CustomerInfoField[] {
   if (!Array.isArray(raw)) return [];
   const validTypes = new Set<CustomerInfoFieldType>([
@@ -1126,6 +1192,9 @@ function sanitizeBusinessForFirestore(biz: CatererBusiness) {
     showPackageInclusionsInline: Boolean(biz.showPackageInclusionsInline),
     enablePackageCompare: Boolean(biz.enablePackageCompare),
     enableHindiPdf: Boolean(biz.enableHindiPdf),
+    ...(sanitizePdfLetterhead(biz.pdfLetterhead)
+      ? { pdfLetterhead: sanitizePdfLetterhead(biz.pdfLetterhead) }
+      : {}),
     enableEventDaysMultiplier: Boolean(biz.enableEventDaysMultiplier),
     enableThemeSwatches: Boolean(biz.enableThemeSwatches),
     themeSwatches: sanitizeThemeSwatches(biz.themeSwatches),
@@ -1167,7 +1236,7 @@ const ALLOWED_CATERER_DOC_KEYS = new Set([
   'isPureVeg', 'dietOptionLabel', 'defaultGuestCount', 'lockMinGuests',
   'slipLanguage', 'slipSections', 'bulkItems', 'sheetWebhookUrl', 'customInfoFields', 'customerFormConfig', 'managePermissions',
   'enableMultiFunctionMenus', 'presetFunctionLabels', 'allowMultiPackageSelect', 'allowPerCategoryCustomDishes', 'customDishPackageIds', 'enableTrustProof', 'googleMapsUrl', 'videoReelUrl', 'videoReelLabel', 'trustStats', 'clientReviews',
-  'showPackageInclusionsInline', 'enablePackageCompare', 'enableHindiPdf', 'enableEventDaysMultiplier', 'enableThemeSwatches',
+  'showPackageInclusionsInline', 'enablePackageCompare', 'enableHindiPdf', 'pdfLetterhead', 'enableEventDaysMultiplier', 'enableThemeSwatches',
   'themeSwatches', 'showBookingTerms', 'bookingTerms', 'enableBookingConfirmation', 'confirmationNote', 'responseSlaLabel',
   'enableAdvanceUpi', 'upiId', 'upiPayeeName', 'upiTokenLabel', 'upiQrUrl',
   'enableDishImages', 'sectionImages', 'ownerId', 'createdAt', 'updatedAt',
@@ -1352,6 +1421,9 @@ function normalizeLoadedBusiness(id: string, raw: CatererBusiness): CatererBusin
     showPackageInclusionsInline: Boolean(raw.showPackageInclusionsInline),
     enablePackageCompare: Boolean(raw.enablePackageCompare),
     enableHindiPdf: Boolean(raw.enableHindiPdf),
+    ...(sanitizePdfLetterhead(raw.pdfLetterhead)
+      ? { pdfLetterhead: sanitizePdfLetterhead(raw.pdfLetterhead) }
+      : {}),
     enableEventDaysMultiplier: Boolean(raw.enableEventDaysMultiplier),
     enableThemeSwatches: Boolean(raw.enableThemeSwatches),
     themeSwatches: sanitizeThemeSwatches(raw.themeSwatches),
@@ -1650,6 +1722,7 @@ function buildEditableMenuFields(
     showPackageInclusionsInline: Boolean(menuPayload.showPackageInclusionsInline),
     enablePackageCompare: Boolean(menuPayload.enablePackageCompare),
     enableHindiPdf: Boolean(menuPayload.enableHindiPdf),
+    ...(menuPayload.pdfLetterhead ? { pdfLetterhead: menuPayload.pdfLetterhead } : {}),
     enableEventDaysMultiplier: Boolean(menuPayload.enableEventDaysMultiplier),
     enableThemeSwatches: Boolean(menuPayload.enableThemeSwatches),
     themeSwatches: menuPayload.themeSwatches ?? [],
