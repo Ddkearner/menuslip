@@ -1,4 +1,4 @@
-import { jsPDF } from 'jspdf';
+import { GState, jsPDF } from 'jspdf';
 import type { MenuSlipSubmission } from '../types/menuslip';
 
 const NON_LATIN_INDIA_RE = /[^\u0000-\u024F]/;
@@ -8,7 +8,8 @@ async function ensureRegionalFonts(): Promise<void> {
   if (!document.head.querySelector('link[data-menuslip-devanagari="1"]')) {
     const link = document.createElement('link');
     link.rel = 'stylesheet';
-    link.href = 'https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;600;700&display=swap';
+    link.href =
+      'https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;600;700&display=swap';
     link.setAttribute('data-menuslip-devanagari', '1');
     document.head.appendChild(link);
   }
@@ -152,15 +153,50 @@ async function loadImageAsDataUrl(
   });
 }
 
-function drawPageFrame(doc: jsPDF) {
+function drawLetterheadFrameAndWatermark(
+  doc: jsPDF,
+  brandName: string,
+  logoInfo: { dataUrl: string; width: number; height: number } | null
+) {
   const w = doc.internal.pageSize.getWidth();
   const h = doc.internal.pageSize.getHeight();
+
+  // Subtle center letterhead watermark
+  try {
+    doc.saveGraphicsState();
+    doc.setGState(new GState({ opacity: 0.055 }));
+    if (logoInfo) {
+      const wmW = 68;
+      const wmH = wmW * (logoInfo.height / Math.max(logoInfo.width, 1));
+      doc.addImage(
+        logoInfo.dataUrl,
+        'PNG',
+        (w - wmW) / 2,
+        (h - wmH) / 2,
+        wmW,
+        wmH
+      );
+    } else {
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(28);
+      doc.setTextColor(15, 23, 42);
+      doc.text(brandName.toUpperCase(), w / 2, h / 2, {
+        align: 'center',
+        angle: 28,
+      });
+    }
+    doc.restoreGraphicsState();
+  } catch {
+    // Ignore graphics-state fallback
+  }
+
+  // Crisp classic A4 double border
   doc.setDrawColor(30, 41, 59);
-  doc.setLineWidth(0.5);
-  doc.rect(8, 8, w - 16, h - 16);
-  doc.setDrawColor(203, 213, 225);
+  doc.setLineWidth(0.55);
+  doc.rect(7.5, 7.5, w - 15, h - 15);
+  doc.setDrawColor(148, 163, 184);
   doc.setLineWidth(0.2);
-  doc.rect(10, 10, w - 20, h - 20);
+  doc.rect(9.2, 9.2, w - 18.4, h - 18.4);
 }
 
 export async function generateBrandedMenuPdf(
@@ -176,420 +212,528 @@ export async function generateBrandedMenuPdf(
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();
-  const marginX = 16;
+  const marginX = 14;
   const contentWidth = pageWidth - marginX * 2;
-  const bottomLimit = pageHeight - 20;
+  const bottomLimit = pageHeight - 17;
 
-  drawPageFrame(doc);
-
-  let y = 16;
-
-  // Top-right phone & code
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8.5);
-  doc.setTextColor(71, 85, 105);
-  if (submission.displayPhone) {
-    doc.text(`Ph: ${submission.displayPhone}`, pageWidth - 14, y, { align: 'right' });
-  }
-  doc.setFont('helvetica', 'bold');
-  doc.setTextColor(15, 23, 42);
-  doc.text(`Code: ${submission.code}`, pageWidth - 14, y + 4.5, { align: 'right' });
-
-  // Top-center Logo
   const logoInfo = submission.brandLogoUrl
     ? await loadImageAsDataUrl(submission.brandLogoUrl)
     : null;
 
+  drawLetterheadFrameAndWatermark(doc, submission.brandName, logoInfo);
+
+  // ===== CLASSIC A4 LETTERHEAD HEADER =====
+  let topY = 15;
+  const rightX = pageWidth - marginX;
+
+  // Left: Logo (if available) + Credentials (FSSAI / MSME)
+  let leftBottomY = topY;
   if (logoInfo) {
-    const logoH = 15;
+    const logoH = 14;
     const ratio = logoInfo.width / Math.max(logoInfo.height, 1);
-    const logoW = Math.min(34, logoH * ratio);
+    const logoW = Math.min(28, logoH * ratio);
     try {
-      doc.addImage(logoInfo.dataUrl, 'PNG', (pageWidth - logoW) / 2, y - 2, logoW, logoH);
-      y += logoH + 3;
+      doc.addImage(logoInfo.dataUrl, 'PNG', marginX, topY - 2, logoW, logoH);
+      leftBottomY = topY + logoH + 1;
     } catch {
-      y += 2;
+      leftBottomY = topY;
     }
-  } else {
-    y += 3;
   }
 
-  // Brand Name & City
+  const creds = (submission.headerCredentials ?? []).slice(0, 3);
+  if (creds.length > 0) {
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7.2);
+    doc.setTextColor(71, 85, 105);
+    let cy = leftBottomY + 2;
+    for (const c of creds) {
+      const line = c.number ? `${c.label}: ${c.number}` : c.label;
+      doc.text(line.slice(0, 42), marginX, cy);
+      cy += 3.4;
+    }
+    leftBottomY = cy;
+  }
+
+  // Right: Ref No / Code, Date, Phone
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(18);
+  doc.setFontSize(8.5);
   doc.setTextColor(15, 23, 42);
-  doc.text(submission.brandName.toUpperCase(), pageWidth / 2, y + 3, { align: 'center' });
-  y += 7.5;
+  doc.text(`Ref. No.: ${submission.code}`, rightX, topY, { align: 'right' });
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8.2);
+  doc.setTextColor(51, 65, 85);
+  let rightBottomY = topY + 4;
+  if (submission.eventDate && submission.eventDate !== 'To be decided') {
+    doc.text(`Event Date: ${submission.eventDate}`, rightX, rightBottomY, {
+      align: 'right',
+    });
+    rightBottomY += 4;
+  }
+  if (submission.displayPhone) {
+    doc.text(`Ph: ${submission.displayPhone}`, rightX, rightBottomY, {
+      align: 'right',
+    });
+    rightBottomY += 4;
+  }
+
+  // Center: Brand Name, City, Tagline
+  let centerY = topY + 3.5;
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(18.5);
+  doc.setTextColor(15, 23, 42);
+  const centerMaxW = contentWidth - 70;
+  doc.text(submission.brandName.toUpperCase(), pageWidth / 2, centerY, {
+    align: 'center',
+    maxWidth: centerMaxW,
+  });
+  centerY += 6;
 
   if (submission.city) {
     doc.setFont('helvetica', 'normal');
-    doc.setFontSize(9.5);
-    doc.setTextColor(100, 116, 139);
-    doc.text(submission.city, pageWidth / 2, y, { align: 'center' });
-    y += 4.5;
+    doc.setFontSize(9);
+    doc.setTextColor(71, 85, 105);
+    doc.text(submission.city, pageWidth / 2, centerY, {
+      align: 'center',
+      maxWidth: centerMaxW,
+    });
+    centerY += 4.2;
   }
 
   if (submission.headerTagline) {
     doc.setFont('helvetica', 'italic');
-    doc.setFontSize(9);
-    doc.setTextColor(71, 85, 105);
-    doc.text(submission.headerTagline, pageWidth / 2, y, { align: 'center' });
-    y += 4.5;
+    doc.setFontSize(8.3);
+    doc.setTextColor(100, 116, 139);
+    doc.text(submission.headerTagline, pageWidth / 2, centerY, {
+      align: 'center',
+      maxWidth: centerMaxW,
+    });
+    centerY += 4;
   }
 
-  // Divider
-  doc.setDrawColor(203, 213, 225);
-  doc.setLineWidth(0.3);
-  doc.line(marginX, y, pageWidth - marginX, y);
+  let y = Math.max(leftBottomY, rightBottomY, centerY) + 1.5;
+
+  // Classic double letterhead rule
+  doc.setDrawColor(15, 23, 42);
+  doc.setLineWidth(0.7);
+  doc.line(marginX, y, rightX, y);
+  doc.setDrawColor(148, 163, 184);
+  doc.setLineWidth(0.2);
+  doc.line(marginX, y + 1.1, rightX, y + 1.1);
   y += 5;
 
-  // Event Summary Box
-  const summaryRows: Array<[string, string]> = [
-    ['Occasion', submission.eventType],
-    [
-      'Date & Meal',
-      `${submission.eventDate}${submission.mealSlot ? ` (${submission.mealSlot})` : ''}`,
-    ],
-    ['Guests', submission.guestsText],
-    ...(submission.businessType !== 'tent-decor'
-      ? [['Diet Preference', submission.dietLabel] as [string, string]]
-      : []),
-    ['Package / Mode', submission.packageName],
-    ['Estimate', submission.estimateText],
-  ];
+  // ===== PARTY & EVENT DETAILS TABLE (CRISP WORD-STYLE GRID) =====
+  const customFields = submission.customFields ?? [];
+  const partyNameField = customFields.find((f) =>
+    /^(customer\s*name|party\s*name|name)$/i.test(f.label.trim())
+  );
+  const partyPhoneField = customFields.find((f) =>
+    /(mobile|phone|whatsapp|contact|mob)/i.test(f.label.trim())
+  );
+  const otherCustomFields = customFields.filter(
+    (f) => f !== partyNameField && f !== partyPhoneField
+  );
+
+  const summaryRows: Array<[string, string]> = [];
+  if (partyNameField?.value) {
+    summaryRows.push(['Party Name', partyNameField.value]);
+  }
+  if (partyPhoneField?.value) {
+    summaryRows.push(['Party Mobile', partyPhoneField.value]);
+  }
+  summaryRows.push(['Occasion', submission.eventType]);
+  summaryRows.push([
+    'Date & Meal',
+    `${submission.eventDate}${submission.mealSlot ? ` (${submission.mealSlot})` : ''}`,
+  ]);
+  if (submission.locality) {
+    summaryRows.push(['Venue / Address', submission.locality]);
+  }
+  summaryRows.push(['Guests', submission.guestsText]);
+  if (submission.businessType !== 'tent-decor') {
+    summaryRows.push(['Diet Preference', submission.dietLabel]);
+  }
+  summaryRows.push(['Package / Plan', submission.packageName]);
+  summaryRows.push(['Estimate', submission.estimateText]);
   if (submission.eventDays && submission.eventDays > 1) {
     summaryRows.push(['Duration', `${submission.eventDays} Days`]);
   }
   if (submission.selectedThemeSwatch) {
     summaryRows.push(['Colour / Theme', submission.selectedThemeSwatch]);
   }
-  if (submission.locality) {
-    summaryRows.splice(2, 0, ['Venue / Location', submission.locality]);
-  }
-  for (const cf of submission.customFields ?? []) {
+  for (const cf of otherCustomFields) {
     summaryRows.push([cf.label, cf.value]);
   }
 
-  const boxHeight = Math.ceil(summaryRows.length / 2) * 10 + 5;
-  doc.setFillColor(248, 250, 252);
-  doc.setDrawColor(226, 232, 240);
-  doc.roundedRect(marginX, y, contentWidth, boxHeight, 2, 2, 'FD');
+  const rowH = 6.2;
+  const totalRows = Math.ceil(summaryRows.length / 2);
+  const tableH = totalRows * rowH;
+  const halfW = contentWidth / 2;
 
-  const colWidth = contentWidth / 2 - 4;
+  doc.setDrawColor(203, 213, 225);
+  doc.setLineWidth(0.25);
+  doc.rect(marginX, y, contentWidth, tableH);
+  doc.line(marginX + halfW, y, marginX + halfW, y + tableH);
+
+  for (let r = 1; r < totalRows; r++) {
+    doc.line(marginX, y + r * rowH, rightX, y + r * rowH);
+  }
+
   summaryRows.forEach(([lbl, val], idx) => {
     const col = idx % 2;
     const row = Math.floor(idx / 2);
-    const cellX = marginX + 4 + col * (colWidth + 4);
-    const cellY = y + 6 + row * 10;
+    const cellX = marginX + col * halfW + 2.5;
+    const cellY = y + row * rowH + 4.3;
+
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(7.5);
-    doc.setTextColor(100, 116, 139);
-    doc.text(lbl.toUpperCase(), cellX, cellY);
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(9.5);
+    doc.setFontSize(7.8);
+    doc.setTextColor(71, 85, 105);
+    const labelStr = `${lbl}:`;
+    doc.text(labelStr, cellX, cellY);
+    const labelW = doc.getTextWidth(labelStr) + 2;
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8.8);
     doc.setTextColor(15, 23, 42);
-    const clippedVal = doc.splitTextToSize(val || '-', colWidth)[0] || '-';
-    drawSmartText(doc, clippedVal, cellX, cellY + 4, {
-      fontSize: 9.5,
-      bold: true,
+    const maxValW = halfW - labelW - 5;
+    const clippedVal = doc.splitTextToSize(val || '-', maxValW)[0] || '-';
+    drawSmartText(doc, clippedVal, cellX + labelW, cellY, {
+      fontSize: 8.8,
+      bold: false,
       color: '#0F172A',
-      maxWidthMm: colWidth,
+      maxWidthMm: maxValW,
       allowUnicode: hasHindiText,
     });
   });
 
-  y += boxHeight + 7;
+  y += tableH + 6;
+
+  const addNewPage = () => {
+    doc.addPage();
+    drawLetterheadFrameAndWatermark(doc, submission.brandName, logoInfo);
+    let ny = 15;
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8.5);
+    doc.setTextColor(71, 85, 105);
+    doc.text(submission.brandName.toUpperCase(), marginX, ny);
+    doc.text(`Ref. No.: ${submission.code}`, rightX, ny, { align: 'right' });
+    doc.setDrawColor(203, 213, 225);
+    doc.setLineWidth(0.3);
+    doc.line(marginX, ny + 2, rightX, ny + 2);
+    return ny + 7;
+  };
 
   const ensureSpace = (neededMm: number) => {
     if (y + neededMm <= bottomLimit) return;
-    doc.addPage();
-    drawPageFrame(doc);
-    y = 18;
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(9);
-    doc.setTextColor(100, 116, 139);
-    doc.text(`${submission.brandName} · Menu Code: ${submission.code}`, marginX, y);
-    doc.setDrawColor(226, 232, 240);
-    doc.line(marginX, y + 2.5, pageWidth - marginX, y + 2.5);
-    y += 9;
+    y = addNewPage();
   };
 
-  // Extra Functions (if multi-session)
+  // Extra Functions (legacy multi-session)
   if (submission.extraFunctions.length > 0) {
-    ensureSpace(16);
+    ensureSpace(14);
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(11);
+    doc.setFontSize(10);
     doc.setTextColor(15, 23, 42);
     doc.text('Additional Functions', marginX, y);
-    y += 5;
+    y += 4.5;
     doc.setFont('helvetica', 'normal');
-    doc.setFontSize(9.5);
+    doc.setFontSize(9);
     doc.setTextColor(51, 65, 85);
     for (const fnLine of submission.extraFunctions) {
-      ensureSpace(6);
+      ensureSpace(5);
       doc.text(`• ${fnLine}`, marginX + 2, y);
-      y += 5;
+      y += 4.6;
     }
     y += 3;
   }
 
-  // Preload optional dish images cleanly (in parallel, safe timeout)
+  // Preload optional dish/item images in parallel
   const dishImagesMap = new Map<string, string>();
   const imageJobs: Array<Promise<void>> = [];
+  const queueImg = (url?: string) => {
+    if (!url || dishImagesMap.has(url)) return;
+    imageJobs.push(
+      loadImageAsDataUrl(url, 2500).then((res) => {
+        if (res) dishImagesMap.set(url, res.dataUrl);
+      })
+    );
+  };
   for (const cat of submission.categories) {
-    for (const dish of cat.dishes) {
-      if (dish.imageUrl && !dishImagesMap.has(dish.imageUrl)) {
-        const url = dish.imageUrl;
-        imageJobs.push(
-          loadImageAsDataUrl(url, 2500).then((res) => {
-            if (res) dishImagesMap.set(url, res.dataUrl);
-          })
-        );
-      }
-    }
+    cat.dishes.forEach((d) => queueImg(d.imageUrl));
   }
   for (const fn of submission.functionPlans ?? []) {
-    for (const cat of fn.categories) {
-      for (const dish of cat.dishes) {
-        if (dish.imageUrl && !dishImagesMap.has(dish.imageUrl)) {
-          const url = dish.imageUrl;
-          imageJobs.push(
-            loadImageAsDataUrl(url, 2500).then((res) => {
-              if (res) dishImagesMap.set(url, res.dataUrl);
-            })
-          );
-        }
-      }
-    }
-    for (const bItem of fn.bulkItems) {
-      if (bItem.imageUrl && !dishImagesMap.has(bItem.imageUrl)) {
-        const url = bItem.imageUrl;
-        imageJobs.push(
-          loadImageAsDataUrl(url, 2500).then((res) => {
-            if (res) dishImagesMap.set(url, res.dataUrl);
-          })
-        );
-      }
-    }
+    fn.categories.forEach((c) => c.dishes.forEach((d) => queueImg(d.imageUrl)));
+    fn.bulkItems.forEach((b) => queueImg(b.imageUrl));
   }
-  for (const bItem of submission.bulkItems) {
-    if (bItem.imageUrl && !dishImagesMap.has(bItem.imageUrl)) {
-      const url = bItem.imageUrl;
-      imageJobs.push(
-        loadImageAsDataUrl(url, 2500).then((res) => {
-          if (res) dishImagesMap.set(url, res.dataUrl);
-        })
-      );
-    }
-  }
+  submission.bulkItems.forEach((b) => queueImg(b.imageUrl));
   if (imageJobs.length > 0) {
     await Promise.all(imageJobs);
   }
 
-  const renderCategoryList = (cats: MenuSlipSubmission['categories']) => {
+  // ===== 2-COLUMN BALANCED WORD-STYLE CATEGORY GRID =====
+  const colGap = 7;
+  const colW = (contentWidth - colGap) / 2;
+  const colX = [marginX, marginX + colW + colGap];
+
+  const renderCategoryGrid = (cats: MenuSlipSubmission['categories']) => {
+    if (cats.length === 0) return;
+    let colY: [number, number] = [y, y];
+
     for (const cat of cats) {
-      ensureSpace(14);
+      const hasThumb = cat.dishes.some((d) => d.imageUrl && dishImagesMap.has(d.imageUrl));
+      const itemH = hasThumb ? 10.5 : 4.6;
+      const blockH = 7.5 + cat.dishes.length * itemH + 3.5;
+
+      // Pick shorter column; if neither fits on current page, move to next page
+      let targetCol: 0 | 1 = colY[0] <= colY[1] ? 0 : 1;
+      if (colY[targetCol] + Math.min(blockH, 24) > bottomLimit) {
+        const otherCol: 0 | 1 = targetCol === 0 ? 1 : 0;
+        if (colY[otherCol] + Math.min(blockH, 24) <= bottomLimit) {
+          targetCol = otherCol;
+        } else {
+          const nextPageY = addNewPage();
+          colY = [nextPageY, nextPageY];
+          targetCol = 0;
+        }
+      }
+
+      const x = colX[targetCol];
+      let cy = colY[targetCol];
+
+      // Crisp Word-style shaded category header bar
+      doc.setFillColor(241, 245, 249);
+      doc.setDrawColor(203, 213, 225);
+      doc.setLineWidth(0.2);
+      doc.rect(x, cy - 3.6, colW, 5.4, 'FD');
+
       doc.setFont('helvetica', 'bold');
-      doc.setFontSize(12);
+      doc.setFontSize(9.5);
       doc.setTextColor(15, 23, 42);
-      drawSmartText(doc, cat.label, marginX, y, {
-        fontSize: 12,
+      drawSmartText(doc, cat.label, x + 2, cy, {
+        fontSize: 9.5,
         bold: true,
         color: '#0F172A',
-        maxWidthMm: contentWidth,
+        maxWidthMm: colW - 4,
         allowUnicode: hasHindiText,
       });
-      const titleWidth = Math.min(contentWidth, Math.max(24, doc.getTextWidth(cat.label)));
-      doc.setDrawColor(15, 23, 42);
-      doc.setLineWidth(0.35);
-      doc.line(marginX, y + 1.2, marginX + titleWidth, y + 1.2);
-      y += 6.5;
+      cy += 5.4;
 
       for (const dish of cat.dishes) {
         const thumbData = dish.imageUrl ? dishImagesMap.get(dish.imageUrl) : undefined;
-        const rowHeight = thumbData ? 12 : 5.6;
-        ensureSpace(rowHeight + 1);
+        const rowHeight = thumbData ? 10.5 : 4.6;
+        if (cy + rowHeight > bottomLimit) {
+          const nextPageY = addNewPage();
+          colY = [nextPageY, nextPageY];
+          cy = nextPageY;
+        }
 
-        let textX = marginX + 3;
+        let textX = x + 2;
         if (thumbData) {
           try {
-            doc.addImage(thumbData, 'JPEG', marginX + 2, y - 3.5, 9.5, 9.5);
-            textX = marginX + 14;
+            doc.addImage(thumbData, 'JPEG', x + 1.5, cy - 3.2, 8.2, 8.2);
+            textX = x + 11.5;
           } catch {
             // Ignore broken image
           }
         }
 
         doc.setFont('helvetica', 'normal');
-        doc.setFontSize(10);
+        doc.setFontSize(9);
         doc.setTextColor(30, 41, 59);
         const dietTag =
           dish.diet === 'non-veg' ? ' [Non-Veg]' : dish.diet === 'egg' ? ' [Egg]' : '';
-        drawSmartText(doc, `• ${dish.name}${dietTag}`, textX, y + (thumbData ? 2 : 0), {
-          fontSize: 10,
+        const textMaxW = colW - (textX - x) - 1.5;
+        drawSmartText(doc, `• ${dish.name}${dietTag}`, textX, cy + (thumbData ? 1.5 : 0), {
+          fontSize: 9,
           color: '#1E293B',
-          maxWidthMm: contentWidth - (textX - marginX),
+          maxWidthMm: textMaxW,
           allowUnicode: hasHindiText,
         });
-        y += rowHeight;
+        cy += rowHeight;
       }
 
-      y += 3.5;
+      colY[targetCol] = cy + 3;
     }
+
+    y = Math.max(colY[0], colY[1]) + 2;
   };
 
-  if (submission.functionPlans && submission.functionPlans.length > 1) {
+  if (submission.functionPlans && submission.functionPlans.length > 0) {
     for (const fn of submission.functionPlans) {
-      ensureSpace(16);
-      doc.setFillColor(241, 245, 249);
-      doc.roundedRect(marginX, y - 4, contentWidth, 8, 1.5, 1.5, 'F');
+      ensureSpace(18);
+      doc.setFillColor(30, 41, 59);
+      doc.rect(marginX, y - 4, contentWidth, 6.8, 'F');
       doc.setFont('helvetica', 'bold');
-      doc.setFontSize(11);
-      doc.setTextColor(15, 23, 42);
-      const headerLine = `${fn.label}${fn.date ? ` · ${fn.date}` : ''}${fn.mealSlot ? ` (${fn.mealSlot})` : ''} · ${fn.guests} Guests${fn.estimateText ? ` — ${fn.estimateText}` : ''}`;
-      drawSmartText(doc, headerLine, marginX + 2.5, y + 1.2, {
-        fontSize: 10.5,
+      doc.setFontSize(9.5);
+      doc.setTextColor(255, 255, 255);
+      const headerLine = `${fn.label.toUpperCase()}${fn.date ? ` · ${fn.date}` : ''}${fn.mealSlot ? ` (${fn.mealSlot})` : ''} · ${fn.guests} Guests${fn.packageName ? ` · ${fn.packageName}` : ''}${fn.estimateText ? ` — ${fn.estimateText}` : ''}`;
+      drawSmartText(doc, headerLine, marginX + 2.5, y + 0.4, {
+        fontSize: 9.2,
         bold: true,
-        color: '#0F172A',
+        color: '#FFFFFF',
         maxWidthMm: contentWidth - 5,
         allowUnicode: hasHindiText,
       });
-      y += 9;
-      renderCategoryList(fn.categories);
+      y += 7.5;
+      renderCategoryGrid(fn.categories);
       for (const bItem of fn.bulkItems) {
-        ensureSpace(6);
+        ensureSpace(5);
         doc.setFont('helvetica', 'normal');
-        doc.setFontSize(9.5);
+        doc.setFontSize(9);
         doc.setTextColor(30, 41, 59);
-        drawSmartText(doc, `• ${bItem.label} — ${bItem.quantityText}`, marginX + 3, y, {
-          fontSize: 9.5,
+        drawSmartText(doc, `• ${bItem.label} — ${bItem.quantityText}`, marginX + 2, y, {
+          fontSize: 9,
           color: '#1E293B',
           maxWidthMm: contentWidth - 4,
           allowUnicode: hasHindiText,
         });
-        y += 5.5;
+        y += 4.8;
       }
-      y += 3;
+      y += 2;
     }
   } else {
-    renderCategoryList(submission.categories);
+    renderCategoryGrid(submission.categories);
   }
 
   // Bulk Items (when not already rendered inside functionPlans)
-  if (submission.bulkItems.length > 0 && !(submission.functionPlans && submission.functionPlans.length > 1)) {
+  if (
+    submission.bulkItems.length > 0 &&
+    !(submission.functionPlans && submission.functionPlans.length > 0)
+  ) {
     ensureSpace(14);
+    doc.setFillColor(241, 245, 249);
+    doc.setDrawColor(203, 213, 225);
+    doc.rect(marginX, y - 3.6, contentWidth, 5.6, 'FD');
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(12);
+    doc.setFontSize(10);
     doc.setTextColor(15, 23, 42);
-    doc.text('Bulk / Individual Items', marginX, y);
-    doc.line(marginX, y + 1.2, marginX + doc.getTextWidth('Bulk / Individual Items'), y + 1.2);
-    y += 6.5;
+    doc.text('Selected Items & Quantities', marginX + 2, y);
+    y += 5.5;
 
     for (const item of submission.bulkItems) {
       const thumbData = item.imageUrl ? dishImagesMap.get(item.imageUrl) : undefined;
-      const rowHeight = thumbData ? 12 : 5.6;
+      const rowHeight = thumbData ? 10.5 : 4.8;
       ensureSpace(rowHeight + 1);
-      let textX = marginX + 3;
+      let textX = marginX + 2;
       if (thumbData) {
         try {
-          doc.addImage(thumbData, 'JPEG', marginX + 2, y - 3.5, 9.5, 9.5);
-          textX = marginX + 14;
+          doc.addImage(thumbData, 'JPEG', marginX + 1.5, y - 3.2, 8.2, 8.2);
+          textX = marginX + 11.5;
         } catch {
           // Ignore broken image
         }
       }
       doc.setFont('helvetica', 'normal');
-      doc.setFontSize(10);
+      doc.setFontSize(9.2);
       doc.setTextColor(30, 41, 59);
-      drawSmartText(doc, `• ${item.label} — ${item.quantityText}`, textX, y + (thumbData ? 2 : 0), {
-        fontSize: 10,
-        color: '#1E293B',
-        maxWidthMm: contentWidth - (textX - marginX),
-        allowUnicode: hasHindiText,
-      });
+      drawSmartText(
+        doc,
+        `• ${item.label} — ${item.quantityText}`,
+        textX,
+        y + (thumbData ? 1.5 : 0),
+        {
+          fontSize: 9.2,
+          color: '#1E293B',
+          maxWidthMm: contentWidth - (textX - marginX),
+          allowUnicode: hasHindiText,
+        }
+      );
       y += rowHeight;
     }
-    y += 3.5;
+    y += 3;
   }
 
   // Add-Ons
   if (submission.addOns.length > 0) {
-    ensureSpace(14);
+    ensureSpace(12);
+    doc.setFillColor(241, 245, 249);
+    doc.setDrawColor(203, 213, 225);
+    doc.rect(marginX, y - 3.6, contentWidth, 5.4, 'FD');
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(12);
+    doc.setFontSize(9.5);
     doc.setTextColor(15, 23, 42);
-    doc.text('Add-Ons & Live Counters', marginX, y);
-    doc.line(marginX, y + 1.2, marginX + doc.getTextWidth('Add-Ons & Live Counters'), y + 1.2);
-    y += 6.5;
+    doc.text('Add-Ons & Live Counters', marginX + 2, y);
+    y += 5.5;
 
     doc.setFont('helvetica', 'normal');
-    doc.setFontSize(10);
+    doc.setFontSize(9);
     doc.setTextColor(30, 41, 59);
     for (const ao of submission.addOns) {
-      ensureSpace(6);
-      doc.text(`• ${ao}`, marginX + 3, y);
-      y += 5.6;
+      ensureSpace(5);
+      doc.text(`• ${ao}`, marginX + 2, y);
+      y += 4.8;
     }
-    y += 3.5;
+    y += 2.5;
   }
 
-  // Booking Terms (Included vs Extra)
-  if (submission.bookingTerms && (submission.bookingTerms.included || submission.bookingTerms.excluded)) {
-    ensureSpace(14);
+  // Booking Terms
+  if (
+    submission.bookingTerms &&
+    (submission.bookingTerms.included || submission.bookingTerms.excluded)
+  ) {
+    ensureSpace(12);
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(10.5);
+    doc.setFontSize(9.5);
     doc.setTextColor(15, 23, 42);
     doc.text('Booking Terms', marginX, y);
-    y += 5;
+    y += 4.5;
     doc.setFont('helvetica', 'normal');
-    doc.setFontSize(9.5);
+    doc.setFontSize(8.8);
     doc.setTextColor(51, 65, 85);
     if (submission.bookingTerms.included) {
       drawSmartText(doc, `Included: ${submission.bookingTerms.included}`, marginX + 2, y, {
-        fontSize: 9.5,
+        fontSize: 8.8,
         color: '#334155',
         maxWidthMm: contentWidth - 4,
         allowUnicode: hasHindiText,
       });
-      y += 5;
+      y += 4.5;
     }
     if (submission.bookingTerms.excluded) {
-      drawSmartText(doc, `Extra / Excluded: ${submission.bookingTerms.excluded}`, marginX + 2, y, {
-        fontSize: 9.5,
-        color: '#334155',
-        maxWidthMm: contentWidth - 4,
-        allowUnicode: hasHindiText,
-      });
-      y += 5;
+      drawSmartText(
+        doc,
+        `Extra / Excluded: ${submission.bookingTerms.excluded}`,
+        marginX + 2,
+        y,
+        {
+          fontSize: 8.8,
+          color: '#334155',
+          maxWidthMm: contentWidth - 4,
+          allowUnicode: hasHindiText,
+        }
+      );
+      y += 4.5;
     }
     y += 2;
   }
 
   // Notes / Custom Dish
   if (submission.customDishRequest || submission.notes) {
-    ensureSpace(14);
+    ensureSpace(12);
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(10.5);
+    doc.setFontSize(9.5);
     doc.setTextColor(15, 23, 42);
     doc.text('Special Requests & Notes', marginX, y);
-    y += 5;
+    y += 4.5;
     doc.setFont('helvetica', 'normal');
-    doc.setFontSize(9.5);
+    doc.setFontSize(8.8);
     doc.setTextColor(51, 65, 85);
     if (submission.customDishRequest) {
-      const lines = doc.splitTextToSize(`Custom Dish: ${submission.customDishRequest}`, contentWidth);
+      const lines = doc.splitTextToSize(
+        `Custom Dish: ${submission.customDishRequest}`,
+        contentWidth
+      );
       for (const l of lines) {
-        ensureSpace(5);
+        ensureSpace(4.5);
         doc.text(l, marginX + 2, y);
-        y += 4.8;
+        y += 4.5;
       }
     }
     if (submission.notes) {
       const lines = doc.splitTextToSize(`Notes: ${submission.notes}`, contentWidth);
       for (const l of lines) {
-        ensureSpace(5);
+        ensureSpace(4.5);
         doc.text(l, marginX + 2, y);
-        y += 4.8;
+        y += 4.5;
       }
     }
   }
@@ -602,12 +746,17 @@ export async function generateBrandedMenuPdf(
     doc.setFontSize(7.5);
     doc.setTextColor(100, 116, 139);
     if (submission.disclaimer && p === totalPages) {
-      const discLines = doc.splitTextToSize(submission.disclaimer, contentWidth - 20);
-      doc.text(discLines[0] || '', marginX, pageHeight - 13);
+      const discLines = doc.splitTextToSize(submission.disclaimer, contentWidth - 22);
+      doc.text(discLines[0] || '', marginX, pageHeight - 11.5);
     }
-    doc.text(`Page ${p} of ${totalPages}`, pageWidth - 14, pageHeight - 13, { align: 'right' });
+    doc.text(`Page ${p} of ${totalPages}`, rightX, pageHeight - 11.5, {
+      align: 'right',
+    });
   }
 
-  const safeFile = `${submission.slug}-${submission.code}.pdf`.replace(/[^a-z0-9\-_.]/gi, '-');
+  const safeFile = `${submission.slug}-${submission.code}.pdf`.replace(
+    /[^a-z0-9\-_.]/gi,
+    '-'
+  );
   doc.save(safeFile);
 }

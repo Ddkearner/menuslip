@@ -183,6 +183,9 @@ export function buildSubmissionPayload(
     brandName: config.brandName,
     city: config.city,
     headerTagline: config.headerTagline?.trim() || '',
+    ...(config.headerCredentials && config.headerCredentials.length > 0
+      ? { headerCredentials: config.headerCredentials }
+      : {}),
     displayPhone: config.displayPhone || config.whatsappNumber,
     whatsappNumber: config.whatsappNumber,
     brandLogoUrl:

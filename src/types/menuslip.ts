@@ -388,6 +388,7 @@ export interface MenuSlipSubmission {
   brandName: string;
   city: string;
   headerTagline?: string;
+  headerCredentials?: HeaderCredential[];
   displayPhone: string;
   whatsappNumber?: string;
   brandLogoUrl?: string;
